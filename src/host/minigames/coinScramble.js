@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { makeScene, createBodies, bodyInput, stepBodies, circleSpawns, rankBy, scoreHud } from './common.js';
+import { makeScene, createBodies, bodyInput, stepBodies, circleSpawns, rankBy, scoreHud, addSkidpad, addBoards } from './common.js';
+import { palette } from '../../shared/palette.js';
+import { icons } from '../../shared/carSvg.js';
+import { bannerTexture } from '../world/textures.js';
 
 const DURATION = 30;
-const RADIUS = 11;
+const RADIUS = 13;
 
-const coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.1, 20);
-const coinMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', metalness: 0.2, roughness: 0.35, emissive: '#b37a00', emissiveIntensity: 0.35 });
-const bigMat = new THREE.MeshStandardMaterial({ color: '#ff9f1c', metalness: 0.2, roughness: 0.3, emissive: '#c25400', emissiveIntensity: 0.45 });
+const coinGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.12, 24);
+const coinMat = new THREE.MeshStandardMaterial({ color: palette.gold[400], metalness: 0.35, roughness: 0.3, emissive: palette.gold[500], emissiveIntensity: 0.35 });
+const bigMat = new THREE.MeshStandardMaterial({ color: palette.brand[400], metalness: 0.6, roughness: 0.3, emissive: palette.brand[600], emissiveIntensity: 0.45 });
 
 class CoinScramble {
   constructor(ctx) {
@@ -14,37 +17,31 @@ class CoinScramble {
     const { scene, camera } = makeScene({ shadowSize: 16 });
     this.scene = scene;
     this.camera = camera;
-    camera.position.set(0, 17, 13.5);
-    camera.lookAt(0, 0, 1.2);
+    camera.position.set(0, 21, 17.5);
+    camera.lookAt(0, 0, 1.6);
 
-    // Arena: grassy disc with a stone rim and fence posts
-    const ground = new THREE.Mesh(
-      new THREE.CylinderGeometry(RADIUS + 0.6, RADIUS + 1, 1, 48),
-      new THREE.MeshStandardMaterial({ color: '#6fcf5a' }),
-    );
-    ground.position.y = -0.5;
-    ground.receiveShadow = true;
-    scene.add(ground);
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(RADIUS + 0.6, 0.35, 8, 48),
-      new THREE.MeshStandardMaterial({ color: '#c9b48a' }),
-    );
-    rim.rotation.x = Math.PI / 2;
-    scene.add(rim);
-    const sea = new THREE.Mesh(new THREE.CircleGeometry(120, 32), new THREE.MeshStandardMaterial({ color: '#2fa8e0' }));
-    sea.rotation.x = -Math.PI / 2;
-    sea.position.y = -1.5;
-    scene.add(sea);
-    const postMat = new THREE.MeshStandardMaterial({ color: '#ffffff' });
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.9, 6), postMat);
-      post.position.set(Math.cos(a) * (RADIUS + 0.6), 0.45, Math.sin(a) * (RADIUS + 0.6));
+    // Arena: an asphalt skidpad ringed by kerbs and tyre walls
+    addSkidpad(scene, RADIUS);
+    addBoards(scene, { z: -RADIUS - 4.5, from: -20, to: 20 });
+    // Overhead rig the coins drop from
+    const rig = new THREE.MeshStandardMaterial({ color: palette.carbon[700], roughness: 0.5, metalness: 0.6 });
+    for (const x of [-RADIUS - 2.5, RADIUS + 2.5]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 9, 0.5), rig);
+      post.position.set(x, 4.5, -RADIUS + 1);
       post.castShadow = true;
       scene.add(post);
     }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2 * RADIUS + 5.5, 0.8, 0.6), rig);
+    beam.position.set(0, 9, -RADIUS + 1);
+    scene.add(beam);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 1.25),
+      new THREE.MeshBasicMaterial({ map: bannerTexture('COIN SCRAMBLE', { bg: palette.brand[600], accent: palette.gold[400] }) }),
+    );
+    sign.position.set(0, 9, -RADIUS + 1.31);
+    scene.add(sign);
 
-    this.bodies = createBodies(ctx, scene, circleSpawns(ctx.players.length, 3));
+    this.bodies = createBodies(ctx, scene, circleSpawns(ctx.players.length, 4));
     this.coins = [];
     this.time = 0;
     this.spawnT = 0;
@@ -65,7 +62,7 @@ class CoinScramble {
     mesh.castShadow = true;
     const r = Math.sqrt(Math.random()) * (RADIUS - 1);
     const a = Math.random() * Math.PI * 2;
-    mesh.position.set(Math.cos(a) * r, 14, Math.sin(a) * r);
+    mesh.position.set(Math.cos(a) * r, 16, Math.sin(a) * r);
     mesh.rotation.x = Math.PI / 2;
     this.scene.add(mesh);
     this.coins.push({ mesh, value: big ? 3 : 1, vy: 0, life: 9, landed: false });
@@ -84,12 +81,12 @@ class CoinScramble {
           if (players.length > 3) this.spawnCoin();
           this.spawnT = 0.45 - (this.time / DURATION) * 0.2;
         }
-        stepBodies(this.bodies, dt);
+        stepBodies(this.bodies, dt, { speed: 9 });
         for (const b of this.bodies) {
           const d = Math.hypot(b.pos.x, b.pos.z);
-          if (d > RADIUS - 0.3) {
-            b.pos.x *= (RADIUS - 0.3) / d;
-            b.pos.z *= (RADIUS - 0.3) / d;
+          if (d > RADIUS - 0.9) {
+            b.pos.x *= (RADIUS - 0.9) / d;
+            b.pos.z *= (RADIUS - 0.9) / d;
           }
           b.mesh.userData.tick(dt, t);
         }
@@ -109,7 +106,7 @@ class CoinScramble {
           m.rotation.z += dt * 4;
           if (m.position.y < 2) {
             for (const b of this.bodies) {
-              if (Math.hypot(b.pos.x - m.position.x, b.pos.z - m.position.z) < 1.0) {
+              if (Math.hypot(b.pos.x - m.position.x, b.pos.z - m.position.z) < 1.3) {
                 b.score += c.value;
                 c.life = -1;
                 sfx.coin();
@@ -123,7 +120,7 @@ class CoinScramble {
           this.scene.remove(c.mesh);
           return false;
         });
-        hud.mg(scoreHud(players, Object.fromEntries(this.bodies.map((b) => [b.p.id, b.score])), left, ' 🪙'));
+        hud.mg(scoreHud(players, Object.fromEntries(this.bodies.map((b) => [b.p.id, b.score])), left, ' ' + icons.coin));
         if (left <= 0) {
           this.off();
           for (const b of this.bodies) b.mesh.userData.state.moving = 0;
@@ -147,7 +144,7 @@ class CoinScramble {
 export default {
   id: 'coin-scramble',
   name: 'Coin Scramble',
-  howTo: 'Coins are raining from the sky! Run around and grab as many as you can in 30 seconds. Orange coins are worth 3. Bump into rivals to shove them away.',
-  controlsText: 'Joystick to move',
+  howTo: 'Coins are raining onto the skidpad! Drive around and grab as many as you can in 30 seconds. Burgundy coins are worth 3. Ram your rivals to shove them off the line.',
+  controlsText: 'Joystick to steer',
   create: (ctx) => new CoinScramble(ctx),
 };

@@ -1,56 +1,106 @@
 import * as THREE from 'three';
 import { makeScene } from '../minigames/common.js';
-import { createCharacter } from './character.js';
+import { createCar } from './car.js';
+import { palette } from '../../shared/palette.js';
+import { bannerTexture, glowTexture } from './textures.js';
 
-const SLOT_X = [0, -2.4, 2.4, -4.8, 4.8, 7.2];
-const HEIGHTS = [2.0, 1.4, 0.9, 0.45, 0.45, 0.45];
-const COLORS = ['#ff4d5e', '#3d8bff', '#35c96a', '#ffc93c', '#a066ff', '#ff8a3d', '#ff6fcf', '#2ed3c6'];
+const SLOT_X = [0, -3.2, 3.2, -6.4, 6.4, 9.6];
+const HEIGHTS = [1.8, 1.25, 0.8, 0.35, 0.35, 0.35];
+const CONFETTI = [palette.brand[600], palette.brand[400], palette.gold[400], palette.gold[300], palette.ivory, '#ffffff'];
 
-/** Victory stage: podium blocks, the characters on top, and falling confetti. */
+/** Championship podium: stepped blocks, the cars on top, spotlights and ticker-tape. */
 export function createPodium(engine, rows) {
-  const { scene, camera, lights } = makeScene({ sky: '#2b1d5c', fog: false, shadowSize: 12 });
-  lights.hemi.intensity = 0.9;
-  const spot = new THREE.SpotLight('#fff3c4', 400, 40, 0.45, 0.6);
-  spot.position.set(0, 14, 6);
-  spot.target.position.set(0, 1, 0);
-  spot.castShadow = true;
-  scene.add(spot, spot.target);
+  const { scene, camera, lights } = makeScene({ sky: palette.carbon[950], fog: false, shadowSize: 14 });
+  scene.userData.envIntensity = 0.45;
+  lights.hemi.intensity = 0.35;
+  lights.sun.intensity = 0.9;
 
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 48), new THREE.MeshStandardMaterial({ color: '#4a2d8f' }));
+  for (const [x, c] of [
+    [-6, '#ffe7c4'],
+    [0, '#fff3dc'],
+    [6, '#ffe7c4'],
+  ]) {
+    const spot = new THREE.SpotLight(c, x === 0 ? 520 : 260, 40, 0.42, 0.55);
+    spot.position.set(x, 15, 7);
+    spot.target.position.set(x * 0.4, 1, 0);
+    spot.castShadow = x === 0;
+    scene.add(spot, spot.target);
+  }
+
+  // Glossy stage floor and a burgundy backdrop.
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(18, 64),
+    new THREE.MeshPhysicalMaterial({ color: palette.carbon[800], roughness: 0.35, clearcoat: 0.6 }),
+  );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   scene.add(floor);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(10.6, 11, 80),
+    new THREE.MeshBasicMaterial({ color: palette.gold[500] }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.01;
+  scene.add(ring);
 
-  const blockMats = [
-    new THREE.MeshStandardMaterial({ color: '#ffd23f' }),
-    new THREE.MeshStandardMaterial({ color: '#d9e1ea' }),
-    new THREE.MeshStandardMaterial({ color: '#e09a5b' }),
-    new THREE.MeshStandardMaterial({ color: '#8a7bb8' }),
-  ];
-  const chars = [];
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 12),
+    new THREE.MeshStandardMaterial({ color: palette.brand[700], roughness: 0.8 }),
+  );
+  back.position.set(0, 6, -6);
+  scene.add(back);
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 1.75),
+    new THREE.MeshBasicMaterial({
+      map: bannerTexture('CHAMPIONSHIP PODIUM', { bg: palette.carbon[900], fg: palette.ivory, accent: palette.gold[400] }),
+    }),
+  );
+  sign.position.set(0, 7.6, -5.95);
+  scene.add(sign);
+  // Vertical light strips on the backdrop
+  const stripMat = new THREE.MeshBasicMaterial({ color: palette.brand[300] });
+  for (let i = -3; i <= 3; i++) {
+    if (i === 0) continue;
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 9), stripMat);
+    s.position.set(i * 4.2, 4.5, -5.97);
+    scene.add(s);
+  }
+
+  const stepMat = (c, metal = 0.2) => new THREE.MeshPhysicalMaterial({ color: c, roughness: 0.35, metalness: metal, clearcoat: 0.8 });
+  const blockMats = [stepMat(palette.gold[400], 0.6), stepMat('#c9ced6', 0.6), stepMat('#c27a3e', 0.5), stepMat(palette.carbon[600])];
+
+  const cars = [];
   rows.forEach((r, i) => {
-    const x = SLOT_X[i] ?? i * 2.4;
+    const x = SLOT_X[i] ?? i * 3.2;
     const h = HEIGHTS[Math.min(r.place, HEIGHTS.length - 1)];
-    const block = new THREE.Mesh(new THREE.BoxGeometry(2.1, h, 2.1), blockMats[Math.min(r.place, 3)]);
+    const block = new THREE.Mesh(new THREE.BoxGeometry(2.9, h, 2.9), blockMats[Math.min(r.place, 3)]);
     block.position.set(x, h / 2, 0);
     block.castShadow = block.receiveShadow = true;
     scene.add(block);
     const label = makeNumber(r.place + 1);
-    label.position.set(x, h / 2, 1.06);
-    label.scale.setScalar(Math.min(1, h));
+    label.position.set(x, h / 2, 1.46);
+    label.scale.setScalar(Math.min(1, h * 1.1));
     scene.add(label);
-    const mesh = createCharacter(r.player, { label: true, labelScale: 1.1 });
+    const mesh = createCar(r.player, { label: true, labelScale: 1.1 });
     mesh.position.set(x, h, 0);
-    mesh.scale.setScalar(1.3);
+    mesh.rotation.y = 0.55 * (x === 0 ? 1 : -Math.sign(x));
     scene.add(mesh);
-    r.place === 0 ? mesh.userData.cheer(1e6) : mesh.userData.sad(3);
-    chars.push(mesh);
+    r.place === 0 ? mesh.userData.cheer(1e6) : r.place > 2 ? mesh.userData.sad(3) : null;
+    cars.push(mesh);
   });
 
-  // Confetti
-  const COUNT = 400;
+  // Winner glow
+  const glow = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: glowTexture(), color: palette.gold[300], transparent: true, opacity: 0.5, depthWrite: false }),
+  );
+  glow.scale.set(7, 7, 1);
+  glow.position.set(0, HEIGHTS[0] + 1, -0.8);
+  scene.add(glow);
+
+  // Ticker-tape
+  const COUNT = 500;
   const confetti = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(0.15, 0.25),
+    new THREE.PlaneGeometry(0.14, 0.28),
     new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
     COUNT,
   );
@@ -58,12 +108,12 @@ export function createPodium(engine, rows) {
   const color = new THREE.Color();
   for (let i = 0; i < COUNT; i++) {
     parts.push({
-      p: new THREE.Vector3((Math.random() - 0.5) * 18, Math.random() * 14, (Math.random() - 0.5) * 8),
+      p: new THREE.Vector3((Math.random() - 0.5) * 22, Math.random() * 14, (Math.random() - 0.5) * 9),
       r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0),
       s: 0.5 + Math.random(),
       w: (Math.random() - 0.5) * 6,
     });
-    confetti.setColorAt(i, color.set(COLORS[i % COLORS.length]));
+    confetti.setColorAt(i, color.set(CONFETTI[i % CONFETTI.length]));
   }
   scene.add(confetti);
   const m = new THREE.Matrix4();
@@ -71,11 +121,12 @@ export function createPodium(engine, rows) {
   const one = new THREE.Vector3(1, 1, 1);
 
   const n = rows.length;
-  camera.position.set(0, 4.5, 9 + n * 0.8);
-  camera.lookAt(0, 2, 0);
+  const dist = 11.5 + Math.max(0, n - 3) * 1.6;
+  camera.position.set(0, 4.6, dist);
+  camera.lookAt(0, 2.4, 0);
 
   const off = engine.onUpdate((dt, t) => {
-    for (const c of chars) c.userData.tick(dt, t);
+    for (const c of cars) c.userData.tick(dt, t);
     parts.forEach((c, i) => {
       c.p.y -= dt * 1.6 * c.s;
       c.p.x += Math.sin(t * 2 + i) * dt * 0.6;
@@ -86,8 +137,9 @@ export function createPodium(engine, rows) {
       confetti.setMatrixAt(i, m);
     });
     confetti.instanceMatrix.needsUpdate = true;
-    camera.position.x = Math.sin(t * 0.3) * 1.5;
-    camera.lookAt(0, 2, 0);
+    glow.material.opacity = 0.4 + Math.sin(t * 3) * 0.1;
+    camera.position.x = Math.sin(t * 0.3) * 1.8;
+    camera.lookAt(0, 2.4, 0);
   });
 
   return { scene, camera, dispose: off };
@@ -97,13 +149,12 @@ function makeNumber(n) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#ffffff';
-  g.font = '900 96px system-ui, sans-serif';
+  g.fillStyle = n === 1 ? palette.carbon[900] : '#ffffff';
+  g.font = "italic 800 92px Saira, system-ui, sans-serif";
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(n), 64, 70);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
-  return mesh;
+  return new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: tex, transparent: true }));
 }

@@ -1,12 +1,21 @@
 import { joinRoom, normalizeRoomCode, netMode } from '../net/transport.js';
 import { createJoystick, throttle } from './joystick.js';
-import { ROUND_OPTIONS } from '../shared/constants.js';
+import { ROUND_OPTIONS, CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES } from '../shared/constants.js';
+import { carSvg, icons } from '../shared/carSvg.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const avatar = (me, size = 48) =>
-  `<span class="avatar" style="--c:${me?.color || '#999'};width:${size}px;height:${size}px"><i></i><i></i></span>`;
+const avatar = (me, width = 64) => (me?.car ? `<span class="avatar-car">${carSvg(me.car, { width })}</span>` : '');
+
+const GARAGE_TABS = [
+  { id: 'paint', name: 'Paint' },
+  { id: 'accent', name: 'Accent' },
+  { id: 'livery', name: 'Livery' },
+  { id: 'number', name: 'Number' },
+  { id: 'tyre', name: 'Tyres' },
+  { id: 'helmet', name: 'Helmet' },
+];
 
 const vibrate = (p) => navigator.vibrate?.(p);
 
@@ -20,6 +29,9 @@ export class Controller {
     this.view = null;
     this.viewKey = '';
     this.name = localStorage.getItem('rallyparty-name') || '';
+    this.draft = null; // car being edited in the garage
+    this.pendingUntil = 0;
+    this.garageTab = 'paint';
     root.innerHTML = `
       <div class="pad">
         <header class="pad-head" hidden></header>
@@ -65,7 +77,7 @@ export class Controller {
     this.head.hidden = true;
     this.main.innerHTML = `
       <form class="join-form">
-        <h1 class="title">Rally<span>Party</span></h1>
+        <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
         ${error ? `<div class="error">${esc(error)}</div>` : ''}
         <label>Room code
           <input name="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters"
@@ -74,7 +86,7 @@ export class Controller {
         <label>Your name
           <input name="name" maxlength="12" autocomplete="nickname" placeholder="Name" value="${esc(this.name)}" required>
         </label>
-        <button class="btn big" type="submit">Join game</button>
+        <button class="btn gold big" type="submit">Join the grid</button>
       </form>`;
     const form = this.main.querySelector('form');
     const codeInput = form.code;
@@ -156,6 +168,8 @@ export class Controller {
       this.showJoinForm(m.reason);
     } else if (m.t === 'view') {
       this.me = m.me;
+      // Adopt the host's car unless we have local edits in flight.
+      if (m.me?.car && (!this.draft || Date.now() > this.pendingUntil)) this.draft = { ...m.me.car };
       this.renderHead();
       this.render(m.view);
     }
@@ -165,8 +179,8 @@ export class Controller {
     const me = this.me;
     this.head.hidden = false;
     this.head.style.setProperty('--c', me.color);
-    this.head.innerHTML = `${avatar(me, 40)}<span class="me-name">${esc(me.name)}</span>
-      <span class="me-stats"><b>🏆 ${me.trophies}</b><b>🪙 ${me.coins}</b></span>`;
+    this.head.innerHTML = `${avatar(me, 64)}<span class="me-name">${esc(me.name)}</span>
+      <span class="me-stats"><b>${icons.trophy} ${me.trophies}</b><b>${icons.coin} ${me.coins}</b></span>`;
   }
 
   render(view) {
@@ -181,41 +195,140 @@ export class Controller {
       return;
     }
     // Keep the live controls (e.g. a joystick being held) if only small details changed.
-    if (prev && prev.screen === 'mg' && view.screen === 'mg' && prev.controls === view.controls && view.controls !== 'quickdraw') return;
-    fn.call(this, view);
+    if (prev && prev.screen === 'mg' && view.screen === 'mg' && prev.controls === view.controls) {
+      if (view.controls === 'lights') return this.updateLights(view);
+      return;
+    }
+    if (prev && prev.screen === 'lobby' && view.screen === 'lobby' && this.main.querySelector('.garage')) return this.updateGarage(view);
+    try {
+      fn.call(this, view);
+    } catch (e) {
+      // Never get stuck on a stale screen: forget the key so the next copy of this view retries.
+      console.error('Failed to render', view.screen, e);
+      this.viewKey = '';
+      this.main.innerHTML = `<div class="screen center"><h2>${esc(view.title || 'Watch the big screen')}</h2></div>`;
+    }
   }
 
   // ---------------------------------------------------------------- screens
 
+  // ---------------------------------------------------------------- garage
+
   screen_lobby(v) {
+    if (!this.draft && this.me?.car) this.draft = { ...this.me.car };
     this.main.innerHTML = `
-      <div class="screen center lobby-screen">
-        <div class="big-avatar">${avatar(this.me, 120)}</div>
-        <h2>You're in, ${esc(this.me.name)}!</h2>
-        <button class="btn ghost color-btn">🎨 Change look</button>
-        ${
-          v.vip
-            ? `<div class="vip-box">
-                <p>👑 You're the VIP. Start when everyone's in!</p>
-                <label>Rounds <select class="rounds">${ROUND_OPTIONS.map((r) => `<option ${r === v.rounds ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-                <button class="btn big start-btn">Start game (${v.count} player${v.count === 1 ? '' : 's'})</button>
-              </div>`
-            : `<p class="muted">Waiting for the VIP to start the game…</p>`
-        }
+      <div class="garage">
+        <div class="kicker">Garage</div>
+        <div class="garage-stage"></div>
+        <nav class="garage-tabs" role="tablist">${GARAGE_TABS.map(
+          (t) => `<button role="tab" data-tab="${t.id}" class="${t.id === this.garageTab ? 'on' : ''}">${t.name}</button>`,
+        ).join('')}</nav>
+        <div class="garage-body"></div>
+        <div class="garage-foot"></div>
       </div>`;
-    this.main.querySelector('.color-btn').onclick = () => this.send({ t: 'color' });
-    const start = this.main.querySelector('.start-btn');
+    this.main.querySelectorAll('.garage-tabs button').forEach((b) => {
+      b.onclick = () => {
+        this.garageTab = b.dataset.tab;
+        this.main.querySelectorAll('.garage-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+        this.renderGarageBody();
+      };
+    });
+    this.updateGarage(v);
+  }
+
+  updateGarage(v) {
+    this.view = v;
+    this.renderGaragePreview();
+    this.renderGarageBody();
+    const foot = this.main.querySelector('.garage-foot');
+    const n = v.count;
+    foot.innerHTML = v.vip
+      ? `<p class="muted small">${n} driver${n === 1 ? '' : 's'} on the grid · you're the VIP</p>
+         <div class="vip-row">
+           <label class="rounds-label">Rounds <select class="rounds">${ROUND_OPTIONS.concat(ROUND_OPTIONS.includes(v.rounds) ? [] : [v.rounds])
+             .map((r) => `<option ${r === v.rounds ? 'selected' : ''}>${r}</option>`)
+             .join('')}</select></label>
+           <button class="btn gold start-btn">Start race</button>
+         </div>`
+      : `<p class="muted small">You're on the grid. Waiting for the VIP to start · ${n} driver${n === 1 ? '' : 's'}</p>`;
+    const start = foot.querySelector('.start-btn');
     if (start) start.onclick = () => this.send({ t: 'start' });
-    const rounds = this.main.querySelector('.rounds');
+    const rounds = foot.querySelector('.rounds');
     if (rounds) rounds.onchange = () => this.send({ t: 'rounds', value: Number(rounds.value) });
+  }
+
+  renderGaragePreview() {
+    const stage = this.main.querySelector('.garage-stage');
+    if (stage && this.draft) stage.innerHTML = carSvg(this.draft, { width: Math.min(340, window.innerWidth - 40) });
+  }
+
+  renderGarageBody() {
+    const body = this.main.querySelector('.garage-body');
+    if (!body || !this.draft) return;
+    const car = this.draft;
+    const taken = (this.view?.taken || []).map((h) => h.toUpperCase());
+    const swatches = (list, key, disabled = () => false) =>
+      `<div class="swatches">${list
+        .map(
+          (c) =>
+            `<button class="swatch ${car[key] === c.hex ? 'on' : ''}" style="--sw:${c.hex}" data-v="${c.hex}" title="${esc(c.name)}" aria-label="${esc(c.name)}" ${
+              disabled(c) ? 'disabled' : ''
+            }></button>`,
+        )
+        .join('')}</div>`;
+    const tab = this.garageTab;
+    if (tab === 'paint') {
+      body.innerHTML = swatches(CAR_COLORS, 'primary', (c) => taken.includes(c.hex.toUpperCase())) +
+        `<p class="hint">Each driver needs their own paint. Crossed-out colours are taken.</p>`;
+    } else if (tab === 'accent') {
+      body.innerHTML = swatches(ACCENT_COLORS, 'accent');
+    } else if (tab === 'helmet') {
+      body.innerHTML = swatches(ACCENT_COLORS, 'helmet');
+    } else if (tab === 'livery') {
+      body.innerHTML = `<div class="option-list">${LIVERIES.map(
+        (l) => `<button class="option ${car.livery === l.id ? 'on' : ''}" data-v="${l.id}">${carSvg({ ...car, livery: l.id }, { width: 120, number: false })}${esc(l.name)}</button>`,
+      ).join('')}</div>`;
+    } else if (tab === 'tyre') {
+      body.innerHTML = `<div class="option-list">${TYRES.map(
+        (t) => `<button class="option ${car.tyre === t.id ? 'on' : ''}" data-v="${t.id}"><span class="tyre-dot" style="--tc:${t.hex}"></span>${esc(t.name)}</button>`,
+      ).join('')}</div>`;
+    } else if (tab === 'number') {
+      body.innerHTML = `
+        <div class="number-picker">
+          <button class="btn ghost" data-d="-1" aria-label="Lower number">−</button>
+          <output>${car.number}</output>
+          <button class="btn ghost" data-d="1" aria-label="Higher number">+</button>
+        </div>
+        <div class="number-picker">
+          <button class="btn ghost small" data-d="-10">−10</button>
+          <button class="btn ghost small" data-d="10">+10</button>
+        </div>`;
+    }
+    const key = { paint: 'primary', accent: 'accent', helmet: 'helmet', livery: 'livery', tyre: 'tyre' }[tab];
+    body.querySelectorAll('[data-v]').forEach((b) => {
+      b.onclick = () => this.editCar({ [key]: b.dataset.v });
+    });
+    body.querySelectorAll('[data-d]').forEach((b) => {
+      b.onclick = () => this.editCar({ number: (car.number + Number(b.dataset.d) + 100) % 100 });
+    });
+  }
+
+  editCar(change) {
+    this.draft = { ...this.draft, ...change };
+    vibrate(10);
+    this.renderGaragePreview();
+    this.renderGarageBody();
+    this.pendingUntil = Date.now() + 1500;
+    clearTimeout(this.carTimer);
+    this.carTimer = setTimeout(() => this.send({ t: 'car', car: this.draft }), 150);
   }
 
   screen_wait(v) {
     this.main.innerHTML = `
-      <div class="screen center wait-screen" style="--accent:${v.color || 'var(--brand)'}">
+      <div class="screen center wait-screen" style="--accent:${v.color || 'var(--ivory)'}">
+        ${avatar(this.me, 200)}
         <h2>${esc(v.title || 'Hang tight')}</h2>
         <p class="muted">${esc(v.text || 'Watch the big screen!')}</p>
-        <div class="tv">📺</div>
       </div>`;
   }
 
@@ -223,8 +336,9 @@ export class Controller {
     vibrate([60, 40, 60]);
     this.main.innerHTML = `
       <div class="screen center">
+        <div class="kicker">You're up</div>
         <h2>Your turn!</h2>
-        <button class="roll-btn"><span>🎲</span>ROLL!</button>
+        <button class="roll-btn"><span class="die">${'<i></i>'.repeat(9)}</span>ROLL</button>
         <p class="muted">Tap to hit the dice block</p>
       </div>`;
     const btn = this.main.querySelector('.roll-btn');
@@ -243,7 +357,7 @@ export class Controller {
     this.main.innerHTML = `
       <div class="screen center">
         <h2>${esc(v.title)}</h2>
-        <div class="choices">${v.options.map((o) => `<button class="btn big choice" data-v="${o.value}">${esc(o.label)}</button>`).join('')}</div>
+        <div class="choices">${v.options.map((o, i) => `<button class="btn big ${i ? 'ghost' : ''} choice" data-v="${o.value}">${esc(o.label)}</button>`).join('')}</div>
       </div>`;
     this.main.querySelectorAll('.choice').forEach((b) => {
       b.onclick = () => {
@@ -260,7 +374,7 @@ export class Controller {
         <h2>${esc(v.title)}</h2>
         <p>${esc(v.text)}</p>
         <div class="choices">
-          <button class="btn big yes">${esc(v.yes || 'Yes')}</button>
+          <button class="btn gold big yes">${esc(v.yes || 'Yes')}</button>
           <button class="btn big ghost no">${esc(v.no || 'No')}</button>
         </div>
       </div>`;
@@ -275,16 +389,16 @@ export class Controller {
   screen_mgIntro(v) {
     this.main.innerHTML = `
       <div class="screen center mg-intro-screen">
-        <div class="kicker">Minigame!</div>
+        <div class="kicker">Minigame</div>
         <h2>${esc(v.name)}</h2>
         <p>${esc(v.howTo)}</p>
-        <p class="controls-hint">📱 ${esc(v.controls)}</p>
-        <button class="btn big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Ready ✓' : "I'm ready!"}</button>
+        <p class="controls-hint">${esc(v.controls)}</p>
+        <button class="btn gold big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Ready' : "I'm ready!"}</button>
       </div>`;
     const btn = this.main.querySelector('.ready-btn');
     btn.onclick = () => {
       btn.disabled = true;
-      btn.textContent = 'Ready ✓';
+      btn.textContent = 'Ready';
       this.send({ t: 'ready' });
     };
   }
@@ -292,7 +406,7 @@ export class Controller {
   screen_mg(v) {
     if (v.controls === 'joystick' || v.controls === 'joystick-jump') return this.mgJoystick(v);
     if (v.controls === 'mash') return this.mgMash(v);
-    if (v.controls === 'quickdraw') return this.mgQuickDraw(v);
+    if (v.controls === 'lights') return this.mgLights(v);
   }
 
   mgJoystick(v) {
@@ -301,7 +415,7 @@ export class Controller {
       <div class="screen mg-pad ${jump ? 'with-jump' : ''}">
         <div class="mg-title">${esc(v.name)}</div>
         <div class="stick-area"></div>
-        ${jump ? '<button class="jump-btn">A<small>jump</small></button>' : ''}
+        ${jump ? '<button class="jump-btn">A<small>hop</small></button>' : ''}
       </div>`;
     const send = throttle((x, y) => this.send({ t: 'joy', x: +x.toFixed(2), y: +y.toFixed(2) }), 50);
     createJoystick(this.main.querySelector('.stick-area'), send);
@@ -323,7 +437,7 @@ export class Controller {
     this.main.innerHTML = `
       <div class="screen mg-pad">
         <div class="mg-title">${esc(v.name)}</div>
-        <button class="mash-btn">TAP!<small class="mash-count">0</small></button>
+        <button class="mash-btn">THROTTLE<small class="mash-count">0</small></button>
       </div>`;
     const btn = this.main.querySelector('.mash-btn');
     const countEl = this.main.querySelector('.mash-count');
@@ -349,34 +463,55 @@ export class Controller {
     });
   }
 
-  mgQuickDraw(v) {
-    const phase = v.phase;
-    const cls = { idle: 'qd-idle', wait: 'qd-wait', go: 'qd-go', result: 'qd-result' }[phase] || 'qd-idle';
+  /** Lights Out: mirrors the five start lights; tap when they all go out. */
+  mgLights(v) {
     this.main.innerHTML = `
-      <div class="screen qd ${cls}">
-        <div class="qd-text">${esc(v.text)}</div>
-        <div class="qd-sub">${phase === 'wait' ? "Don't tap yet!" : phase === 'go' ? '' : ''}</div>
+      <div class="screen qd">
+        <div class="qd-lights">${'<i></i>'.repeat(5)}</div>
+        <div class="qd-text"></div>
+        <p class="qd-sub muted"></p>
       </div>`;
     const el = this.main.querySelector('.qd');
-    const goTime = performance.now();
-    if (phase === 'go') vibrate(80);
-    let sent = false;
     el.onpointerdown = (e) => {
       e.preventDefault();
-      if (sent) return;
-      if (phase === 'wait') {
-        sent = true;
+      const st = this.lightsState;
+      if (!st || st.sent) return;
+      if (st.phase === 'wait') {
+        st.sent = true;
         this.send({ t: 'react', early: true });
-        el.className = 'screen qd qd-result';
-        el.querySelector('.qd-text').textContent = 'Too early!';
-      } else if (phase === 'go') {
-        sent = true;
-        const ms = performance.now() - goTime;
-        this.send({ t: 'react', ms: Math.round(ms) });
-        el.className = 'screen qd qd-result';
-        el.querySelector('.qd-text').textContent = `${Math.round(ms)} ms`;
+        this.showLightsResult('Jump start!');
+      } else if (st.phase === 'go') {
+        st.sent = true;
+        const ms = Math.round(performance.now() - st.goTime);
+        this.send({ t: 'react', ms });
+        this.showLightsResult(`${ms} ms`);
       }
     };
+    this.lightsState = null;
+    this.updateLights(v);
+  }
+
+  updateLights(v) {
+    const el = this.main.querySelector('.qd');
+    if (!el) return;
+    const prev = this.lightsState;
+    const samePhase = prev && prev.phase === v.phase;
+    // A new 'wait' after a result means a new start: reset.
+    this.lightsState = samePhase ? { ...prev, phase: v.phase } : { phase: v.phase, sent: false, goTime: performance.now() };
+    const cls = { idle: 'qd-idle', wait: 'qd-wait', go: 'qd-go', result: 'qd-result' }[v.phase] || 'qd-idle';
+    el.className = 'screen qd ' + cls;
+    el.querySelectorAll('.qd-lights i').forEach((l, i) => l.classList.toggle('on', v.phase === 'wait' && i < (v.lights || 0)));
+    el.querySelector('.qd-text').textContent = v.text || '';
+    el.querySelector('.qd-sub').textContent = v.phase === 'wait' ? "Don't tap until they go out!" : v.phase === 'go' ? 'TAP NOW!' : '';
+    if (v.phase === 'go' && !samePhase) vibrate(80);
+  }
+
+  showLightsResult(text) {
+    const el = this.main.querySelector('.qd');
+    el.className = 'screen qd qd-result';
+    el.querySelectorAll('.qd-lights i').forEach((l) => l.classList.remove('on'));
+    el.querySelector('.qd-text').textContent = text;
+    el.querySelector('.qd-sub').textContent = '';
   }
 
   screen_results(v) {
@@ -385,17 +520,18 @@ export class Controller {
       <div class="screen center">
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
-        ${v.prize ? `<div class="prize">+${v.prize} 🪙</div>` : ''}
+        ${v.prize ? `<div class="prize">+${v.prize} ${icons.coin}</div>` : ''}
       </div>`;
   }
 
   screen_gameover(v) {
     this.main.innerHTML = `
       <div class="screen center">
-        <div class="big-avatar ${v.place === 0 ? 'winner' : ''}">${avatar(this.me, 110)}</div>
+        ${v.place === 0 ? `<div class="kicker">${icons.trophy} World Champion</div>` : ''}
+        <div class="big-avatar ${v.place === 0 ? 'winner' : ''}">${avatar(this.me, 220)}</div>
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
-        ${v.vip ? '<button class="btn big again">Back to lobby</button>' : '<p class="muted">Waiting for the VIP…</p>'}
+        ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">Waiting for the VIP…</p>'}
       </div>`;
     const again = this.main.querySelector('.again');
     if (again) again.onclick = () => this.send({ t: 'start' });

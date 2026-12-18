@@ -1,55 +1,98 @@
 import * as THREE from 'three';
 import { makeScene, createBodies, bodyInput, stepBodies, rankBy } from './common.js';
+import { esc } from '../hud.js';
+import { palette } from '../../shared/palette.js';
+import { checkerTexture, glowTexture, lavaTexture } from '../world/textures.js';
 
 const N = 7;
-const SIZE = 2;
+const SIZE = 2.6;
 const HALF = (N * SIZE) / 2;
 const DURATION = 50;
 const WARN_TIME = 1.1;
 const GRAVITY = 24;
 
-class TileTumble {
+class GridCollapse {
   constructor(ctx) {
     this.ctx = ctx;
-    const { scene, camera } = makeScene({ sky: '#2a1a3d', fog: false, shadowSize: 12 });
+    const { scene, camera, lights } = makeScene({ sky: palette.brand[900], fog: false, shadowSize: 14 });
     this.scene = scene;
     this.camera = camera;
-    camera.position.set(0, 17, 14.5);
+    scene.userData.envIntensity = 0.4;
+    lights.hemi.intensity = 0.45;
+    lights.sun.intensity = 1.8;
+    lights.sun.color.set('#ffd9c2');
+    camera.position.set(0, 21, 18.5);
     camera.lookAt(0, -1, 0.8);
-    scene.fog = new THREE.Fog('#2a1a3d', 30, 70);
+    scene.fog = new THREE.Fog(palette.brand[900], 34, 80);
 
-    // Lava
-    this.lavaMat = new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: '#ff3d00', emissiveIntensity: 0.9 });
-    const lava = new THREE.Mesh(new THREE.PlaneGeometry(120, 120, 1, 1), this.lavaMat);
+    // Molten pit below
+    const lavaTex = lavaTexture().clone();
+    lavaTex.wrapS = lavaTex.wrapT = THREE.RepeatWrapping;
+    lavaTex.repeat.set(4, 4);
+    lavaTex.needsUpdate = true;
+    this.lavaTex = lavaTex;
+    this.lavaMat = new THREE.MeshStandardMaterial({ color: '#2a0b08', emissive: '#ffffff', emissiveMap: lavaTex, emissiveIntensity: 1, roughness: 0.9 });
+    const lava = new THREE.Mesh(new THREE.PlaneGeometry(140, 140, 1, 1), this.lavaMat);
     lava.rotation.x = -Math.PI / 2;
-    lava.position.y = -4;
+    lava.position.y = -5;
     scene.add(lava);
-    const glow = new THREE.PointLight('#ff6a00', 60, 40);
-    glow.position.set(0, -2, 0);
+    const glow = new THREE.PointLight('#ff5a1f', 90, 45);
+    glow.position.set(0, -2.5, 0);
     scene.add(glow);
-    // Bubbles
     this.bubbles = [];
     const bubbleMat = new THREE.MeshStandardMaterial({ color: '#ffb02e', emissive: '#ff7a00', emissiveIntensity: 1 });
-    for (let i = 0; i < 18; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), bubbleMat);
-      b.position.set((Math.random() - 0.5) * 30, -4, (Math.random() - 0.5) * 24);
+    for (let i = 0; i < 22; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), bubbleMat);
+      b.position.set((Math.random() - 0.5) * 40, -5, (Math.random() - 0.5) * 30);
       b.userData.phase = Math.random() * 5;
       scene.add(b);
       this.bubbles.push(b);
     }
+    // Floating sparks
+    const sparkMat = new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffb35c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.sparks = Array.from({ length: 40 }, () => {
+      const sp = new THREE.Sprite(sparkMat);
+      sp.scale.setScalar(0.3);
+      sp.position.set((Math.random() - 0.5) * 30, -5 + Math.random() * 10, (Math.random() - 0.5) * 24);
+      sp.userData.v = 0.8 + Math.random() * 1.2;
+      scene.add(sp);
+      return sp;
+    });
 
-    // Tiles
-    const colors = ['#6ed3ff', '#9ae6ff'];
+    // Gantry with chequered banner behind the grid
+    const gantryMat = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });
+    for (const x of [-HALF - 1.2, HALF + 1.2]) {
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.5, 14, 0.5), gantryMat);
+      pole.position.set(x, 0, -HALF - 1.5);
+      scene.add(pole);
+    }
+    const flag = new THREE.Mesh(new THREE.BoxGeometry(2 * HALF + 2.9, 1.3, 0.3), [
+      gantryMat, gantryMat, gantryMat, gantryMat,
+      new THREE.MeshStandardMaterial({ map: checkerTexture(8), roughness: 0.6 }), gantryMat,
+    ]);
+    flag.position.set(0, 6.6, -HALF - 1.5);
+    scene.add(flag);
+
+    // Tiles: grid slots of asphalt with painted edges
+    const tones = [palette.carbon[600], palette.carbon[500]];
     this.tiles = [];
-    const geo = new THREE.BoxGeometry(SIZE - 0.12, 0.6, SIZE - 0.12);
+    const geo = new THREE.BoxGeometry(SIZE - 0.14, 0.7, SIZE - 0.14);
+    const sideMat = new THREE.MeshStandardMaterial({ color: palette.brand[700], roughness: 0.6 });
+    const lineGeo = new THREE.PlaneGeometry(SIZE - 0.6, 0.12);
+    const lineMat = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.9 });
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < N; j++) {
-        const mat = new THREE.MeshStandardMaterial({ color: colors[(i + j) % 2], roughness: 0.5 });
-        const m = new THREE.Mesh(geo, mat);
-        m.position.set(-HALF + SIZE / 2 + i * SIZE, -0.3, -HALF + SIZE / 2 + j * SIZE);
+        const top = new THREE.MeshStandardMaterial({ color: tones[(i + j) % 2], roughness: 0.85 });
+        const m = new THREE.Mesh(geo, [sideMat, sideMat, top, sideMat, sideMat, sideMat]);
+        m.position.set(-HALF + SIZE / 2 + i * SIZE, -0.35, -HALF + SIZE / 2 + j * SIZE);
         m.castShadow = m.receiveShadow = true;
+        // painted grid-box line
+        const line = new THREE.Mesh(lineGeo, lineMat);
+        line.rotation.x = -Math.PI / 2;
+        line.position.set(0, 0.351, -SIZE / 2 + 0.4);
+        m.add(line);
         scene.add(m);
-        this.tiles.push({ i, j, mesh: m, state: 'solid', t: 0, vy: 0, base: mat.color.clone() });
+        this.tiles.push({ i, j, mesh: m, top, state: 'solid', t: 0, vy: 0, base: top.color.clone() });
       }
     }
 
@@ -65,7 +108,7 @@ class TileTumble {
   }
 
   view() {
-    return { screen: 'mg', controls: 'joystick-jump', name: 'Tile Tumble', hint: 'Stay on the tiles!' };
+    return { screen: 'mg', controls: 'joystick-jump', name: 'Grid Collapse', hint: 'Stay on the grid!' };
   }
 
   input(p, msg) {
@@ -107,10 +150,15 @@ class TileTumble {
       this.off = engine.onUpdate((dt, t) => {
         this.time += dt;
         const left = DURATION - this.time;
-        this.lavaMat.emissiveIntensity = 0.8 + Math.sin(t * 3) * 0.15;
+        this.lavaMat.emissiveIntensity = 0.9 + Math.sin(t * 2.4) * 0.12;
+        this.lavaTex.offset.set(t * 0.01, t * 0.006);
+        for (const sp of this.sparks) {
+          sp.position.y += sp.userData.v * dt;
+          if (sp.position.y > 6) sp.position.y = -5;
+        }
         for (const b of this.bubbles) {
           const ph = (t + b.userData.phase) % 3;
-          b.position.y = -4 + ph * 0.3;
+          b.position.y = -5 + ph * 0.3;
           b.scale.setScalar(ph < 2.6 ? ph / 2.6 : 0.01);
         }
 
@@ -124,11 +172,11 @@ class TileTumble {
           if (tile.state === 'warn') {
             tile.t -= dt;
             const flash = Math.sin(tile.t * 30) > 0;
-            tile.mesh.material.color.set(flash ? '#ff4d5e' : tile.base);
+            tile.top.color.set(flash ? palette.flag.yellow : tile.base);
             tile.mesh.position.x = -HALF + SIZE / 2 + tile.i * SIZE + Math.sin(t * 60) * 0.05;
             if (tile.t <= 0) {
               tile.state = 'falling';
-              tile.mesh.material.color.set('#ff4d5e');
+              tile.top.color.set(palette.flag.red);
             }
           } else if (tile.state === 'falling') {
             tile.vy -= GRAVITY * dt;
@@ -142,7 +190,7 @@ class TileTumble {
         }
 
         // Players
-        stepBodies(this.bodies, dt, { speed: 6.5 });
+        stepBodies(this.bodies, dt, { speed: 7.5 });
         for (const b of this.bodies) {
           b.mesh.userData.tick(dt, t);
           if (!b.alive) continue;
@@ -155,20 +203,22 @@ class TileTumble {
           b.jumpQueued = false;
           if (!b.grounded || !under) {
             b.grounded = false;
+            const prevY = b.pos.y;
             b.vy -= GRAVITY * dt;
             b.pos.y += b.vy * dt;
-            if (under && b.pos.y <= 0 && b.pos.y > -0.6 && b.vy <= 0) {
+            // Land if we crossed the tile surface this frame (robust to big frame steps).
+            if (under && b.vy <= 0 && prevY >= -0.05 && b.pos.y <= 0) {
               b.pos.y = 0;
               b.vy = 0;
               b.grounded = true;
             }
           }
-          if (b.pos.y < -4) {
+          if (b.pos.y < -5) {
             b.alive = false;
             b.mesh.visible = false;
             this.eliminated.push({ id: b.p.id, time: this.time });
             sfx.lose();
-            hud.toast(`${b.p.name} fell in the lava! 🔥`, 1500);
+            hud.toast(`${esc(b.p.name)} is out — into the pit!`, 1500);
           }
         }
 
@@ -178,7 +228,7 @@ class TileTumble {
           <div class="mg-scores">${players
             .map((p) => {
               const b = this.bodies.find((x) => x.p === p);
-              return `<div class="mg-score ${b.alive ? '' : 'out'}" style="--c:${p.color}"><span>${p.name}</span><b>${b.alive ? '✓' : '🔥'}</b></div>`;
+              return `<div class="mg-score ${b.alive ? '' : 'out'}" style="--c:${p.color}"><span>${esc(p.name)}</span><b>${b.alive ? 'IN' : 'OUT'}</b></div>`;
             })
             .join('')}</div>`);
 
@@ -211,9 +261,9 @@ class TileTumble {
 }
 
 export default {
-  id: 'tile-tumble',
-  name: 'Tile Tumble',
-  howTo: 'The floor is lava! Tiles flash red and then fall away. Keep moving, jump over gaps and push your rivals off. Last one standing wins.',
-  controlsText: 'Joystick to move · A to jump',
-  create: (ctx) => new TileTumble(ctx),
+  id: 'grid-collapse',
+  name: 'Grid Collapse',
+  howTo: 'The starting grid is crumbling into a molten pit! Slots flash yellow, then drop away. Keep moving, hop the gaps and nudge rivals over the edge. Last car standing wins.',
+  controlsText: 'Joystick to steer · A to hop',
+  create: (ctx) => new GridCollapse(ctx),
 };

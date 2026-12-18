@@ -1,5 +1,8 @@
 import './styles.css';
 import { netMode } from './net/transport.js';
+import { carSvg } from './shared/carSvg.js';
+import { defaultCar } from './shared/constants.js';
+import { BRAND } from './shared/palette.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -21,19 +24,21 @@ async function startController(code = '') {
 function landing() {
   document.body.className = 'landing-mode';
   const touch = matchMedia('(pointer: coarse)').matches;
+  const hero = { ...defaultCar(BRAND, 0), livery: 'arrow', number: 1, tyre: 'soft' };
   app.innerHTML = `
     <div class="landing">
-      <h1 class="title huge">Rally<span>Party</span></h1>
-      <p class="tagline">A 3D party board game. One big screen, everyone plays on their phone.</p>
+      <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
+      <div class="landing-hero">${carSvg(hero, { width: Math.min(420, innerWidth - 48) })}</div>
+      <p class="tagline">The Grand Prix party board game. One big screen, everyone drives from their phone.</p>
       <div class="landing-buttons ${touch ? 'touch' : ''}">
-        <a class="btn big host-btn" href="?host${keepNet}">
-          <span class="ico">🖥️</span> Host a game <small>on a laptop or TV</small>
+        <a class="btn ${touch ? 'ghost' : 'gold'} big host-btn" href="?host${keepNet}">
+          Host a race <small>on a laptop or TV</small>
         </a>
-        <a class="btn big join-btn" href="?join${keepNet}">
-          <span class="ico">📱</span> Join a game <small>on your phone</small>
+        <a class="btn ${touch ? 'gold' : ''} big join-btn" href="?join${keepNet}">
+          Join a race <small>on your phone</small>
         </a>
       </div>
-      <p class="muted small">2–6 players · roll dice, grab coins, win minigames, collect trophies 🏆</p>
+      <p class="muted small">2–6 drivers · build your car, roll the dice, win minigames, collect trophies</p>
     </div>`;
 }
 

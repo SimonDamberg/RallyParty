@@ -1,13 +1,24 @@
 import * as THREE from 'three';
 import { Engine, shuffle } from './engine.js';
 import { Board, DiceBlock } from './world/board.js';
-import { createCharacter, faceTowards } from './world/character.js';
+import { createCar, faceTowards } from './world/car.js';
+import { BOARD_CAR_SCALE } from './world/board.js';
 import { createPodium } from './world/podium.js';
 import { Hud, esc, ordinal } from './hud.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
 import { hostRoom, randomRoomCode, netMode } from '../net/transport.js';
-import { PLAYER_COLORS, MAX_PLAYERS, TROPHY_COST, MINIGAME_PRIZES, ROUND_OPTIONS } from '../shared/constants.js';
+import { palette } from '../shared/palette.js';
+import { icons } from '../shared/carSvg.js';
+import {
+  CAR_COLORS,
+  MAX_PLAYERS,
+  TROPHY_COST,
+  MINIGAME_PRIZES,
+  ROUND_OPTIONS,
+  defaultCar,
+  sanitizeCar,
+} from '../shared/constants.js';
 
 const params = new URLSearchParams(location.search);
 const START_COINS = 10;
@@ -35,8 +46,8 @@ export class HostGame {
     this.mgQueue = [];
     this.skipWait = null;
 
-    this.board.orbit = 0.15;
-    this.board.overview();
+    this.board.orbit = 0.25;
+    this.board.gridView();
     this.board.snapCamera();
     this.engine.onUpdate((dt, t) => {
       if (this.engine.scene !== this.board.scene) return;
@@ -51,7 +62,7 @@ export class HostGame {
         e.preventDefault();
         this.skipWait();
       }
-      if (e.key === 'm' || e.key === 'M') this.hud.toast(toggleMute() ? '🔇 Muted' : '🔊 Sound on', 1200);
+      if (e.key === 'm' || e.key === 'M') this.hud.toast(toggleMute() ? 'Sound off' : 'Sound on', 1200);
     });
     window.addEventListener('pointerdown', initAudio, { once: true });
   }
@@ -92,8 +103,8 @@ export class HostGame {
     const p = this.players.find((x) => x.ch === ch);
     if (!p) return;
     switch (msg.t) {
-      case 'color':
-        if (this.phase === 'lobby') this.cycleColor(p);
+      case 'car':
+        if (this.phase === 'lobby') this.updateCar(p, msg.car);
         break;
       case 'rounds':
         if (this.phase === 'lobby' && this.isVip(p) && ROUND_OPTIONS.includes(msg.value)) {
@@ -150,13 +161,14 @@ export class HostGame {
       ch.send({ t: 'reject', reason: `The room is full (${MAX_PLAYERS} players max).` });
       return setTimeout(() => ch.close(), 500);
     }
-    const used = new Set(this.players.map((x) => x.color));
-    const color = PLAYER_COLORS.find((c) => !used.has(c.hex)).hex;
+    const used = new Set(this.players.map((x) => x.car.primary));
+    const free = CAR_COLORS.filter((c) => !used.has(c.hex));
+    const car = defaultCar(free[0].hex, this.players.length);
     p = {
       id: 'p' + Math.random().toString(36).slice(2, 10),
       name,
-      color,
-      hat: this.players.length,
+      car,
+      color: car.primary,
       coins: START_COINS,
       trophies: 0,
       node: this.board.startNode,
@@ -192,7 +204,7 @@ export class HostGame {
   }
 
   me(p) {
-    return { name: p.name, color: p.color, hat: p.hat, coins: p.coins, trophies: p.trophies };
+    return { name: p.name, color: p.color, car: p.car, coins: p.coins, trophies: p.trophies };
   }
 
   /** Show `view` on player p's phone (and remember it for reconnects). */
@@ -269,29 +281,29 @@ export class HostGame {
         vip: this.isVip(p),
         rounds: this.settings.rounds,
         count: this.players.filter((x) => x.connected).length,
+        taken: this.players.filter((x) => x !== p).map((x) => x.car.primary),
       });
     }
   }
 
-  cycleColor(p) {
-    const used = new Set(this.players.filter((x) => x !== p).map((x) => x.color));
-    let i = PLAYER_COLORS.findIndex((c) => c.hex === p.color);
-    for (let k = 0; k < PLAYER_COLORS.length; k++) {
-      i = (i + 1) % PLAYER_COLORS.length;
-      if (!used.has(PLAYER_COLORS[i].hex)) break;
-    }
-    p.color = PLAYER_COLORS[i].hex;
-    p.hat = (p.hat + 1) % 6;
+  /** A phone changed its car in the garage. */
+  updateCar(p, car) {
+    const taken = this.players.filter((x) => x !== p).map((x) => x.car.primary);
+    const next = sanitizeCar(car, p.car, taken);
+    if (JSON.stringify(next) === JSON.stringify(p.car)) return this.refreshLobby();
+    const newPaint = next.primary !== p.car.primary;
+    p.car = next;
+    p.color = next.primary;
     this.makeMesh(p);
     this.arrangeOnNode(p.node, true);
-    p.mesh.userData.cheer(0.8);
+    if (newPaint) p.mesh.userData.cheer(0.6);
     this.refreshLobby();
   }
 
   makeMesh(p) {
     if (p.mesh) this.board.scene.remove(p.mesh);
-    p.mesh = createCharacter(p, { label: true });
-    p.mesh.userData.label.position.y = 2.1;
+    p.mesh = createCar(p, { label: true, labelScale: 1.2 });
+    p.mesh.scale.setScalar(BOARD_CAR_SCALE);
     this.board.scene.add(p.mesh);
   }
 
@@ -312,8 +324,9 @@ export class HostGame {
     });
     this.arrangeOnNode(this.board.startNode, true);
     this.engine.setView(this.board.scene, this.board.camera);
-    this.board.orbit = 0.15;
-    this.board.overview();
+    this.board.orbit = 0.25;
+    this.board.gridView();
+    this.board.setStartLights(0);
     this.camFollow = null;
     this.hud.hideBanner();
     this.showLobby();
@@ -349,23 +362,39 @@ export class HostGame {
     }
     this.arrangeOnNode(board.startNode, true);
     this.refreshPlayers(null);
-    this.sendAll(() => ({ screen: 'wait', title: "Let's rally!", text: 'Look at the big screen.' }));
+    this.sendAll(() => ({ screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
 
+    // Formation: five red lights, then lights out and away we go
+    board.lightsView();
+    board.orbit = 0;
+    hud.banner('Grand Prix', `${this.players.length} driver${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
+    await engine.wait(1.6);
+    hud.hideBanner();
+    for (let i = 1; i <= 5; i++) {
+      board.setStartLights(i);
+      sfx.countdown();
+      await engine.wait(0.6);
+    }
+    await engine.wait(0.5 + Math.random() * 0.8);
+    board.setStartLights(0);
+    sfx.go();
+    board.cheering = true;
+    hud.banner('Lights out!', 'And away we go');
+    for (const p of this.players) p.mesh.userData.cheer(1.2);
+    await engine.wait(1.6);
+    board.cheering = false;
     board.overview();
-    hud.banner("Let's Rally!", `${this.players.length} player${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
-    sfx.fanfare();
-    await engine.wait(2.5);
 
     // Turn order
     this.order = shuffle(this.players);
-    hud.banner('Turn order', this.order.map((p, i) => `${i + 1}. ${p.name}`).join('   '));
+    hud.banner('Starting order', this.order.map((p, i) => `P${i + 1} ${p.name}`).join('   '));
     await engine.wait(2.5);
 
     // Reveal the trophy
     const firstTrophy = shuffle(board.trophyCandidates.filter((n) => n !== 4))[0];
     board.placeTrophy(firstTrophy);
     board.follow(board.nodes[firstTrophy].pos, true);
-    hud.banner('Find the trophy!', `Pass by it with ${TROPHY_COST} coins to buy it`);
+    hud.banner('Chase the trophy!', `Drive past it with ${TROPHY_COST} coins to buy it`);
     sfx.trophy();
     await engine.wait(2.8);
     hud.hideBanner();
@@ -374,7 +403,7 @@ export class HostGame {
       hud.setRound(this.round, this.settings.rounds);
       board.overview();
       const last = this.round === this.settings.rounds;
-      hud.banner(last ? 'Final round!' : `Round ${this.round}`, last ? 'Make it count!' : '');
+      hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${this.settings.rounds}`);
       sfx.go();
       await engine.wait(1.8);
       hud.hideBanner();
@@ -395,11 +424,10 @@ export class HostGame {
 
     this.camFollow = p.mesh;
     board.follow(p.mesh.position);
-    board.camOffset.set(0, 15, 11);
-    hud.banner(`${p.name}'s turn`, p.connected ? 'Hit the dice block from your phone!' : '(offline — rolling automatically)');
+    hud.banner(`${p.name}'s turn`, p.connected ? 'Roll the dice from your phone' : '(offline · rolling automatically)');
 
     dice.start(10);
-    const head = () => dice.mesh.position.copy(p.mesh.position).add(new THREE.Vector3(0, 3.2, 0));
+    const head = () => dice.mesh.position.copy(p.mesh.position).add(new THREE.Vector3(0, 2.9, 0));
     const offDice = engine.onUpdate(head);
     head();
     await this.ask(p, { screen: 'roll' }, { kinds: ['roll'], timeout: 40 });
@@ -408,7 +436,7 @@ export class HostGame {
     p.mesh.userData.cheer(0.6);
     await engine.tween(0.25, (k) => dice.mesh.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.5));
     hud.banner(`${p.name} rolled ${n}!`);
-    this.sendView(p, { screen: 'wait', title: `You rolled ${n}!`, text: 'Moving…', color: p.color });
+    this.sendView(p, { screen: 'wait', title: `You rolled ${n}!`, text: 'Driving…', color: p.color });
     await engine.wait(0.8);
     hud.hideBanner();
 
@@ -441,9 +469,9 @@ export class HostGame {
         );
         nextId = node.next[res.value] ?? node.next[0];
         this.hud.hideBanner();
-        this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Moving…', color: p.color });
+        this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
       }
-      await this.hop(p, nextId);
+      await this.drive(p, nextId, remaining === steps, remaining === 1);
       remaining--;
       dice.draw(remaining);
       if (remaining === 0) dice.mesh.visible = false;
@@ -451,33 +479,47 @@ export class HostGame {
     }
   }
 
-  hop(p, nodeId) {
+  /** Drive one space along the track: accelerate on the first, brake on the last. */
+  drive(p, nodeId, first, last) {
+    const node = this.board.nodes[nodeId];
     const from = p.mesh.position.clone();
-    const to = this.board.nodes[nodeId].pos.clone();
-    to.y = this.board.nodes[nodeId].surfaceY;
+    const to = node.pos.clone().setY(node.surfaceY);
     p.node = nodeId;
-    faceTowards(p.mesh, to.x - from.x, to.z - from.z);
     sfx.hop();
-    return this.engine.tween(0.34, (k) => {
-      p.mesh.position.lerpVectors(from, to, k);
-      p.mesh.position.y = from.y + (to.y - from.y) * k + Math.sin(k * Math.PI) * 1.1;
-    }, (t) => t);
+    const ease = first && last ? (t) => t * t * (3 - 2 * t) : first ? (t) => t * t : last ? (t) => 1 - (1 - t) * (1 - t) : (t) => t;
+    const st = p.mesh.userData.state;
+    let prevK = 0;
+    return this.engine
+      .tween(first || last ? 0.42 : 0.3, (k) => {
+        p.mesh.position.lerpVectors(from, to, k);
+        faceTowards(p.mesh, to.x - from.x, to.z - from.z, 0.25);
+        st.moving = Math.min(1, Math.max(0.3, (k - prevK) * 30));
+        prevK = k;
+      }, ease)
+      .then(() => {
+        if (last) st.moving = 0;
+      });
   }
 
-  /** Spread out all characters standing on a node so they don't overlap. */
+  /** Park every car standing on a node in a tidy grid formation. */
   arrangeOnNode(nodeId, instant = false) {
-    const node = this.board.nodes[nodeId];
     const here = this.players.filter((p) => p.node === nodeId);
     here.forEach((p, i) => {
-      const target = node.pos.clone().add(this.board.slotOffset(i, here.length));
-      target.y = node.surfaceY;
+      const { pos, yaw } = this.board.slot(nodeId, i, here.length);
+      p.mesh.userData.state.moving = 0;
       if (instant) {
-        p.mesh.position.copy(target);
-        p.mesh.rotation.y = 0;
+        p.mesh.position.copy(pos);
+        p.mesh.rotation.y = yaw;
       } else {
         const from = p.mesh.position.clone();
-        this.engine.tween(0.25, (k) => p.mesh.position.lerpVectors(from, target, k));
-        this.engine.tween(0.25, (k) => faceTowards(p.mesh, 0, 1, k));
+        const fromYaw = p.mesh.rotation.y;
+        let d = yaw - fromYaw;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        this.engine.tween(0.35, (k) => {
+          p.mesh.position.lerpVectors(from, pos, k);
+          p.mesh.rotation.y = fromYaw + d * k;
+        });
       }
     });
   }
@@ -513,7 +555,7 @@ export class HostGame {
       p,
       {
         screen: 'confirm',
-        title: 'Buy the trophy? 🏆',
+        title: 'Buy the trophy?',
         text: `It costs ${TROPHY_COST} coins. You have ${p.coins}.`,
         yes: 'Buy it!',
         no: 'No thanks',
@@ -525,10 +567,12 @@ export class HostGame {
       p.trophies++;
       sfx.trophy();
       p.mesh.userData.cheer(2.5);
-      hud.banner(`${p.name} got a trophy!`, `That's ${p.trophies} 🏆`);
+      board.cheering = true;
+      hud.banner(`${p.name} takes the trophy!`, `That's ${p.trophies} so far`);
       this.refreshPlayers();
-      this.floatAt(p.mesh.position, '+1 🏆', '#ffd23f');
+      this.floatAt(p.mesh.position, '+1 trophy', '#F6D88E');
       await engine.wait(2.2);
+      board.cheering = false;
       await this.moveTrophy();
       board.follow(p.mesh.position, true);
       await engine.wait(0.6);
@@ -537,7 +581,7 @@ export class HostGame {
       await engine.wait(1.2);
     }
     hud.hideBanner();
-    if (remaining > 0) this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Moving…', color: p.color });
+    if (remaining > 0) this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
     this.camFollow = p.mesh;
   }
 
@@ -567,80 +611,85 @@ export class HostGame {
     if (p.node === board.trophyNode) return;
     switch (node.type) {
       case 'start':
-      case 'blue':
+      case 'boost':
+        hud.banner('Boost!', `${p.name} +3 coins`);
         this.addCoins(p, 3);
         sfx.coin();
-        p.mesh.userData.cheer(1);
-        await engine.wait(1.1);
+        p.mesh.userData.cheer(0.8);
+        await engine.wait(1.2);
         break;
-      case 'red':
+      case 'penalty':
+        hud.banner('Penalty!', `${p.name} −3 coins`);
         this.addCoins(p, -3);
         sfx.lose();
         p.mesh.userData.sad(1.2);
-        await engine.wait(1.1);
+        await engine.wait(1.2);
         break;
-      case 'lucky':
-        await this.luckyEvent(p);
+      case 'radio':
+        await this.radioEvent(p);
         break;
-      case 'unlucky':
-        await this.unluckyEvent(p);
+      case 'hazard':
+        await this.hazardEvent(p);
         break;
     }
     hud.hideBanner();
   }
 
-  async luckyEvent(p) {
-    const { hud, engine } = this;
+  /** Blue "?" spaces: good news over the team radio. */
+  async radioEvent(p) {
+    const { hud, engine, board } = this;
     sfx.lucky();
-    p.mesh.userData.cheer(2);
+    p.mesh.userData.cheer(1.6);
     const others = this.players.filter((o) => o !== p);
     const events = [
       () => {
-        hud.banner('Treasure chest!', `${p.name} finds 8 coins`);
+        hud.banner('New sponsor!', `${p.name} signs a deal worth 8 coins`);
         this.addCoins(p, 8);
       },
       () => {
-        hud.banner('Coin shower!', `Everyone gets 3 coins — ${p.name} gets 6`);
+        hud.banner('Fan zone party!', `Everyone gets 3 coins · ${p.name} gets 6`);
+        board.cheering = true;
         for (const o of this.players) this.addCoins(o, o === p ? 6 : 3);
       },
     ];
     if (others.length)
       events.push(() => {
-        hud.banner('Tax time!', `${p.name} collects 3 coins from everyone`);
+        hud.banner('The undercut!', `${p.name} takes 3 coins from every rival`);
         for (const o of others) this.addCoins(p, -this.addCoins(o, -3));
       });
     events[Math.floor(Math.random() * events.length)]();
-    this.sendView(p, { screen: 'wait', title: '🍀 Lucky!', text: hud.el.bannerSub.textContent, color: p.color });
+    this.sendView(p, { screen: 'wait', title: 'Team radio', text: hud.el.bannerSub.textContent, color: p.color });
     await engine.wait(2.4);
+    board.cheering = false;
   }
 
-  async unluckyEvent(p) {
+  /** Yellow/black "!" spaces: things go wrong. */
+  async hazardEvent(p) {
     const { hud, engine, board } = this;
     sfx.unlucky();
     const others = this.players.filter((o) => o !== p);
     const events = [
       async () => {
-        hud.banner('Pickpocket!', `${p.name} loses 6 coins`);
-        p.mesh.userData.sad(2);
+        hud.banner('Puncture!', `${p.name} pays 6 coins for new tyres`);
+        p.mesh.userData.sad(2.2);
         this.addCoins(p, -6);
         await engine.wait(2.2);
       },
       async () => {
-        hud.banner('Whirlwind!', `${p.name} is blown somewhere random`);
+        hud.banner('Spin out!', `${p.name} gets towed somewhere random`);
         const choices = board.nodes.filter((n) => n.id !== board.trophyNode && n.id !== p.node);
         const dest = choices[Math.floor(Math.random() * choices.length)];
         const from = p.mesh.position.clone();
-        const to = dest.pos.clone();
-        to.y = dest.surfaceY;
+        const to = dest.pos.clone().setY(dest.surfaceY);
         this.camFollow = p.mesh;
-        board.camOffset.set(0, 18, 20);
-        await engine.tween(2, (k) => {
+        board.camOffset.set(0, 22, 14);
+        p.mesh.userData.sad(1);
+        await engine.tween(0.8, (k) => (p.mesh.rotation.y += k * 0.5));
+        await engine.tween(1.8, (k) => {
           p.mesh.position.lerpVectors(from, to, k);
-          p.mesh.position.y += Math.sin(k * Math.PI) * 10;
-          p.mesh.rotation.y = k * Math.PI * 8;
+          p.mesh.position.y += Math.sin(k * Math.PI) * 6;
         });
         p.node = dest.id;
-        p.mesh.rotation.y = 0;
         sfx.thud();
         await engine.wait(0.8);
       },
@@ -648,20 +697,21 @@ export class HostGame {
     if (others.length) {
       events.push(async () => {
         const o = others[Math.floor(Math.random() * others.length)];
-        hud.banner('Chaos swap!', `${p.name} swaps coins with ${o.name}`);
+        hud.banner('Team orders!', `${p.name} swaps coins with ${o.name}`);
         const a = p.coins;
         this.addCoins(p, o.coins - a);
         this.addCoins(o, a - o.coins);
         await engine.wait(2.4);
       });
       events.push(async () => {
-        hud.banner('Feeling generous!', `${p.name} gives 2 coins to everyone`);
+        hud.banner('Pit stop fee!', `${p.name} pays 2 coins to every rival`);
+        p.mesh.userData.sad(1.5);
         for (const o of others) this.addCoins(o, -this.addCoins(p, -2));
         await engine.wait(2.4);
       });
     }
     const ev = events[Math.floor(Math.random() * events.length)];
-    this.sendView(p, { screen: 'wait', title: '⚡ Unlucky!', text: 'Look at the big screen…', color: p.color });
+    this.sendView(p, { screen: 'wait', title: 'Hazard!', text: 'Look at the big screen…', color: p.color });
     await ev();
   }
 
@@ -671,13 +721,13 @@ export class HostGame {
     p.coins = Math.max(0, p.coins + delta);
     const d = p.coins - before;
     if (float && d !== 0 && this.engine.scene === this.board.scene)
-      this.floatAt(p.mesh.position, (d > 0 ? '+' : '') + d + ' 🪙', d > 0 ? '#ffe066' : '#ff6b7a');
+      this.floatAt(p.mesh.position, (d > 0 ? '+' : '') + d + ' ' + icons.coin, d > 0 ? palette.gold[300] : palette.brand[300]);
     this.refreshPlayers();
     return d;
   }
 
   floatAt(pos, text, color) {
-    const v = pos.clone().add(new THREE.Vector3(0, 2.4, 0)).project(this.engine.camera);
+    const v = pos.clone().add(new THREE.Vector3(0, 1.8, 0)).project(this.engine.camera);
     const r = this.engine.renderer.domElement.getBoundingClientRect();
     this.hud.floatText(text, (v.x * 0.5 + 0.5) * r.width, (-v.y * 0.5 + 0.5) * r.height, color);
   }
@@ -733,14 +783,19 @@ export class HostGame {
 
     // Countdown & play
     this.sendAll((p) => mg.view(p));
-    for (const n of ['3', '2', '1']) {
-      hud.countdown(n);
-      sfx.countdown();
-      await engine.wait(0.8);
+    // Standard 3-2-1-GO, unless the minigame runs its own start (e.g. Lights Out).
+    if (!def.ownStart) {
+      for (const [i, n] of ['3', '2', '1'].entries()) {
+        hud.countdown(n);
+        sfx.countdown();
+        mg.onCountdown?.(i + 1);
+        await engine.wait(0.8);
+      }
+      hud.countdown('GO!');
+      sfx.go();
+      mg.onCountdown?.(4);
+      setTimeout(() => hud.countdown(''), 700);
     }
-    hud.countdown('GO!');
-    sfx.go();
-    setTimeout(() => hud.countdown(''), 700);
     this.phase = 'minigame';
     this.minigame = mg;
     const results = await mg.play();
@@ -761,7 +816,7 @@ export class HostGame {
       this.addCoins(r.player, r.prize, false);
       this.sendView(r.player, {
         screen: 'results',
-        title: r.place === 0 ? 'You won! 🎉' : `${ordinal(r.place + 1)} place`,
+        title: r.place === 0 ? 'Victory!' : `P${r.place + 1}`,
         text: r.label || '',
         prize: r.prize,
       });
@@ -815,13 +870,13 @@ export class HostGame {
     this.podium = createPodium(engine, rows);
     engine.setView(this.podium.scene, this.podium.camera);
     hud.renderPlayers(this.players, null, { hidden: true });
-    hud.banner(winners.map((p) => p.name).join(' & ') + (winners.length > 1 ? ' win!' : ' wins!'), '🏆🏆🏆');
+    hud.banner(winners.map((p) => p.name).join(' & ') + (winners.length > 1 ? ' win!' : ' wins!'), 'Champion of the RallyParty Grand Prix');
     sfx.fanfare();
     for (const r of rows)
       this.sendView(r.player, {
         screen: 'gameover',
         place: r.place,
-        title: r.place === 0 ? 'You win! 🏆' : `${ordinal(r.place + 1)} place`,
+        title: r.place === 0 ? 'Champion!' : `${ordinal(r.place + 1)} place`,
         text: `${r.player.trophies} trophies · ${r.player.coins} coins`,
         vip: this.isVip(r.player),
       });

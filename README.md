@@ -1,31 +1,42 @@
-# RallyParty 🎲🏆
+# RallyParty
 
-A 3D party board game for the browser. A laptop (or TV) is the **host** and shows the
-board; everyone else plays from their **phone**. No app install, no accounts.
+**The Grand Prix party board game.** A laptop (or TV) hosts the race and shows the circuit;
+everyone else drives from their **phone**. No app install, no accounts.
 
-- 3D island board built with [three.js](https://threejs.org/)
-- Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/), no game server needed
-- 2–6 players, 3–15 rounds, 4 minigames (more to come)
+- A 3D race-circuit board built with [three.js](https://threejs.org/): grandstands, pit lane,
+  start lights, tyre smoke, bloom and real-time shadows
+- Every player is a race car **they design themselves** in the phone garage
+- Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/); no game server needed
+- 2–6 drivers, 3–15 rounds, 4 minigames (more to come)
 
 ## How to play
 
-1. On the laptop, open the site and click **Host a game**. A room code and QR code appear.
-2. Everyone scans the QR code (or opens the site and taps **Join a game**) and enters the code
-   and a name. Tap **Change look** to pick a different color/hat.
-3. The first player to join is the 👑 VIP and can start the game from their phone (or click
-   **Start game** on the laptop).
-4. Each round, every player taps **ROLL!** on their phone to hit the dice block (1–10) and
-   hops around the board:
+1. On the laptop, open the site and click **Host a race**. A room code and QR code appear.
+2. Everyone scans the QR code (or opens the site, taps **Join a race** and enters the code)
+   and picks a name. They land in the **garage**, where they build their car:
+   | Garage tab | Options |
+   | --- | --- |
+   | Paint | 10 body colours. Each driver's paint is unique; taken colours are crossed out |
+   | Accent | Wings, livery details and trim |
+   | Livery | Solid, Stripe, Two-tone or Arrow |
+   | Number | 0–99, shown on the nose and sides |
+   | Tyres | Soft, Medium, Hard, Inter or Wet (coloured sidewalls) |
+   | Helmet | Helmet colour |
+   Changes show up live on the big screen.
+3. The first driver to join is the **VIP** and starts the race from their phone (or click
+   **Start race** on the laptop). Five red lights come on… and it's lights out!
+4. Each round, every driver taps **ROLL** on their phone to hit the dice block (1–10) and
+   drives around the circuit:
    | Space | Effect |
    | --- | --- |
-   | 🔵 `+` | +3 coins |
-   | 🔴 `−` | −3 coins |
-   | 🟢 `?` | Lucky event (treasure, coin shower, tax time…) |
-   | 🟣 `!` | Unlucky event (pickpocket, whirlwind, chaos swap…) |
-   | 🏆 | Pass or land here with **20 coins** to buy the trophy. It then moves somewhere else. |
-   At the fork you choose the long way round or the risky shortcut over the bridge.
-5. After everyone has moved, it's minigame time. Prizes: 10 / 6 / 3 / 1 coins by finishing place.
-6. After the last round, most trophies wins (coins break ties).
+   | Green `+` (Boost) | +3 coins |
+   | Red `−` (Penalty) | −3 coins |
+   | Blue `?` (Team radio) | Good news: a new sponsor, a fan-zone party, the undercut… |
+   | Yellow `!` (Hazard) | Bad luck: a puncture, a spin-out, team orders, a pit-stop fee… |
+   | Trophy | Pass or land here with **20 coins** to buy the trophy. It then moves elsewhere. |
+   At the fork, pick the racing line or the risky pit-lane shortcut.
+5. After everyone has moved, it's minigame time. Prizes by finishing place: 10 / 6 / 3 / 1 coins.
+6. After the final lap, most trophies wins the championship (coins break ties).
 
 Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
 <kbd>M</kbd> mutes.
@@ -34,10 +45,33 @@ Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before every
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
-| **Coin Scramble** | Joystick | Grab the most falling coins in 30 s |
-| **Tile Tumble** | Joystick + jump | Floor tiles fall into lava; be the last one standing |
-| **Mash Dash** | Tap button | Tap as fast as you can to win the foot race |
-| **Quick Draw** | Tap screen | Tap the moment your phone turns green; 3 rounds, fastest total wins |
+| **Coin Scramble** | Joystick | Drive around the skidpad grabbing falling coins for 30 s |
+| **Grid Collapse** | Joystick + hop | Grid slots drop into a molten pit; be the last car standing |
+| **Drag Race** | Tap the throttle | Tap as fast as you can down the drag strip |
+| **Lights Out** | Tap screen | Five red lights, then lights out: tap the instant they go out. Three starts; jump starts cost 1 s |
+
+## Brand & palette
+
+The look is built around burgundy **`#830017`**, with warm carbon neutrals and a gold accent for
+calls to action and rewards. Tokens live in `src/shared/palette.js` (for three.js and canvases)
+and as CSS custom properties at the top of `src/styles.css`. Type is
+[Saira](https://fonts.google.com/specimen/Saira), set in heavy italic for headings.
+
+| Role | Token | Hex |
+| --- | --- | --- |
+| Brand / primary buttons | `brand-600` | `#830017` |
+| Hover, highlights | `brand-500` / `brand-400` | `#A8102E` / `#C93A54` |
+| Wordmark accent, light tint | `brand-300` | `#DE6F82` |
+| Deep brand (shadows, backdrops) | `brand-700` … `brand-900` | `#6A0013` … `#33000A` |
+| Backgrounds | `carbon-900` / `carbon-800` | `#150F11` / `#1E1619` |
+| Raised surfaces, borders | `carbon-700` … `carbon-500` | `#2A2024` … `#54454B` |
+| Muted text | `carbon-300` | `#A99CA1` |
+| Text | `ivory` | `#F6F1EC` |
+| Call to action, coins, trophies | `gold-400` (`gold-300`/`500`/`600`) | `#EEC064` |
+| Flag colours (status, board spaces) | `flag-green/red/blue/yellow` | `#22B573` `#E5333F` `#3B82F6` `#FFC21A` |
+
+Contrast: ivory on carbon-900 is about 17:1, ivory on brand-600 about 9.4:1, and carbon-900
+on gold-400 about 10:1, so every pairing clears WCAG AA.
 
 ## Development
 
@@ -57,9 +91,10 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `?room=ABCD` | Open the phone controller for room ABCD |
 | `&net=local` | Use a **local** transport (BroadcastChannel) instead of PeerJS: host and "phones" are tabs of the same browser. Great for testing without devices. |
 | `&rounds=N` | Number of rounds (host) |
-| `&mg=coin-scramble` | Always play this minigame (`tile-tumble`, `mash-dash`, `quick-draw`) |
+| `&mg=coin-scramble` | Always play this minigame (`grid-collapse`, `drag-race`, `lights-out`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
+| `&fx=low` | Low graphics: no bloom/post-processing, smaller shadow maps (for weak laptops) |
 
 Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
 `http://localhost:5173/?room=TEST&net=local` in a few others.
@@ -69,28 +104,35 @@ Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
 ```
 src/
   main.js                 routing: landing / host / controller
+  styles.css              all UI styles + CSS palette tokens
   net/transport.js        PeerJS + local transports, heartbeats, room codes
-  shared/constants.js     colors, prizes, limits
+  shared/
+    palette.js            brand colour tokens
+    constants.js          car paints, liveries, tyres, prizes, limits, car validation
+    carSvg.js             2D side-view car (avatars, garage preview) + UI icons
   host/
     game.js               the authoritative game state machine (lobby → turns → minigames → finale)
-    engine.js             renderer, frame loop, game-time tweens/waits
-    hud.js                2D overlay UI (lobby, banners, results)
+    engine.js             renderer, post-processing, sky, frame loop, game-time tweens/waits
+    hud.js                2D overlay UI (lobby, timing tower, banners, results)
     sfx.js                tiny synthesized sound effects
-    world/board.js        island board: space graph, terrain, decor, trophy, dice block
-    world/character.js    the bean characters + hats + name tags
-    world/podium.js       the victory stage
-    minigames/            one file per minigame + registry (index.js) + shared helpers
+    world/board.js        the circuit: space graph, track, pit lane, grandstands, trophy, dice block
+    world/car.js          the 3D race car (built from the player's car settings), smoke, name tags
+    world/textures.js     procedural canvas textures (asphalt, grass, kerbs, pads, banners…)
+    world/podium.js       the championship podium
+    minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
   controller/
-    controller.js         the phone UI: renders whatever "view" the host sends
+    controller.js         the phone UI (garage, roll, minigame pads…): renders the host's "view"
     joystick.js           touch joystick
 ```
 
 - **The host is authoritative.** Phones are thin clients: they send inputs
-  (`{t:'act', kind:'roll'}`, `{t:'joy', x, y}`, `{t:'tap'}`, …) and render the screen the host
-  tells them to (`{t:'view', view:{screen:'roll'}, me:{coins,…}}`).
+  (`{t:'act', kind:'roll'}`, `{t:'car', car}`, `{t:'joy', x, y}`, `{t:'tap'}`, …) and render the
+  screen the host tells them to (`{t:'view', view:{screen:'roll'}, me:{coins,car,…}}`).
+- **Cars:** a car is `{ primary, accent, livery, number, tyre, helmet }`. The host validates
+  every change (`sanitizeCar`) and keeps paint colours unique.
 - **Reconnects:** each phone gets a player id (kept in session/local storage). If a phone
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
-  Players who stay offline get their turns played automatically.
+  Drivers who stay offline get their turns played automatically.
 - **Peer ids:** the host registers as `rallyparty-v1-<CODE>` on the PeerServer; phones connect
   to that id.
 
@@ -103,7 +145,7 @@ import { makeScene, rankBy } from './common.js';
 
 class MyGame {
   constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView }
-    const { scene, camera } = makeScene();
+    const { scene, camera } = makeScene();   // race-day sky, sun and shadows
     this.scene = scene; this.camera = camera; this.ctx = ctx;
   }
   view(player) { return { screen: 'mg', controls: 'mash', name: 'My Game' }; } // phone UI
@@ -123,8 +165,12 @@ export default {
 };
 ```
 
-Then add it to `MINIGAMES` in `src/host/minigames/index.js`. Phone control layouts available
-today: `joystick`, `joystick-jump`, `mash`, `quickdraw` (see `controller.js` to add more).
+Then add it to `MINIGAMES` in `src/host/minigames/index.js`. Useful helpers in `common.js`:
+`createBodies`/`stepBodies` (joystick-driven cars with bumping), `addSkidpad`, `addGrass`,
+`addKerbRing`, `addTyreWall`, `addBoards`. Use `createCar(player)` from `world/car.js` for a
+player's car. Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true`
+skips it. Phone control layouts available today: `joystick`, `joystick-jump`, `mash`, `lights`
+(see `controller.js` to add more).
 
 ## Deploying
 
@@ -141,7 +187,7 @@ Networking notes:
 
 ## Roadmap ideas
 
-- More minigames (2v2 / 1v3 team games, bumper boats, memory match…)
-- Items/shop spaces, bonus stars at the end, more boards
-- Character customization screen, emotes from the phone
-- Music
+- More minigames (pit-stop tyre change, slipstream, 2v2 team games…)
+- Items/shop spaces (DRS boost, extra dice), bonus awards at the end, more circuits
+- Emotes and team radio messages from the phone
+- Music and engine sounds

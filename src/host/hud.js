@@ -1,13 +1,24 @@
 import QRCode from 'qrcode';
 import { ROUND_OPTIONS, TROPHY_COST } from '../shared/constants.js';
+import { carSvg, icons } from '../shared/carSvg.js';
+import { palette } from '../shared/palette.js';
 
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-export function avatar(p, size = 36) {
-  return `<span class="avatar" style="--c:${p.color};width:${size}px;height:${size}px"><i></i><i></i></span>`;
+/** Small side-view car used as a player's avatar. */
+export function avatar(p, width = 64) {
+  return `<span class="avatar-car">${carSvg(p.car, { width })}</span>`;
 }
+
+export function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+const wordmark = `<span class="wordmark"><i></i>RALLY<b>PARTY</b></span>`;
 
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
 export class Hud {
@@ -15,12 +26,12 @@ export class Hud {
     this.root = root;
     root.innerHTML = `
       <div class="hud-top">
-        <div class="logo">Rally<span>Party</span></div>
+        ${wordmark}
         <div class="round" hidden></div>
         <div class="room-chip" hidden></div>
       </div>
       <div class="mg-hud"></div>
-      <div class="players-bar"></div>
+      <div class="tower" hidden></div>
       <div class="banner" hidden><div class="banner-title"></div><div class="banner-sub"></div></div>
       <div class="panel" hidden></div>
       <div class="countdown" hidden></div>
@@ -31,7 +42,7 @@ export class Hud {
       round: root.querySelector('.round'),
       chip: root.querySelector('.room-chip'),
       mg: root.querySelector('.mg-hud'),
-      players: root.querySelector('.players-bar'),
+      tower: root.querySelector('.tower'),
       banner: root.querySelector('.banner'),
       bannerTitle: root.querySelector('.banner-title'),
       bannerSub: root.querySelector('.banner-sub'),
@@ -44,33 +55,38 @@ export class Hud {
 
   setRound(round, total) {
     this.el.round.hidden = !round;
-    this.el.round.innerHTML = round ? `Round <b>${round}</b> / ${total}` : '';
+    this.el.round.innerHTML = round ? `<span>ROUND</span><b>${round}</b><small>/${total}</small>` : '';
   }
 
   setRoomCode(code, joinUrl) {
     this.el.chip.hidden = !code;
-    this.el.chip.innerHTML = `Join: <b>${esc(joinUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</b> code <b>${esc(code)}</b>`;
+    this.el.chip.innerHTML = `<span>${esc(joinUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</span><b>${esc(code)}</b>`;
   }
 
+  /** Timing-tower standings on the left edge, sorted by trophies then coins. */
   renderPlayers(players, activeId = null, { hidden = false } = {}) {
-    this.el.players.hidden = hidden;
-    this.el.players.innerHTML = players
-      .map(
-        (p) => `
-      <div class="pcard ${p.id === activeId ? 'active' : ''} ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
-        ${avatar(p, 40)}
-        <div class="pinfo">
-          <div class="pname">${esc(p.name)}${p.connected ? '' : ' <small>(offline)</small>'}</div>
-          <div class="pstats"><span class="trophies">🏆 ${p.trophies}</span><span class="coins">🪙 ${p.coins}</span></div>
-        </div>
-      </div>`,
-      )
-      .join('');
+    this.el.tower.hidden = hidden || !players.length;
+    const sorted = [...players].sort((a, b) => b.trophies - a.trophies || b.coins - a.coins);
+    this.el.tower.innerHTML = `
+      <div class="tower-head">${icons.flag}<span>STANDINGS</span></div>
+      ${sorted
+        .map(
+          (p, i) => `
+        <div class="trow ${p.id === activeId ? 'active' : ''} ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
+          <span class="tpos">${i + 1}</span>
+          <span class="tbar"></span>
+          <span class="tname">${esc(p.name)}${p.connected ? '' : ' <small>offline</small>'}</span>
+          <span class="tstat trophy">${icons.trophy}${p.trophies}</span>
+          <span class="tstat coin">${icons.coin}${p.coins}</span>
+        </div>`,
+        )
+        .join('')}`;
   }
 
   banner(title, sub = '') {
     this.el.bannerTitle.textContent = title;
     this.el.bannerSub.textContent = sub;
+    this.el.bannerSub.hidden = !sub;
     this.el.banner.hidden = false;
     this.el.banner.classList.remove('pop');
     void this.el.banner.offsetWidth;
@@ -90,12 +106,14 @@ export class Hud {
 
   showPanel(html, cls = '') {
     this.el.panel.className = 'panel ' + cls;
+    this.root.classList.toggle('lobby-on', cls.includes('lobby-panel'));
     this.el.panel.innerHTML = html;
     this.el.panel.hidden = false;
     return this.el.panel;
   }
 
   hidePanel() {
+    this.root.classList.remove('lobby-on');
     this.el.panel.hidden = true;
     this.el.panel.innerHTML = '';
   }
@@ -115,10 +133,10 @@ export class Hud {
   }
 
   /** Floating "+3" style text at a screen position (in px). */
-  floatText(text, x, y, color = '#fff') {
+  floatText(html, x, y, color = palette.ivory) {
     const d = document.createElement('div');
     d.className = 'floater';
-    d.textContent = text;
+    d.innerHTML = html;
     d.style.left = x + 'px';
     d.style.top = y + 'px';
     d.style.color = color;
@@ -132,32 +150,37 @@ export class Hud {
     const panel = this.showPanel(
       `
       <div class="lobby">
-        <div class="lobby-left">
-          <h1 class="title">Rally<span>Party</span></h1>
-          <p class="lead">Grab your phone and join!</p>
-          <ol class="steps">
-            <li>Open <b class="url">${esc(joinUrl.replace(/\?.*$/, ''))}</b></li>
-            <li>Enter room code</li>
-          </ol>
-          <div class="code">${esc(code)}</div>
-          ${netMode === 'local' ? '<p class="hint">Local test mode: open the join link in another tab of this browser.</p>' : ''}
-        </div>
-        <div class="lobby-right">
+        <h1 class="lobby-title">${wordmark}<small>GRAND PRIX</small></h1>
+        <div class="join-box">
           <canvas class="qr"></canvas>
-          <div class="qr-caption">…or scan to join</div>
+          <div class="join-text">
+            <div class="kicker">Join on your phone</div>
+            <div class="url">${esc(joinUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</div>
+            <div class="code-label">Room code</div>
+            <div class="code">${esc(code)}</div>
+          </div>
         </div>
-      </div>
-      <div class="lobby-players"></div>
-      <div class="lobby-actions">
-        <label>Rounds
-          <select class="rounds">${[...new Set([...ROUND_OPTIONS, rounds])].sort((a, b) => a - b).map((r) => `<option ${r === rounds ? 'selected' : ''}>${r}</option>`).join('')}</select>
-        </label>
-        <button class="btn big start" disabled>Start game</button>
-      </div>
-      <p class="hint">Land on 🏆 and pay ${TROPHY_COST} coins for a trophy. Most trophies after the last round wins!</p>`,
+        ${netMode === 'local' ? '<p class="hint">Local test mode: open the join link in another tab of this browser.</p>' : ''}
+        <div class="section-label">Drivers <span class="count"></span></div>
+        <div class="lobby-players"></div>
+        <div class="lobby-actions">
+          <label class="rounds-label">Rounds
+            <select class="rounds">${[...new Set([...ROUND_OPTIONS, rounds])]
+              .sort((a, b) => a - b)
+              .map((r) => `<option ${r === rounds ? 'selected' : ''}>${r}</option>`)
+              .join('')}</select>
+          </label>
+          <button class="btn gold big start" disabled>Start race</button>
+        </div>
+        <p class="hint">Drive past the ${icons.trophy} trophy with ${TROPHY_COST} coins to buy it. Most trophies after the final round is champion.</p>
+      </div>`,
       'lobby-panel',
     );
-    QRCode.toCanvas(panel.querySelector('.qr'), joinUrl, { width: 220, margin: 1 }).catch(() => {});
+    QRCode.toCanvas(panel.querySelector('.qr'), joinUrl, {
+      width: 168,
+      margin: 1,
+      color: { dark: palette.carbon[900], light: palette.ivory },
+    }).catch(() => {});
     panel.querySelector('.start').onclick = onStart;
     panel.querySelector('.rounds').onchange = (e) => onRounds(Number(e.target.value));
     this.updateLobby(players, rounds);
@@ -171,10 +194,15 @@ export class Hud {
       ? players
           .map(
             (p, i) =>
-              `<div class="lp ${p.connected ? '' : 'offline'}" style="--c:${p.color}">${avatar(p, 44)}<span>${esc(p.name)}${i === 0 ? ' <small>👑 VIP</small>' : ''}</span></div>`,
+              `<div class="lp ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
+                 ${avatar(p, 70)}
+                 <span class="lp-name">${esc(p.name)}</span>
+                 ${i === 0 ? '<span class="vip">VIP</span>' : ''}
+               </div>`,
           )
           .join('')
-      : '<div class="empty">Waiting for players…</div>';
+      : '<div class="empty">Waiting for drivers…</div>';
+    panel.querySelector('.count').textContent = players.length ? `${players.length}/6` : '';
     panel.querySelector('.start').disabled = players.filter((p) => p.connected).length < 1;
     const sel = panel.querySelector('.rounds');
     if (sel && rounds) sel.value = String(rounds);
@@ -184,12 +212,12 @@ export class Hud {
     this.showPanel(
       `
       <div class="mg-intro">
-        <div class="mg-kicker">Minigame!</div>
+        <div class="kicker">Minigame</div>
         <h1>${esc(def.name)}</h1>
         <p class="mg-how">${esc(def.howTo)}</p>
-        <div class="mg-controls">📱 ${esc(def.controlsText)}</div>
+        <div class="mg-controls">${esc(def.controlsText)}</div>
         <div class="ready-list"></div>
-        <p class="hint">Press <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now</p>
+        <p class="hint">Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now</p>
       </div>`,
       'mg-intro-panel',
     );
@@ -202,7 +230,7 @@ export class Hud {
     el.innerHTML = players
       .map(
         (p) =>
-          `<div class="rd ${p.ready ? 'ok' : ''}" style="--c:${p.color}">${avatar(p, 34)}<span>${esc(p.name)}</span><b>${p.ready ? 'READY' : '…'}</b></div>`,
+          `<div class="rd ${p.ready ? 'ok' : ''}" style="--c:${p.color}">${avatar(p, 54)}<span>${esc(p.name)}</span><b>${p.ready ? 'READY' : '…'}</b></div>`,
       )
       .join('');
   }
@@ -211,16 +239,16 @@ export class Hud {
     this.showPanel(
       `
       <div class="results">
-        <div class="mg-kicker">${esc(name)} · Results</div>
+        <div class="kicker">${esc(name)} · Classification</div>
         ${rows
           .map(
             (r) => `
           <div class="res-row place-${r.place}" style="--c:${r.player.color}">
-            <span class="place">${ordinal(r.place + 1)}</span>
-            ${avatar(r.player, 38)}
+            <span class="place">${r.place + 1}</span>
+            ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>
             <span class="rlabel">${esc(r.label || '')}</span>
-            <span class="prize">${r.prize ? '+' + r.prize + ' 🪙' : ''}</span>
+            <span class="prize">${r.prize ? '+' + r.prize + icons.coin : ''}</span>
           </div>`,
           )
           .join('')}
@@ -233,28 +261,22 @@ export class Hud {
     const panel = this.showPanel(
       `
       <div class="results final">
-        <div class="mg-kicker">Final standings</div>
+        <div class="kicker">Final classification</div>
         ${rows
           .map(
             (r) => `
           <div class="res-row place-${r.place}" style="--c:${r.player.color}">
-            <span class="place">${ordinal(r.place + 1)}</span>
-            ${avatar(r.player, 38)}
+            <span class="place">${r.place + 1}</span>
+            ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>
-            <span class="rlabel">🏆 ${r.player.trophies} &nbsp; 🪙 ${r.player.coins}</span>
+            <span class="rlabel"><span class="trophy">${icons.trophy}${r.player.trophies}</span><span class="coin">${icons.coin}${r.player.coins}</span></span>
           </div>`,
           )
           .join('')}
-        <button class="btn big again">Play again</button>
+        <button class="btn gold big again">Race again</button>
       </div>`,
       'results-panel final-panel',
     );
     panel.querySelector('.again').onclick = onAgain;
   }
-}
-
-export function ordinal(n) {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
