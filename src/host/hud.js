@@ -146,7 +146,7 @@ export class Hud {
 
   // --- Panels ---------------------------------------------------------------
 
-  async lobby({ code, joinUrl, players, rounds, onStart, onRounds, netMode }) {
+  async lobby({ code, joinUrl, players, rounds, onStart, onRounds, netMode, worlds = [], world, onWorld }) {
     const panel = this.showPanel(
       `
       <div class="lobby">
@@ -161,6 +161,17 @@ export class Hud {
           </div>
         </div>
         ${netMode === 'local' ? '<p class="hint">Local test mode: open the join link in another tab of this browser.</p>' : ''}
+        ${
+          worlds.length > 1
+            ? `<div class="section-label">World</div>
+        <div class="world-picker">${worlds
+          .map(
+            (w) => `<button class="world-chip" data-world="${w.id}" title="${esc(w.blurb)}">
+              <i style="background:linear-gradient(135deg,${w.colors.map((c, i) => `${c} ${(i * 100) / w.colors.length}% ${((i + 1) * 100) / w.colors.length}%`).join(',')})"></i>${esc(w.name)}</button>`,
+          )
+          .join('')}</div>`
+            : ''
+        }
         <div class="section-label">Drivers <span class="count"></span></div>
         <div class="lobby-players"></div>
         <div class="lobby-actions">
@@ -183,10 +194,11 @@ export class Hud {
     }).catch(() => {});
     panel.querySelector('.start').onclick = onStart;
     panel.querySelector('.rounds').onchange = (e) => onRounds(Number(e.target.value));
-    this.updateLobby(players, rounds);
+    panel.querySelectorAll('.world-chip').forEach((b) => (b.onclick = () => onWorld?.(b.dataset.world)));
+    this.updateLobby(players, rounds, world);
   }
 
-  updateLobby(players, rounds) {
+  updateLobby(players, rounds, world, loading) {
     const panel = this.el.panel;
     const list = panel.querySelector('.lobby-players');
     if (!list) return;
@@ -206,6 +218,12 @@ export class Hud {
     panel.querySelector('.start').disabled = players.filter((p) => p.connected).length < 1;
     const sel = panel.querySelector('.rounds');
     if (sel && rounds) sel.value = String(rounds);
+    panel.querySelectorAll('.world-chip').forEach((b) => {
+      b.classList.toggle('on', b.dataset.world === world);
+      b.classList.toggle('loading', b.dataset.world === loading);
+      b.disabled = !!loading;
+    });
+    if (loading) panel.querySelector('.start').disabled = true;
   }
 
   minigameIntro(def, players) {

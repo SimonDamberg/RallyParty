@@ -10,10 +10,23 @@ const keepNet = netMode() === 'local' ? '&net=local' : '';
 
 async function startHost() {
   document.body.className = 'host-mode';
-  const [{ HostGame }, { preloadVehicles }] = await Promise.all([import('./host/game.js'), import('./host/world/vehicles.js')]);
-  await preloadVehicles();
-  const game = new HostGame(app);
+  const [{ HostGame }, { preloadVehicles }, { loadWorld }] = await Promise.all([
+    import('./host/game.js'),
+    import('./host/world/vehicles.js'),
+    import('./host/world/worlds/index.js'),
+  ]);
+  let saved = null;
+  try {
+    saved = localStorage.getItem('rallyparty-world');
+  } catch {}
+  const [world] = await Promise.all([loadWorld(params.get('world') || saved), preloadVehicles()]);
+  const game = new HostGame(app, world);
   await game.open();
+  if (params.has('lab')) {
+    // World lab (tools/worldlab): measure how the world looks from the game's cameras.
+    const { WorldLab } = await import('./host/lab/lab.js');
+    window.__lab = new WorldLab(game);
+  }
 }
 
 async function startController(code = '') {

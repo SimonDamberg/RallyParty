@@ -3,9 +3,47 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const params = new URLSearchParams(location.search);
+
+/** Post-processing defaults; a scene can override any of them in scene.userData.post. */
+const DEFAULT_POST = {
+  exposure: 0.92,
+  bloom: 0.22,
+  bloomRadius: 0.45,
+  bloomThreshold: 0.97,
+  saturation: 1,
+  contrast: 1,
+  vignette: 0,
+  warmth: 0,
+};
+
+/** Final colour grade, applied to the display-ready image. */
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    saturation: { value: 1 },
+    contrast: { value: 1 },
+    vignette: { value: 0 },
+    warmth: { value: 0 },
+  },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float saturation, contrast, vignette, warmth; varying vec2 vUv;
+    void main() {
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, saturation);
+      col = (col - 0.5) * contrast + 0.5;
+      col *= vec3(1.0 + warmth * 0.07, 1.0 + warmth * 0.01, 1.0 - warmth * 0.07);
+      vec2 d = vUv - 0.5;
+      col *= 1.0 - vignette * smoothstep(0.15, 0.75, dot(d, d) * 2.0);
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
+    }`,
+};
 /** ?fx=low turns off post-processing and lowers shadow quality for weaker machines. */
 export const LOW_FX = params.get('fx') === 'low';
 
@@ -32,7 +70,7 @@ export class Engine {
     this.renderer = new THREE.WebGLRenderer({ antialias: LOW_FX, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, LOW_FX ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -50,10 +88,13 @@ export class Engine {
       this.composer = new EffectComposer(this.renderer, rt);
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 0.97);
+      this.grade = new ShaderPass(GradeShader);
       this.composer.addPass(this.renderPass);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
+      this.composer.addPass(this.grade);
     }
+    this._pmrem = pmrem;
 
     this.updaters = new Set();
     this.time = 0;
@@ -78,7 +119,9 @@ export class Engine {
   setView(scene, camera) {
     this.scene = scene;
     this.camera = camera;
-    if (!scene.environment) {
+    this._postVersion = -1;
+    this.applyPost();
+    if (!scene.environment && !scene.userData.envScene) {
       scene.environment = this.envMap;
       if (scene.userData.envIntensity == null) scene.environmentIntensity = 0.55;
       else scene.environmentIntensity = scene.userData.envIntensity;
@@ -88,6 +131,39 @@ export class Engine {
       this.renderPass.camera = camera;
     }
     this.resize();
+  }
+
+  /**
+   * Apply the current scene's post-processing settings (scene.userData.post)
+   * and bake its image-based lighting from scene.userData.envScene when that changes.
+   */
+  applyPost() {
+    const scene = this.scene;
+    const post = { ...DEFAULT_POST, ...scene.userData.post };
+    const version = scene.userData.post?.version ?? 0;
+    if (version === this._postVersion) return;
+    this._postVersion = version;
+    this.renderer.toneMappingExposure = post.exposure;
+    if (this.bloom) {
+      this.bloom.strength = post.bloom;
+      this.bloom.radius = post.bloomRadius;
+      this.bloom.threshold = post.bloomThreshold;
+    }
+    if (this.grade) {
+      const u = this.grade.uniforms;
+      u.saturation.value = post.saturation;
+      u.contrast.value = post.contrast;
+      u.vignette.value = post.vignette;
+      u.warmth.value = post.warmth;
+    }
+    const env = scene.userData.envScene;
+    if (env && scene.userData._envBaked !== scene.userData.envVersion) {
+      scene.userData._envBaked = scene.userData.envVersion;
+      scene.environment?.dispose?.();
+      scene.environment = this._pmrem.fromScene(env, 0).texture;
+      scene.userData.envTexture = scene.environment;
+    }
+    if (post.envIntensity != null) scene.environmentIntensity = post.envIntensity;
   }
 
   /** Register fn(dt, time). Returns an unsubscribe function. */
@@ -102,6 +178,7 @@ export class Engine {
     this._last = now;
     this.time += dt;
     for (const fn of [...this.updaters]) fn(dt, this.time);
+    if ((this.scene.userData.post?.version ?? 0) !== this._postVersion) this.applyPost();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }

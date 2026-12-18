@@ -655,6 +655,46 @@ body.host-mode {
 .rounds-label {
   font-weight: 700;
 }
+.world-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.world-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid var(--carbon-600);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 5px 14px 5px 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.world-chip i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+.world-chip.on {
+  border-color: var(--gold-400);
+  background: var(--surface-2);
+}
+.world-chip.loading {
+  animation: pulse 0.9s ease-in-out infinite alternate;
+}
+.world-chip:disabled:not(.on):not(.loading) {
+  opacity: 0.5;
+}
+@keyframes pulse {
+  to {
+    opacity: 0.45;
+  }
+}
 .mg-intro h1 {
   margin: 4px 0;
   font-size: 3em;
@@ -1394,4 +1434,12 @@ body.pad-mode {
   .lobby-panel {
     width: calc(100vw - 48px);
   }
+}
+.world-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.world-label select {
+  flex: 1;
 }

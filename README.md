@@ -6,12 +6,18 @@ everyone else drives from their **phone**. No app install, no accounts.
 - A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with a
   hairpin, esses and a deep infield loop, plus a **pit-lane shortcut** you can choose at the fork.
   Grandstands, a fan zone with a Ferris wheel, start lights, tyre smoke, bloom and real-time shadows
-- The circuit sits in a detailed **Uppsala**: Fyrisån with quays, bridges and Valborg rafts, the
-  Gothic cathedral with its twin spires and rose window, the Gustavianum cupola, the University
-  Hall, the pink castle on its ridge, an old town of textured facades and cobbled streets, the
-  Gamla Uppsala mounds and church, rapeseed and wheat fields, Falu-red farms and birch and spruce
-  woods on rolling terrain. Everything is generated in code (procedural canvas textures,
-  instanced buildings and trees with wind sway), so there are no asset files to download
+- **Three worlds to race in**, picked in the lobby:
+  - **Riviera**: a harbour front with a marina of bobbing yachts, pastel houses climbing both
+    hills, a striped lighthouse on its islet, speedboats with wakes, a liner on the horizon,
+    palms, parasols and a sparkling sea
+  - **Alpine**: a glacier lake under snowy peaks, chalets and a church tower, a mountain railway
+    with a train running through tunnels, a cable car, jetties with rowing boats and a campsite
+  - **Uppsala**: Fyrisån with quays and bridges, the Gothic cathedral, the castle on its ridge,
+    an old town of textured facades, the Gamla Uppsala mounds, fields, farms and woods. All
+    generated in code (procedural textures, instanced buildings and trees)
+- Riviera and Alpine use CC0 3D models (Kenney, Quaternius) packed into one optimised file per
+  world, and were tuned with the **world lab**: a validation loop that scores each world from
+  the game's own cameras and hill-climbs its look (see [Worlds](#worlds))
 - Every player designs **their own vehicle** in the phone garage: a Formula car, a classic
   camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
   livery, number and helmet choices
@@ -104,6 +110,8 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&mg=coin-scramble` | Always play this minigame (`grid-collapse`, `drag-race`, `lights-out`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
+| `&world=riviera` | Start in this world (`riviera`, `alpine`, `uppsala`); otherwise the last one picked (Alpine the first time) |
+| `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
 | `&fx=low` | Low graphics: no bloom/post-processing, smaller shadow maps, fewer trees and a coarser terrain (for weak laptops) |
 
 Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
@@ -127,23 +135,31 @@ src/
     sfx.js                tiny synthesized sound effects
     world/circuit.js      the circuit layout: control points, spline, space positions, pit-lane shortcut
     world/board.js        the board: space graph, track, pit lane, grandstands, fan zone, trophy, dice block
-    world/uppsala.js      lays out the town, river, roads, countryside and woods around the circuit
-    world/scenery/        the scenery kit used by uppsala.js:
-      canvas.js           cached canvas-texture helpers, seeded noise
-      textures.js         facades, roofs, brick, cobbles, fields, bark, leaves, water normals, clouds
-      buildings.js        instanced town houses and wooden houses (`Town`)
-      landmarks.js        cathedral, castle, Gustavianum, University Hall, churches
-      trees.js            birch, lime and spruce models, chunked instancing (`Forest`)
-      terrain.js          height field (hills, mounds, river channel), terrain mesh, draped patches
-      water.js            water shader, river with quays and promenades, bridges
+    world/worlds/         the worlds around the circuit, one file each, picked in the lobby:
+      index.js            the list of worlds and their lazy loaders
+      base.js             `World`: environment, ground, grandstands, scenery hooks, the tunable `look`
+      riviera.js          harbour, marina, lighthouses, hill villages, boats at sea
+      alpine.js           lake, peaks, chalets, mountain railway, cable car
+      uppsala.js          Uppsala: sky, fan zone, and the procedural scenery in world/uppsala.js
+      kit.js              loads a world's GLB kit; recolours, merges by material, LOD scatter
+      land.js             terrain mesh from a height and a colour function, fine near the circuit
+      ocean.js            sea/lake shader: ripples, sky reflection, glitter, shore foam by depth
+      houses.js           instanced Mediterranean houses, villas, bell tower, chalets
+      props.js            shared bits: occupancy grid, promenade, bobbing boats, wakes
+      sky.js              shader sky dome: gradient, sun, drifting clouds (one draw call)
+    world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
     world/car.js          builds a player's vehicle (Formula car here, others in vehicles.js), smoke, name tags
     world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK
     world/textures.js     procedural canvas textures (asphalt, grass, kerbs, pads, banners…)
     world/podium.js       the championship podium
     minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
+    lab/                  world lab: renders the game's views, measures them (lab.js), scores (score.js)
   controller/
     controller.js         the phone UI (garage, roll, minigame pads…): renders the host's "view"
     joystick.js           touch joystick
+tools/
+  worldlab/hillclimb.mjs  world lab runner: review, compare, hill-climb a world's look
+  models/build-kits.mjs   builds public/models/kits/<world>.glb from the CC0 model packs
 ```
 
 - **The host is authoritative.** Phones are thin clients: they send inputs
@@ -152,14 +168,77 @@ src/
 - **Cars:** a car is `{ type, primary, accent, livery, number, tyre, helmet }`. `VEHICLES` in
   `shared/constants.js` lists the vehicle types with the tabs and liveries each one offers. The
   host validates every change (`sanitizeCar`) and keeps paint colours unique.
-- **3D models:** `public/models/` holds the two CC0 models (classic estate, bicycle); see
-  `public/models/CREDITS.md`. The host preloads them before building the world. The camper
-  van, e-scooter and Formula car are modelled in code.
+- **3D models:** `public/models/` holds the two CC0 vehicle models (classic estate, bicycle)
+  and `kits/`, one GLB per world; see `public/models/CREDITS.md`. The host preloads the
+  vehicles and the chosen world's kit before building the board. The camper van, e-scooter
+  and Formula car are modelled in code.
 - **Reconnects:** each phone gets a player id (kept in session/local storage). If a phone
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
   Drivers who stay offline get their turns played automatically.
 - **Peer ids:** the host registers as `rallyparty-v1-<CODE>` on the PeerServer; phones connect
   to that id.
+
+## Worlds
+
+The host or the first player to join (from the phone garage) picks the world in the lobby.
+A new host starts in Alpine, then remembers the last choice. Switching rebuilds the scenery around the same circuit;
+the board, spaces and rules don't change.
+
+| World | Look | Models | Lab score |
+| --- | --- | --- | --- |
+| Riviera | harbour, marina, pastel hill villages, lighthouse, boats at sea | Kenney, Quaternius (CC0) | 95.6 |
+| Alpine | lake, snowy peaks, chalets, mountain railway, cable car | Kenney, Quaternius (CC0) | 96.9 |
+| Uppsala | river town, cathedral, castle, fields and woods | procedural | 92.6 |
+
+Lab scores are out of 100 (see below); Riviera and Alpine were hill-climbed, Uppsala is as
+hand-tuned before the lab existed.
+
+**Riviera**
+
+![Riviera: overview and lobby](docs/worlds/riviera.jpg)
+
+**Alpine**
+
+![Alpine: overview and lobby](docs/worlds/alpine.jpg)
+
+**Uppsala**
+
+![Uppsala: overview and lobby](docs/worlds/uppsala.jpg)
+
+### World lab (validation loop + hill-climb)
+
+`tools/worldlab/hillclimb.mjs` drives the host page with `?lab` in a headless browser. It
+renders the views players actually see (overview, lobby, start lights, five follow-cams, pit
+lane, close-up), measures them and scores the world out of 100 on four goals:
+
+- **Readability** (game design): are the board spaces visible and not hidden by scenery, and do
+  spaces and cars stand out from their surroundings?
+- **Image** (UX): exposure, clipped highlights, crushed shadows, contrast
+- **Art**: colourfulness, scenery detail, how much of the overview is world rather than empty
+  ground, sky in the wide shots, depth layering
+- **Performance**: draw calls and triangles per view
+
+It then hill-climbs the world's `look` (sun, sky, fog, haze, exposure, bloom, grade, camera
+framing) with a (1+1) evolution strategy and writes the best one back into the world's file.
+Contact sheets go to `tools/worldlab/out/<world>/views.png` for the visual review, which
+catches what numbers miss. Details: [`tools/worldlab/README.md`](tools/worldlab/README.md).
+
+```bash
+npm run dev                                                   # in another terminal
+node tools/worldlab/hillclimb.mjs riviera --review            # score + contact sheet
+node tools/worldlab/hillclimb.mjs riviera --iters 40 --write  # hill-climb the look
+node tools/worldlab/hillclimb.mjs --compare uppsala,riviera,alpine
+```
+
+### Model kits
+
+`tools/models/build-kits.mjs` merges the CC0 models a world uses into one GLB
+(`public/models/kits/<world>.glb`): meshopt-compressed and quantised, WebP textures, with a
+simplified `@far` copy of every tree. In the game, `kit.js` recolours the models to fit each
+world, merges parts by material, and scatters them in three distance tiers (full model,
+simplified, a shared blob) so thousands of trees stay cheap to draw. To rebuild,
+check out the two asset repos named at the top of the script and run
+`KENNEY=… QUATERNIUS=… node tools/models/build-kits.mjs riviera alpine`.
 
 ## Adding a minigame
 
@@ -214,5 +293,6 @@ Networking notes:
 
 - More minigames (pit-stop tyre change, slipstream, 2v2 team games…)
 - Items/shop spaces (DRS boost, extra dice), bonus awards at the end, more circuits
+- More worlds (a neon night city, a desert canyon), a night version of each world
 - Emotes and team radio messages from the phone
 - Music and engine sounds

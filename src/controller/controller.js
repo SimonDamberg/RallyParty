@@ -261,15 +261,24 @@ export class Controller {
     const n = v.count;
     foot.innerHTML = v.vip
       ? `<p class="muted small">${n} driver${n === 1 ? '' : 's'} on the grid · you're the VIP</p>
+         ${
+           (v.worlds || []).length > 1
+             ? `<label class="rounds-label world-label">World <select class="world">${v.worlds
+                 .map((w) => `<option value="${esc(w.id)}" ${w.id === v.world ? 'selected' : ''}>${esc(w.name)}</option>`)
+                 .join('')}</select>${v.loading ? ' <span class="muted small">loading…</span>' : ''}</label>`
+             : ''
+         }
          <div class="vip-row">
            <label class="rounds-label">Rounds <select class="rounds">${ROUND_OPTIONS.concat(ROUND_OPTIONS.includes(v.rounds) ? [] : [v.rounds])
              .map((r) => `<option ${r === v.rounds ? 'selected' : ''}>${r}</option>`)
              .join('')}</select></label>
-           <button class="btn gold start-btn">Start race</button>
+           <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Start race</button>
          </div>`
       : `<p class="muted small">You're on the grid. Waiting for the VIP to start · ${n} driver${n === 1 ? '' : 's'}</p>`;
     const start = foot.querySelector('.start-btn');
     if (start) start.onclick = () => this.send({ t: 'start' });
+    const worldSel = foot.querySelector('.world');
+    if (worldSel) worldSel.onchange = () => this.send({ t: 'world', value: worldSel.value });
     const rounds = foot.querySelector('.rounds');
     if (rounds) rounds.onchange = () => this.send({ t: 'rounds', value: Number(rounds.value) });
   }

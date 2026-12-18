@@ -4,6 +4,7 @@ import { Board, DiceBlock } from './world/board.js';
 import { createCar, faceTowards } from './world/car.js';
 import { BOARD_CAR_SCALE } from './world/board.js';
 import { createPodium } from './world/podium.js';
+import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal } from './hud.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
@@ -28,18 +29,19 @@ const START_COINS = 10;
  * and tells each phone which screen ("view") to show.
  */
 export class HostGame {
-  constructor(root) {
+  /** @param {import('./world/worlds/base.js').World} world the preloaded world to race in */
+  constructor(root, world) {
     root.innerHTML = '<div class="stage"></div><div class="hud"></div>';
     this.engine = new Engine(root.querySelector('.stage'));
     this.hud = new Hud(root.querySelector('.hud'));
-    this.board = new Board();
+    this.board = new Board(world);
     this.dice = new DiceBlock();
     this.board.scene.add(this.dice.mesh);
     this.engine.setView(this.board.scene, this.board.camera);
 
     this.players = [];
     this.phase = 'lobby';
-    this.settings = { rounds: Number(params.get('rounds')) || 10 };
+    this.settings = { rounds: Number(params.get('rounds')) || 10, world: world.info.id };
     this.round = 0;
     this.camFollow = null;
     this.minigame = null;
@@ -112,8 +114,11 @@ export class HostGame {
           this.refreshLobby();
         }
         break;
+      case 'world':
+        if (this.phase === 'lobby' && this.isVip(p)) this.setWorld(msg.value);
+        break;
       case 'start':
-        if (this.phase === 'lobby' && this.isVip(p)) this.startGame();
+        if (this.phase === 'lobby' && this.isVip(p) && !this.loadingWorld) this.startGame();
         else if (this.phase === 'gameover' && this.isVip(p)) this.backToLobby();
         break;
       case 'ready':
@@ -269,20 +274,61 @@ export class HostGame {
         this.settings.rounds = r;
         this.refreshLobby();
       },
+      worlds: WORLDS,
+      world: this.settings.world,
+      onWorld: (id) => this.setWorld(id),
     });
     this.refreshLobby();
   }
 
   refreshLobby() {
-    this.hud.updateLobby(this.players, this.settings.rounds);
+    this.hud.updateLobby(this.players, this.settings.rounds, this.settings.world, this.loadingWorld);
     for (const p of this.players) {
       this.sendView(p, {
         screen: 'lobby',
         vip: this.isVip(p),
         rounds: this.settings.rounds,
+        world: this.settings.world,
+        worlds: WORLDS.map((w) => ({ id: w.id, name: w.name })),
+        loading: !!this.loadingWorld,
         count: this.players.filter((x) => x.connected).length,
         taken: this.players.filter((x) => x !== p).map((x) => x.car.primary),
       });
+    }
+  }
+
+  /** Swap the world around the circuit (lobby only). Players keep their cars. */
+  async setWorld(id) {
+    if (this.phase !== 'lobby' || this.loadingWorld || id === this.settings.world || !WORLDS.some((w) => w.id === id)) return;
+    this.loadingWorld = id;
+    this.settings.world = id;
+    this.refreshLobby();
+    try {
+      const world = await loadWorld(id);
+      if (this.phase !== 'lobby') return;
+      const old = this.board;
+      this.board = new Board(world);
+      this.board.scene.add(this.dice.mesh);
+      for (const p of this.players) {
+        p.node = this.board.startNode;
+        if (p.mesh) this.board.scene.add(p.mesh);
+      }
+      this.arrangeOnNode(this.board.startNode, true);
+      this.engine.setView(this.board.scene, this.board.camera);
+      this.board.orbit = 0.25;
+      this.board.gridView();
+      this.board.snapCamera();
+      disposeScene(old.scene);
+      try {
+        localStorage.setItem('rallyparty-world', id);
+      } catch {}
+    } catch (e) {
+      console.error('Could not load world', id, e);
+      this.hud.toast(`Couldn't load that world`, 2500);
+    } finally {
+      this.loadingWorld = null;
+      this.settings.world = this.board.world.info.id;
+      this.refreshLobby();
     }
   }
 
@@ -902,4 +948,25 @@ export class HostGame {
       onAgain: () => this.backToLobby(),
     });
   }
+}
+
+/** Free the GPU memory of a scene we no longer show. Cached textures are re-uploaded if used again. */
+function disposeScene(scene) {
+  const seen = new Set();
+  const free = (x) => {
+    if (x && !seen.has(x)) {
+      seen.add(x);
+      x.dispose?.();
+    }
+  };
+  scene.traverse((o) => {
+    free(o.geometry);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m) continue;
+      for (const v of Object.values(m)) if (v?.isTexture) free(v);
+      for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) free(u.value);
+      free(m);
+    }
+  });
+  free(scene.userData.envTexture);
 }

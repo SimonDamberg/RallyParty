@@ -1,20 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { addSunLights, addSky } from '../engine.js';
 import { palette } from '../../shared/palette.js';
 import {
   asphaltTexture,
-  grassTexture,
   kerbTexture,
   checkerTexture,
   bannerTexture,
   padTexture,
   glowTexture,
 } from './textures.js';
-import { Uppsala } from './uppsala.js';
 import { buildCircuit, insidePolygon, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
-import { waterMaterial } from './scenery/water.js';
-import { Forest } from './scenery/trees.js';
 
 export const SPACE_STYLE = {
   start: { color: '#f4f1ec', icon: '', name: 'Start' },
@@ -85,7 +80,9 @@ function ribbon(pts, a, b, y, vScale, closed) {
 }
 
 export class Board {
-  constructor() {
+  /** @param {import('./worlds/base.js').World} world the scenery around the circuit (already preloaded) */
+  constructor(world) {
+    this.world = world;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 1600);
     this.nodes = [];
@@ -99,21 +96,22 @@ export class Board {
     this.occluders = []; // tall props that fade out when they block the view
     this._orbitAngle = 0;
 
-    this.sky = addSky(this.scene, { fog: [170, 640], radius: 900 });
-    const { sun, hemi } = addSunLights(this.scene, { size: 60 });
-    this.sun = sun;
-    this.hemi = hemi;
-    this._sunOffset = new THREE.Vector3(48, 70, -20);
-    sun.shadow.camera.far = 260;
-    this._shadowSize = 60;
+    // Each step's new objects get a role tag (userData.lab) for the world lab's masks.
+    const step = (role, fn) => {
+      const before = new Set(this.scene.children);
+      fn();
+      for (const o of this.scene.children) if (!before.has(o) && !o.userData.lab) o.userData.lab = role;
+    };
+    step('sky', () => world.setupEnvironment(this)); // sky, fog, sun → this.sun, this.hemi, this._sunOffset
     this._buildGraph();
-    this._buildGround();
-    this._buildTrack();
-    this._buildSpaces();
-    this._buildPitLane();
-    this._buildTrackside();
-    this._buildScenery();
-    this._buildTrophy();
+    step('scenery', () => world.buildGround(this)); // → this.lawnBounds
+    step('track', () => this._buildTrack());
+    step('space', () => this._buildSpaces());
+    step('track', () => this._buildPitLane());
+    step('trackside', () => this._buildTrackside());
+    step('trackside', () => world.buildGrandstands(this)); // → this.grandstands
+    step('scenery', () => world.buildScenery(this));
+    step('trophy', () => this._buildTrophy());
   }
 
   // --- graph -------------------------------------------------------------
@@ -188,40 +186,6 @@ export class Board {
     return this._trophyCandidates;
   }
 
-  _buildGround() {
-    // Mown circuit lawn (the countryside terrain around it comes from uppsala.js)
-    const shape = new THREE.Shape();
-    const [x0, x1, z0, z1, r] = [-70, 68, -54, 50, 18];
-    shape.moveTo(x0 + r, z0);
-    shape.lineTo(x1 - r, z0);
-    shape.quadraticCurveTo(x1, z0, x1, z0 + r);
-    shape.lineTo(x1, z1 - r);
-    shape.quadraticCurveTo(x1, z1, x1 - r, z1);
-    shape.lineTo(x0 + r, z1);
-    shape.quadraticCurveTo(x0, z1, x0, z1 - r);
-    shape.lineTo(x0, z0 + r);
-    shape.quadraticCurveTo(x0, z0, x0 + r, z0);
-    const geo = new THREE.ShapeGeometry(shape, 12);
-    geo.rotateX(Math.PI / 2);
-    geo.scale(1, 1, 1);
-    // Shape is in XY; after rotating, y→z flips sign, so mirror back.
-    geo.scale(1, 1, -1);
-    const uv = geo.attributes.uv;
-    const pos = geo.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 6, pos.getZ(i) / 6);
-    const tex = grassTexture().clone();
-    tex.repeat.set(1, 1);
-    tex.needsUpdate = true;
-    const lawn = new THREE.Mesh(
-      geo,
-      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }),
-    );
-    lawn.position.y = 0.008;
-    lawn.receiveShadow = true;
-    this.scene.add(lawn);
-    this.lawnBounds = { x0, x1, z0, z1 };
-  }
-
   _buildTrack() {
     const s = this.scene;
     const pts = this.trackPts;
@@ -292,9 +256,11 @@ export class Board {
   }
 
   _buildSpaces() {
-    const ringMat = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.5, roughness: 0.4 });
+    // A light rim separates the spaces from dark asphalt (the world lab measured the old dark rim at half the target contrast).
+    const rim = this.world.spaceRim || palette.ivory;
+    const ringMat = new THREE.MeshStandardMaterial({ color: rim, emissive: rim, emissiveIntensity: 0.12, metalness: 0.2, roughness: 0.45 });
     const padGeo = new THREE.CircleGeometry(1.28, 40);
-    const ringGeo = new THREE.TorusGeometry(1.3, 0.07, 8, 48).rotateX(-Math.PI / 2);
+    const ringGeo = new THREE.TorusGeometry(1.32, 0.09, 8, 48).rotateX(-Math.PI / 2);
     const rings = new THREE.InstancedMesh(ringGeo, ringMat, this.nodes.length);
     rings.receiveShadow = true;
     this.scene.add(rings);
@@ -343,6 +309,7 @@ export class Board {
     const mid = new THREE.Vector3((a.x + b.x) / 2, 0, c.pitZ);
     const group = new THREE.Group();
     group.position.copy(mid);
+    group.userData.lab = 'trackside';
     s.add(group);
     const len = b.x - a.x - 26;
 
@@ -486,7 +453,7 @@ export class Board {
     }
 
     // Advertising boards along straights (outside)
-    const ads = ['RALLYPARTY', 'UPPSALA GP', 'FULL THROTTLE', 'PIT STOP', 'GRAND PRIX', 'VALBORG', 'LIGHTS OUT', 'FASTEST LAP'];
+    const ads = this.world.ads;
     const adSchemes = [
       { bg: palette.brand[600], fg: palette.ivory },
       { bg: palette.carbon[900], fg: palette.gold[400] },
@@ -572,14 +539,6 @@ export class Board {
     }
     s.add(gantry);
     this._occluder(gantry, { tag: 'gantry', auto: false }); // hidden in the lobby shot
-
-    // Grandstands: the main straight, the east esses and the west kink
-    this.grandstands = [
-      { pos: new THREE.Vector3(-8, 0, 35), rot: 0, len: 44 },
-      { pos: new THREE.Vector3(63, 0, -2), rot: Math.PI / 2, len: 26 },
-      { pos: new THREE.Vector3(-63, 0, -4), rot: -Math.PI / 2, len: 22 },
-    ];
-    for (const g of this.grandstands) this._grandstand(g.pos, g.rot, g.len);
   }
 
   _nearPit(p, margin) {
@@ -592,271 +551,6 @@ export class Board {
   /** Light up `count` of the gantry start lights (0 = all off). */
   setStartLights(count) {
     this.startLights?.forEach((l, i) => (l.material.emissiveIntensity = i < count ? 4 : 0));
-  }
-
-  _grandstand(pos, rotY, len) {
-    const g = new THREE.Group();
-    g.position.copy(pos);
-    g.rotation.y = rotY;
-    const concrete = new THREE.MeshStandardMaterial({ color: '#cfc8c1', roughness: 0.9 });
-    const tiers = 6;
-    const stepGeos = [];
-    for (let i = 0; i < tiers; i++) stepGeos.push(new THREE.BoxGeometry(len, 0.55 * (i + 1), 1.1).translate(0, 0.275 * (i + 1), i * 1.1).toNonIndexed());
-    const steps = new THREE.Mesh(mergeGeometries(stepGeos), concrete);
-    steps.castShadow = steps.receiveShadow = true;
-    g.add(steps);
-    // Crowd: little instanced spectators in palette & team colors
-    const fan = new THREE.CapsuleGeometry(0.16, 0.25, 3, 6);
-    const crowdColors = ['#830017', '#A8102E', '#F6F1EC', '#D9A23A', '#1E5BFF', '#FF7A1A', '#00A86B', '#2A2024', '#FFD000', '#7B3FE4'];
-    const count = Math.floor(len / 0.55) * tiers;
-    const crowd = new THREE.InstancedMesh(fan, new THREE.MeshStandardMaterial({ roughness: 0.8 }), count);
-    const m = new THREE.Matrix4();
-    const c = new THREE.Color();
-    let k = 0;
-    for (let i = 0; i < tiers; i++) {
-      for (let x = -len / 2 + 0.4; x < len / 2 - 0.3 && k < count; x += 0.55) {
-        if (Math.random() < 0.12) continue;
-        m.makeTranslation(x + (Math.random() - 0.5) * 0.15, 0.55 * (i + 1) + 0.3, i * 1.1 + 0.1);
-        crowd.setMatrixAt(k, m);
-        crowd.setColorAt(k, c.set(crowdColors[Math.floor(Math.random() * crowdColors.length)]));
-        k++;
-      }
-    }
-    crowd.count = k;
-    crowd.castShadow = true;
-    g.add(crowd);
-    // Roof canopy in brand burgundy on slim posts
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(len + 1, 0.25, tiers * 1.1 + 1.4),
-      new THREE.MeshStandardMaterial({ color: palette.brand[600], roughness: 0.45, metalness: 0.2 }),
-    );
-    roof.position.set(0, 0.55 * tiers + 2.6, (tiers * 1.1) / 2 - 0.1);
-    roof.rotation.x = -0.08;
-    roof.castShadow = true;
-    g.add(roof);
-    const postMat = new THREE.MeshStandardMaterial({ color: palette.carbon[600], metalness: 0.6, roughness: 0.4 });
-    const postGeos = [];
-    for (let x = -len / 2; x <= len / 2 + 0.01; x += len / 5) postGeos.push(new THREE.CylinderGeometry(0.1, 0.1, 0.55 * tiers + 2.6, 8).translate(x, (0.55 * tiers + 2.6) / 2, tiers * 1.1 - 0.2).toNonIndexed());
-    g.add(new THREE.Mesh(mergeGeometries(postGeos), postMat));
-    const front = new THREE.Mesh(
-      new THREE.PlaneGeometry(len, 0.6),
-      new THREE.MeshStandardMaterial({ map: bannerTexture('★ RALLYPARTY GRAND PRIX ★', { w: 2048 }), roughness: 0.6 }),
-    );
-    front.position.set(0, 0.55 * tiers + 2.25, -0.6);
-    front.rotation.y = Math.PI;
-    g.add(front);
-    this.scene.add(g);
-    this._occluder(g);
-    // Fans bouncing
-    const base = [];
-    for (let i = 0; i < k; i++) {
-      crowd.getMatrixAt(i, m);
-      base.push(new THREE.Vector3().setFromMatrixPosition(m));
-    }
-    this.updaters.push((dt, t) => {
-      if (!this.cheering) return;
-      for (let i = 0; i < k; i += 1) {
-        const b = base[i];
-        m.makeTranslation(b.x, b.y + Math.max(0, Math.sin(t * 12 + i * 1.7)) * 0.18, b.z);
-        crowd.setMatrixAt(i, m);
-      }
-      crowd.instanceMatrix.needsUpdate = true;
-    });
-  }
-
-  _buildScenery() {
-    const s = this.scene;
-    // The surrounding world: Uppsala (see uppsala.js)
-    this.world = new Uppsala(s, {
-      updaters: this.updaters,
-      occluder: (o) => this._occluder(o),
-      isTrackArea: (x, z, r) => this.isTrackArea(x, z, 7 + r),
-      reserve: [
-        // grandstands (with their footprint behind the seats)
-        ...this.grandstands.map((g) => {
-          const along = new THREE.Vector3(Math.cos(g.rot), 0, -Math.sin(g.rot));
-          const back = new THREE.Vector3(Math.sin(g.rot), 0, Math.cos(g.rot));
-          const c = g.pos.clone().addScaledVector(back, 4);
-          return { x: c.x, z: c.z, r: g.len / 2 + 3, along, back };
-        }),
-      ],
-      lawn: this.lawnBounds,
-      trackPts: this.trackPts,
-    });
-
-    // Hospitality tents in the infield
-    const canvas = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.8 });
-    const canvasRed = new THREE.MeshStandardMaterial({ color: palette.brand[600], roughness: 0.7 });
-    for (const [x, z] of [[-37, -19], [-31, -21], [-25, -19], [20, -19], [26, -21]]) {
-      const tent = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(4, 2, 4), canvas);
-      base.position.y = 1;
-      const top = new THREE.Mesh(new THREE.ConeGeometry(3.1, 2.2, 4), canvasRed);
-      top.position.y = 3.1;
-      top.rotation.y = Math.PI / 4;
-      tent.add(base, top);
-      tent.traverse((o) => (o.castShadow = o.receiveShadow = true));
-      tent.position.set(x, 0, z);
-      this._occluder(tent);
-      s.add(tent);
-    }
-    // Giant screen
-    const screen = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 0.4), new THREE.MeshStandardMaterial({ color: palette.carbon[800] }));
-    frame.position.y = 5;
-    const display = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.4, 3.4),
-      new THREE.MeshBasicMaterial({ map: bannerTexture('RALLYPARTY', { w: 512, h: 272, bg: palette.brand[700] }) }),
-    );
-    display.position.set(0, 5, 0.21);
-    const displayBack = display.clone();
-    displayBack.rotation.y = Math.PI;
-    displayBack.position.z = -0.21;
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 0.4), frame.material);
-    leg.position.y = 1.5;
-    screen.add(frame, display, displayBack, leg);
-    screen.position.set(30, 0, -5);
-    screen.scale.setScalar(1.4);
-    screen.traverse((o) => (o.castShadow = true));
-    s.add(screen);
-    this._occluder(screen);
-
-    // A blimp lazily circling the circuit
-    const blimp = new THREE.Group();
-    const hull = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 24, 16),
-      new THREE.MeshStandardMaterial({ color: palette.brand[600], roughness: 0.4, metalness: 0.1 }),
-    );
-    hull.scale.set(2.2, 2.2, 7);
-    const gondola = new THREE.Mesh(new THREE.BoxGeometry(1, 0.6, 2), new THREE.MeshStandardMaterial({ color: palette.carbon[800] }));
-    gondola.position.y = -2.3;
-    blimp.add(hull, gondola);
-    for (const rx of [0, Math.PI / 2]) {
-      const finMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 3, 1.6), new THREE.MeshStandardMaterial({ color: palette.gold[500] }));
-      finMesh.position.z = -6.2;
-      finMesh.rotation.z = rx;
-      blimp.add(finMesh);
-    }
-    for (const sgn of [-1, 1]) {
-      const side = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: bannerTexture('RALLYPARTY', { bg: palette.brand[600] }) }));
-      side.position.x = sgn * 2.23;
-      side.rotation.y = sgn * Math.PI / 2;
-      blimp.add(side);
-    }
-    s.add(blimp);
-    this.updaters.push((dt, t) => {
-      const a = t * 0.04;
-      blimp.position.set(Math.cos(a) * 85, 42 + Math.sin(t * 0.3), Math.sin(a) * 60 - 12);
-      blimp.rotation.y = -a;
-    });
-
-    this._buildFanZone();
-  }
-
-  /** Infield fan zone: a Ferris wheel, market stalls, a pond and birch groves. */
-  _buildFanZone() {
-    const s = this.scene;
-    // Ferris wheel: static frame + one merged rotor + instanced cabins
-    const wheel = new THREE.Group();
-    const steel = new THREE.MeshStandardMaterial({ color: '#9aa3ab', metalness: 0.6, roughness: 0.4 });
-    const R = 9;
-    const hub = new THREE.Vector3(0, R + 1.8, 0);
-    const legLen = Math.hypot(R * 0.55, hub.y);
-    const frame = [];
-    for (const sz of [-1.1, 1.1])
-      for (const sx of [-1, 1])
-        frame.push(
-          new THREE.CylinderGeometry(0.18, 0.24, legLen, 8)
-            .rotateZ(-sx * Math.atan2(R * 0.55, hub.y))
-            .translate((sx * R * 0.55) / 2, hub.y / 2, sz * 1.6)
-            .toNonIndexed(),
-        );
-    frame.push(new THREE.CylinderGeometry(0.45, 0.45, 3.4, 12).rotateX(Math.PI / 2).translate(hub.x, hub.y, 0).toNonIndexed());
-    wheel.add(new THREE.Mesh(mergeGeometries(frame), steel));
-    const N = 16;
-    const rotorGeos = [];
-    for (const sz of [-0.9, 0.9]) {
-      rotorGeos.push(new THREE.TorusGeometry(R, 0.14, 8, 64).translate(0, 0, sz).toNonIndexed());
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2;
-        rotorGeos.push(new THREE.CylinderGeometry(0.05, 0.05, R, 4).rotateZ(a - Math.PI / 2).translate((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, sz).toNonIndexed());
-      }
-    }
-    const rotor = new THREE.Mesh(mergeGeometries(rotorGeos), steel);
-    rotor.position.copy(hub);
-    wheel.add(rotor);
-    const cabinGeo = mergeGeometries([
-      new THREE.CylinderGeometry(0.75, 0.6, 1.1, 10).translate(0, -0.9, 0).toNonIndexed(),
-      new THREE.ConeGeometry(0.85, 0.45, 10).translate(0, -0.15, 0).toNonIndexed(),
-    ]);
-    const cabins = new THREE.InstancedMesh(cabinGeo, new THREE.MeshStandardMaterial({ roughness: 0.5 }), N);
-    const cabinCols = [palette.brand[600], palette.gold[400], palette.flag.blue, palette.flag.green, palette.ivory, '#FF7A1A'];
-    for (let i = 0; i < N; i++) cabins.setColorAt(i, new THREE.Color(cabinCols[i % cabinCols.length]));
-    cabins.position.copy(hub);
-    wheel.add(cabins);
-    const booth = new THREE.Mesh(new THREE.BoxGeometry(3, 2.2, 2.4), new THREE.MeshStandardMaterial({ color: palette.brand[700], roughness: 0.6 }));
-    booth.position.set(0, 1.1, 3.4);
-    wheel.add(booth);
-    wheel.traverse((o) => (o.castShadow = o.isMesh));
-    wheel.position.set(-36, 0, -2);
-    wheel.rotation.y = Math.PI / 2;
-    s.add(wheel);
-    this._occluder(wheel);
-    const cm = new THREE.Matrix4();
-    this.updaters.push((dt) => {
-      rotor.rotation.z += dt * 0.12;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2 + rotor.rotation.z;
-        cabins.setMatrixAt(i, cm.makeTranslation(Math.cos(a) * R, Math.sin(a) * R, 0));
-      }
-      cabins.instanceMatrix.needsUpdate = true;
-    });
-
-    // market stalls with striped awnings
-    const stripes = document.createElement('canvas');
-    stripes.width = 64;
-    stripes.height = 8;
-    const g = stripes.getContext('2d');
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = i % 2 ? palette.ivory : palette.brand[600];
-      g.fillRect(i * 8, 0, 8, 8);
-    }
-    const stripeTex = new THREE.CanvasTexture(stripes);
-    stripeTex.colorSpace = THREE.SRGBColorSpace;
-    const awning = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.7 });
-    const wood = new THREE.MeshStandardMaterial({ color: '#b48a5c', roughness: 0.85 });
-    for (const [x, z, ry] of [[-41, 12, 0.2], [-35, 14, 0], [-29, 13, -0.15], [-23, 10, -0.3]]) {
-      const st = new THREE.Group();
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 1.4), wood);
-      counter.position.y = 0.55;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.4, 0.15), wood);
-      back.position.set(0, 1.2, -0.75);
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 2), awning);
-      roof.position.set(0, 2.5, 0.1);
-      roof.rotation.x = 0.25;
-      st.add(counter, back, roof);
-      st.traverse((o) => (o.castShadow = o.receiveShadow = o.isMesh));
-      st.position.set(x, 0, z);
-      st.rotation.y = ry + Math.PI;
-      s.add(st);
-    }
-
-    // a pond with a stone rim in the east infield
-    const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), waterMaterial());
-    pond.scale.set(8, 1, 5);
-    pond.position.set(31, 0.04, 11);
-    s.add(pond);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a9a297', roughness: 0.9 }));
-    rim.scale.set(8, 3, 5);
-    rim.position.set(31, 0.05, 11);
-    rim.receiveShadow = true;
-    s.add(rim);
-
-    // birch groves in the infield corners
-    const trees = new Forest();
-    const spots = [[23, 6], [38, 4], [40, 15], [22, 16], [36, 18], [-44, 3], [-45, -10], [-25, 3], [-24, -8], [-20, 18], [-44, 19], [18, -10], [42, -10], [44, -2]];
-    for (const [x, z] of spots) if (this._clearance(x, z) > 7) trees.add(Math.abs(x) > 41 || z > 17 ? 'lime' : 'birch', x, z, 0.75);
-    trees.build(s);
   }
 
   _buildTrophy() {
@@ -913,9 +607,11 @@ export class Board {
   // --- camera --------------------------------------------------------------
   overview() {
     this.focus = this.fadeTags = null;
-    // Whole circuit in frame, tilted enough to show the river and old town beyond it.
+    // Whole circuit in frame, tilted enough to show the world beyond it. The
+    // pitch is part of the world's look (the world lab tunes it).
+    const pitch = THREE.MathUtils.degToRad(this.world.look?.camOverview ?? 32);
     this.camTarget.set(0, 0, -8);
-    this.camOffset.set(0, 60, 96);
+    this.camOffset.set(0, Math.sin(pitch) * 113, Math.cos(pitch) * 113);
   }
 
   /** Unit vector pointing from the start line away from the infield. */
@@ -929,8 +625,10 @@ export class Board {
   gridView() {
     const n = this.nodes[0];
     const out = this._startOutward();
-    this.camTarget.copy(n.pos).addScaledVector(n.dir, -2).addScaledVector(out, -3.2).add(new THREE.Vector3(0, 0.6, 0));
-    this.camOffset.copy(n.dir).multiplyScalar(9.5).addScaledVector(out, 7).add(new THREE.Vector3(0, 4.2, 0));
+    // camLobby (world look) tilts the camera up to show more of the world behind the grid
+    const lift = this.world.look?.camLobby ?? 0;
+    this.camTarget.copy(n.pos).addScaledVector(n.dir, -2).addScaledVector(out, -3.2).add(new THREE.Vector3(0, 0.6 + lift, 0));
+    this.camOffset.copy(n.dir).multiplyScalar(9.5).addScaledVector(out, 7).add(new THREE.Vector3(0, 4.2 - lift, 0));
     // The cars sit off-centre (right of the lobby panel): keep them clear of occluders too.
     this.focus = [n.pos.clone().setY(0.6), n.pos.clone().addScaledVector(n.dir, -2.5).setY(0.6)];
     this.fadeTags = new Set(['gantry']);
@@ -941,8 +639,9 @@ export class Board {
     this.focus = this.fadeTags = null;
     const n = this.nodes[0];
     const out = this._startOutward();
-    this.camTarget.copy(n.pos).addScaledVector(n.dir, 2.2).add(new THREE.Vector3(0, 2.6, 0));
-    this.camOffset.copy(n.dir).multiplyScalar(-10).addScaledVector(out, 2.5).add(new THREE.Vector3(0, 3.2, 0));
+    const lift = (this.world.look?.camLobby ?? 0) * 0.6;
+    this.camTarget.copy(n.pos).addScaledVector(n.dir, 2.2).add(new THREE.Vector3(0, 2.6 + lift, 0));
+    this.camOffset.copy(n.dir).multiplyScalar(-10).addScaledVector(out, 2.5).add(new THREE.Vector3(0, 3.2 - lift, 0));
   }
 
   follow(pos, close = false) {
