@@ -32,8 +32,7 @@ const far = (list) => list.map((x) => ({ ...x, far: true }));
 const KITS = {
   riviera: [
     ...far(q('TwistedTree_1', 'TwistedTree_2', 'TwistedTree_3', 'CommonTree_3', 'CommonTree_5', 'Pine_2', 'Pine_4')),
-    ...q('Bush_Common', 'Bush_Common_Flowers', 'Bush_Large', 'Bush_Large_Flowers', 'Flower_3_Group', 'Flower_4_Group',
-      'Rock_Big_1', 'Rock_Big_2', 'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3', 'Grass_Wispy_Tall'),
+    ...q('Bush_Common', 'Bush_Large', 'Rock_Big_1', 'Rock_Big_2', 'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'),
     ...k('nature-kit', 'tree-palmdetailedtall', 'tree-palmtall', 'tree-palmbend'),
     ...k('watercraft-kit', 'boat-sail-a', 'boat-sail-b', 'boat-speed-a', 'boat-speed-c', 'boat-speed-e', 'boat-speed-h', 'boat-fishing-small',
       'boat-tug-b', 'boat-row-small', 'ship-ocean-liner', 'ship-large'),
@@ -42,8 +41,7 @@ const KITS = {
   ],
   alpine: [
     ...far(q('Pine_1', 'Pine_2', 'Pine_3', 'Pine_4', 'Pine_5', 'GiantPine_1', 'TallThick_1', 'Birch_1', 'Birch_3')),
-    ...q('Bush_Common', 'Bush_Common_Flowers', 'Flower_3_Group', 'Flower_4_Group', 'Flower_7_Group', 'Rock_Big_1', 'Rock_Big_2',
-      'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3', 'Rock_Medium_4', 'Grass_Wispy_Tall', 'Grass_Wheat'),
+    ...q('Bush_Common', 'Rock_Big_1', 'Rock_Big_2', 'Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3', 'Rock_Medium_4'),
     ...k('holiday-kit', 'tree-snow-a', 'tree-snow-b', 'tree-snow-c', 'lantern', 'bench'),
     ...k('train-kit', 'train-electric-city-a', 'train-electric-city-b', 'train-electric-city-c'),
     ...k('watercraft-kit', 'boat-sail-a', 'boat-sail-b', 'boat-row-small', 'boat-fishing-small'),

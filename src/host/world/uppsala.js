@@ -66,7 +66,7 @@ export class Uppsala {
     this.height = makeHeight(this.features);
     updaters.push((dt, t) => (sceneryTime.value = t));
 
-    scene.add(terrainMesh(this.height, { segments: LOW_FX ? 200 : 300 }));
+    scene.add(Object.assign(terrainMesh(this.height, { segments: LOW_FX ? 200 : 300 }), { userData: { lab: 'ground' } }));
     this.lawnRect();
     this.river();
     this.roads();

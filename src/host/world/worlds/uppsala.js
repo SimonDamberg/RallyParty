@@ -9,6 +9,8 @@ import { Uppsala } from '../uppsala.js';
 import { waterMaterial } from '../scenery/water.js';
 import { Forest } from '../scenery/trees.js';
 import { World } from './base.js';
+import { Flora, verge } from './flora.js';
+import { Taken } from './props.js';
 
 export default class UppsalaWorld extends World {
   static id = 'uppsala';
@@ -108,6 +110,15 @@ export default class UppsalaWorld extends World {
     });
 
     this.buildFanZone(b);
+
+    // a grass verge along the circuit with Swedish meadow flowers:
+    // daisies, buttercups, cornflowers, poppies, lupins
+    const flora = new Flora({ grass: { base: '#376f2a', tip: '#a2cc5e', dry: '#cfc58a' }, seed: 1477 });
+    const taken = new Taken();
+    for (const g of this.grandstandReserve(b)) taken.add(g.x, g.z, g.r);
+    for (const [x, z] of [[-37, -19], [-31, -21], [-25, -19], [20, -19], [26, -21]]) taken.add(x, z, 4);
+    verge(b, flora, { colors: ['#f7f5ef', '#f3cf3a', '#4d6fe0', '#e0453a', '#9a76d8'], taken, seed: 31, flowerEvery: 4 });
+    flora.build(s);
   }
 
   /** Infield fan zone: a Ferris wheel, market stalls, a pond and birch groves. */

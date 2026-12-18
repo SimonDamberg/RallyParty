@@ -3,7 +3,8 @@
 //
 //   readability  game design: can players see the spaces and pick out the cars?
 //   image        UX: is the frame well exposed, with punch but nothing clipped?
-//   art          does the world look rich, colourful and deep, with a good horizon?
+//   art          does the world look rich, colourful and deep, with a good horizon,
+//                with detail in its objects rather than in a noisy ground?
 //   performance  draw calls and triangles stay in budget for an ordinary laptop
 //
 // The bands are deliberately wide: they say what "good" looks like, and the
@@ -34,7 +35,10 @@ function viewScores(v) {
     ],
     art: [
       [band(v.colourfulness, 12, 32, 72, 105), 1.5],
-      [wide ? band(v.sceneryEdges, 0.02, 0.1, 0.5, 0.75) : band(v.sceneryEdges, 0.01, 0.06, 0.45, 0.75), 1.5],
+      // detail should come from things (trees, houses, plants), not from a noisy ground:
+      // a busy grass texture read as "detail" to the old metric and looked awful
+      [wide ? band(v.propDetail, 0.02, 0.08, 0.5, 0.75) : band(v.propDetail, 0, 0.012, 0.3, 0.6), 1.5],
+      [wide ? atMost(v.groundNoise, 0.15, 0.4) : atMost(v.groundNoise, 0.08, 0.3), 1.5],
       [v.name === 'overview' ? atLeast(v.scenery, 0.12, 0.38) : null, 1],
       [v.name === 'overview' ? band(v.sky, 0, 0.04, 0.22, 0.4) : v.name === 'lobby' || v.name === 'lights' ? band(v.sky, 0, 0.06, 0.4, 0.6) : null, 1],
       [wide ? band(v.depthRatio, 0.08, 0.25, 0.8, 1.15) : null, 1],

@@ -11,6 +11,7 @@ import { loadKit, Scatter } from './kit.js';
 import { Land, fbm, ridged, smoothstep, outsideCircuit, C, mix } from './land.js';
 import { makeWater, waterLook } from './ocean.js';
 import { Houses } from './houses.js';
+import { Flora, verge } from './flora.js';
 import { Taken, insideTrack, mergeAll, bobbing, promenade } from './props.js';
 import { rng } from '../scenery/canvas.js';
 import { stoneTexture } from '../scenery/textures.js';
@@ -44,20 +45,22 @@ const RAIL = [
 ];
 const ROOFS = ['#5b4a42', '#6a5244', '#4f4540', '#7a5a46', '#58616a'];
 const WOOD = ['#8a5a34', '#7a4c2c', '#94643a', '#6e4428', '#a06a3e'];
+// alpine wild flowers: white, buttercup, gentian blue, pink, violet
+const WILD = ['#f7f5ef', '#f3cf3a', '#4a6fe0', '#ea8cb6', '#9070da'];
 
 export default class AlpineWorld extends World {
   static id = 'alpine';
   // lab:look:start
   static look = {
     sunElev: 38,
-    sunAzim: -60,
+    sunAzim: -57.878,
     sunIntensity: 4.5,
     sunColor: '#fff4e6',
     hemiSky: '#cfe6ff',
     hemiGround: '#55683a',
     hemiIntensity: 0.905,
     envIntensity: 0.55,
-    exposure: 0.913,
+    exposure: 0.917,
     bloom: 0.224,
     bloomThreshold: 0.873,
     fogNear: 300,
@@ -73,7 +76,7 @@ export default class AlpineWorld extends World {
     contrast: 1.057,
     vignette: 0.234,
     warmth: -0.05,
-    camOverview: 28.454,
+    camOverview: 28.527,
     camLobby: 2.568,
   };
   // lab:look:end
@@ -165,10 +168,8 @@ export default class AlpineWorld extends World {
     return Math.max(0, Math.min(1, t));
   }
 
-  groundMaterial() {
-    const m = super.groundMaterial();
-    m.color.set('#f2ffe8');
-    return m;
+  lawnStyle() {
+    return { light: '#69b24b', dark: '#4a9440', dry: '#9fb35c', stripe: 0.04, stripeWidth: 7 };
   }
 
   grandstandStyle() {
@@ -189,19 +190,30 @@ export default class AlpineWorld extends World {
     this.rail.grade((x, z) => this.baseHeight(x, z));
     const H = (x, z) => this.height(x, z);
     this.land = new Land(H, (x, z, h, sl, n) => this.colorAt(x, z, h, sl, n), { extent: 1450, segments: 330, power: 1.85 });
-    s.add(this.land.mesh());
+    s.add(Object.assign(this.land.mesh(), { userData: { lab: 'ground' } }));
     this.water = makeWater(H, { level: WL, rect: [-300, -420, 680], res: 320, maxDepth: 16, shallow: '#45d0c8', deep: '#0c5a78', foam: '#f7fbff' });
     s.add(this.water);
     this.onLook(waterLook(this.water));
     this.applyLook();
 
-    promenade(this, b, { bushes: ['Bush_Common', 'Bush_Common_Flowers', 'Flower_7_Group'], paving: '#e9e6df', lampColor: '#2a2622', glow: '#ffe2b0' });
+    this.flora = new Flora({ grass: { base: '#336e2b', tip: '#9cd05f', dry: '#cfc98a' }, seed: 4101 });
+    promenade(this, b, {
+      paving: '#e9e6df',
+      lampColor: '#2a2622',
+      glow: '#ffe2b0',
+      planter: (x, z, i) => {
+        this.flora.bush(x, 0, z, 1.4, i % 3 ? '#3f7d36' : '#4b8a3b');
+        this.flora.patch(x, 0, z, 1.7, { tufts: 4, flowers: 3, colors: [WILD[i % WILD.length]], scale: 1.1 });
+      },
+    });
     this.buildRailway(b);
     this.buildCableCar(b);
     this.buildVillages(b);
     this.buildLakeside(b);
     this.buildNature(b);
     this.buildInfield(b);
+    verge(b, this.flora, { colors: WILD, taken: this.taken, seed: 23 });
+    this.flora.build(s);
   }
 
   free(b, x, z, r, track = 12) {
@@ -564,15 +576,20 @@ export default class AlpineWorld extends World {
       const scale = big ? 1.4 + r() * 2 : 1 + r();
       sc.add(name, x, h - 0.45 * scale * (1 + sl * 3), z, { rot: r() * 6, scale, shadows: false });
     }
-    // wild flowers and tall grass on the meadows near the circuit
-    for (let i = 0; i < 1500; i++) {
+    // wild flowers and grass on the meadows near the circuit: drifts of one or two colours
+    const Hm = (px, pz) => this.height(px, pz) - 0.05;
+    for (let i = 0; i < 1100; i++) {
       const x = -260 + r() * 520;
       const z = -120 + r() * 420;
       const h = this.height(x, z);
       if (h < WL + 0.6 || h > 70 || this.forest(x, z, h) > 0.3) continue;
       if (!this.free(b, x, z, 1, 8)) continue;
-      const name = ['Flower_3_Group', 'Flower_4_Group', 'Flower_7_Group', 'Grass_Wheat', 'Grass_Wispy_Tall', 'Bush_Common_Flowers'][(r() * 6) | 0];
-      sc.add(name, x, h - 0.1, z, { rot: r() * 6, scale: 1 + r() * 0.6, shadows: false });
+      if (Math.hypot(x, z) > 230) {
+        if (r() < 0.4) sc.add('Bush_Common', x, h - 0.1, z, { rot: r() * 6, scale: 1 + r() * 0.6, shadows: false });
+        continue;
+      }
+      const c = WILD[(r() * WILD.length) | 0];
+      this.flora.patch(x, h, z, 2.6, { tufts: 6, flowers: r() < 0.55 ? 5 : 1, colors: [c, c, WILD[(r() * WILD.length) | 0]], scale: 1.3, dry: 0.4, height: Hm });
     }
     // split-rail fences along the meadow edges near the villages
     for (let i = 0; i < 60; i++) {
@@ -594,6 +611,7 @@ export default class AlpineWorld extends World {
   buildInfield(b) {
     const s = b.scene;
     const r = this.r;
+    const fl = this.flora;
     const sc = new Scatter(this.kit, { chunk: 60 });
     const lb = b.lawnBounds;
     for (let i = 0; i < 700; i++) {
@@ -607,10 +625,18 @@ export default class AlpineWorld extends World {
       if (k < 0.22 && clear > 11 && !nearGrid) {
         const name = r() < 0.5 ? 'Birch_1' : 'Pine_5';
         sc.add(name, x, 0, z, { rot: r() * 6, scale: name === 'Pine_5' ? 1.1 + r() * 0.4 : 0.6 + r() * 0.2 });
+        fl.patch(x, 0, z, 2.4, { tufts: 9, flowers: 2, colors: ['#f7f5ef'], scale: 1.2 });
         this.taken.add(x, z, 5);
-      } else if (k < 0.7) {
-        sc.add(['Flower_3_Group', 'Flower_7_Group', 'Bush_Common_Flowers', 'Flower_4_Group'][(r() * 4) | 0], x, 0, z, { rot: r() * 6, scale: 0.8 + r() * 0.6, shadows: false });
-        this.taken.add(x, z, 2.6);
+      } else if (k < 0.42) {
+        // a drift of wild flowers in one or two colours
+        const c = WILD[(r() * WILD.length) | 0];
+        fl.patch(x, 0, z, 2.8, { tufts: 7, flowers: 9, colors: [c, c, c, WILD[(r() * WILD.length) | 0]], scale: 1.25 });
+        this.taken.add(x, z, 3.4);
+      } else if (k < 0.55) {
+        const n = 1 + ((r() * 2) | 0);
+        for (let j = 0; j < n; j++) fl.bush(x + (r() - 0.5) * 2, 0, z + (r() - 0.5) * 2, 1.2 + r() * 0.8, r() < 0.5 ? '#3f7d36' : '#4d8c3c');
+        fl.patch(x, 0, z, 2.2, { tufts: 6, flowers: 2, colors: [WILD[(r() * WILD.length) | 0]], scale: 1.1 });
+        this.taken.add(x, z, 3);
       }
     }
     sc.build(s);

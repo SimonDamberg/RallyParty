@@ -3,7 +3,8 @@ import { addSky, addSunLights, clamp } from '../engine.js';
 import { createCar, faceTowards } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { asphaltTexture, bannerTexture, grassTexture } from '../world/textures.js';
+import { asphaltTexture, bannerTexture } from '../world/textures.js';
+import { lawnMaterial } from '../world/worlds/flora.js';
 
 /**
  * Turn scores into finishing places (ties share a place).
@@ -153,7 +154,7 @@ function texClone(tex, rx, ry) {
 export function addGrass(scene, size = 260) {
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
-    new THREE.MeshStandardMaterial({ map: texClone(grassTexture(), size / 9, size / 9), roughness: 1 }),
+    lawnMaterial({ light: '#6db54b', dark: '#4f9a3e', dry: '#a7b55f' }),
   );
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -0.02;

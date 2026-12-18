@@ -9,7 +9,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOW_FX } from '../../engine.js';
 import { palette } from '../../../shared/palette.js';
-import { grassTexture, bannerTexture } from '../textures.js';
+import { bannerTexture } from '../textures.js';
+import { lawnMaterial } from './flora.js';
 import { makeSky, sunDirection, envScene } from './sky.js';
 import { sceneryTime } from '../scenery/textures.js';
 
@@ -170,12 +171,14 @@ export class World {
   }
 
   // ---------------------------------------------------------------- ground
-  /** The mown area around the circuit. Worlds can swap the material. */
+  /** Colours of the mown lawn (and of the grass tufts that grow on it). */
+  lawnStyle() {
+    return { light: '#73ad48', dark: '#5a963b', dry: '#b0b25e', stripe: 0.04, stripeWidth: 7 };
+  }
+
+  /** The mown area around the circuit: a painted lawn (see flora.js). Worlds can swap the material. */
   groundMaterial() {
-    const tex = grassTexture().clone();
-    tex.repeat.set(1, 1);
-    tex.needsUpdate = true;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
+    return lawnMaterial(this.lawnStyle());
   }
 
   buildGround(board) {
@@ -199,6 +202,7 @@ export class World {
     const lawn = new THREE.Mesh(geo, this.groundMaterial());
     lawn.position.y = 0.008;
     lawn.receiveShadow = true;
+    lawn.userData.lab = 'ground';
     board.scene.add(lawn);
     board.lawnBounds = { x0, x1, z0, z1 };
     this.lawn = lawn;

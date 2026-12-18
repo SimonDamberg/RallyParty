@@ -31,14 +31,19 @@ node tools/worldlab/hillclimb.mjs riviera --iters 45 --write --url http://127.0.
    close-up. Cars are placed on the spaces those views are about.
 2. **Measure.** For each frame the lab also renders role-id passes (the whole scene, and the
    gameplay objects alone) and a distance pass, so it knows which pixels are board spaces,
-   cars, track, scenery or sky, which are hidden, and how far away they are. It measures:
+   cars, track, ground (lawn, terrain, paving), scenery or sky, which are hidden, and how far
+   away they are. It measures:
    - *Readability* (game design): the share of the board spaces in view that are actually
      visible (not hidden by scenery), and the contrast of spaces and cars against what's around
      them.
    - *Image* (UX): mean lightness, clipped highlights, crushed shadows, RMS contrast.
-   - *Art*: colourfulness (Hasler–Süsstrunk), detail in the scenery (edge density), how much
-     of the overview is scenery, the share of sky in the wide shots, and depth layering
-     (near/far spread).
+   - *Art*: colourfulness (Hasler–Süsstrunk), *prop detail* (edges on scenery objects per
+     pixel of scenery and ground), *ground noise* (edge density inside the ground itself,
+     where an edge at an object's outline counts for the object), how much of the overview is
+     scenery, the share of sky in the wide shots, and depth layering (near/far spread).
+     The two detail metrics are split on purpose. One "scenery edges" number used to reward
+     a noisy lawn texture, which players found ugly. Now detail has to come from objects
+     (tufts, flowers, bushes, houses), and the ground should be calm.
    - *Performance*: draw calls and triangles per view.
    - *Static checks*: scenery that intrudes on the track, spaces or pit lane costs 2 points each.
 3. **Score.** `src/host/lab/score.js` maps every metric to 0–1 through a target band ("good" is

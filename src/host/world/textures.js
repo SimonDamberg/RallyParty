@@ -54,17 +54,6 @@ export function asphaltTexture() {
   }, { repeat: [1, 1] });
 }
 
-/** Mowed grass with stripes, like a race-circuit infield. */
-export function grassTexture() {
-  return canvasTex('grass', 512, 512, (g, w, h) => {
-    for (let i = 0; i < 8; i++) {
-      g.fillStyle = i % 2 ? '#4f9a3c' : '#5aa846';
-      g.fillRect(0, (i * h) / 8, w, h / 8);
-    }
-    noise(g, w, h, 14000, ['rgba(40,90,30,.5)', 'rgba(110,180,80,.35)', 'rgba(70,130,50,.4)'], 2.5, 5);
-  }, { repeat: [30, 30] });
-}
-
 /** Red/white kerb blocks (along v). */
 export function kerbTexture() {
   return canvasTex('kerb', 64, 128, (g, w, h) => {

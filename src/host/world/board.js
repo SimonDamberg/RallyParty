@@ -10,6 +10,7 @@ import {
   glowTexture,
 } from './textures.js';
 import { buildCircuit, insidePolygon, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
+import { sceneryTime } from './scenery/textures.js';
 
 export const SPACE_STYLE = {
   start: { color: '#f4f1ec', icon: '', name: 'Start' },
@@ -102,6 +103,8 @@ export class Board {
       fn();
       for (const o of this.scene.children) if (!before.has(o) && !o.userData.lab) o.userData.lab = role;
     };
+    // the shared clock for every world's animated shaders (water, wind, bobbing boats, clouds)
+    this.updaters.push((dt, t) => (sceneryTime.value = t));
     step('sky', () => world.setupEnvironment(this)); // sky, fog, sun → this.sun, this.hemi, this._sunOffset
     this._buildGraph();
     step('scenery', () => world.buildGround(this)); // → this.lawnBounds

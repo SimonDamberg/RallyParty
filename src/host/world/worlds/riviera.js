@@ -11,6 +11,7 @@ import { loadKit, Scatter } from './kit.js';
 import { Land, fbm, ridged, smoothstep, outsideCircuit, C, mix } from './land.js';
 import { makeWater, waterLook } from './ocean.js';
 import { Houses } from './houses.js';
+import { Flora, verge } from './flora.js';
 import { Taken, insideTrack, mergeAll, bobbing, wakeTexture, promenade } from './props.js';
 import { rng, canvasTex } from '../scenery/canvas.js';
 import { pavingTexture, stoneTexture } from '../scenery/textures.js';
@@ -23,6 +24,8 @@ const ISLET = { x: 20, z: -206, r: 20 };
 const APRON = { x0: -84, x1: 82, z0: QZ, z1: 62 };
 const QUAY_W = 10; // paved quay along the harbour
 const PALMS = ['tree-palmdetailedtall', 'tree-palmtall', 'tree-palmbend'];
+// flower colours: bougainvillea, lavender, white, coral, sun yellow
+const BLOOMS = ['#d8418f', '#9b7fd8', '#f7f2ea', '#f27a5c', '#f5c542'];
 const UMBRELLA = ['TwistedTree_1', 'TwistedTree_2', 'TwistedTree_3'];
 const PAINT = ['#f2c46d', '#ec9a62', '#d9674e', '#f6e4c2', '#f1a7a1', '#e8d18a', '#f7b475', '#c9583f', '#fbeedb', '#a9cbd0', '#e9b38f', '#f3d7a7'];
 const ROOF = ['#c8653d', '#b9573a', '#d47a4b', '#a94c35', '#c96f4a'];
@@ -51,7 +54,7 @@ export default class RivieraWorld extends World {
     exposure: 0.897,
     bloom: 0.266,
     bloomThreshold: 0.95,
-    fogNear: 236.819,
+    fogNear: 225.515,
     fogFar: 1400,
     skyTop: '#2f6fd0',
     skyHorizon: '#f6dcc0',
@@ -62,10 +65,10 @@ export default class RivieraWorld extends World {
     cloudShade: '#a8a9c0',
     saturation: 1.036,
     contrast: 1.011,
-    vignette: 0.388,
-    warmth: 0.25,
+    vignette: 0.454,
+    warmth: 0.259,
     camOverview: 32,
-    camLobby: 2,
+    camLobby: 2.365,
   };
   // lab:look:end
 
@@ -159,10 +162,8 @@ export default class RivieraWorld extends World {
     return mix(c, C('#f3f6fb'), snow);
   }
 
-  groundMaterial() {
-    const m = super.groundMaterial();
-    m.color.set('#f0ffe6');
-    return m;
+  lawnStyle() {
+    return { light: '#6db54b', dark: '#4f9a3e', dry: '#a7b55f', stripe: 0.04, stripeWidth: 7 };
   }
 
   grandstandStyle() {
@@ -184,13 +185,19 @@ export default class RivieraWorld extends World {
     for (const g of this.grandstandReserve(b)) this.taken.add(g.x, g.z, g.r);
 
     this.land = new Land(H, (x, z, h, sl, n) => this.colorAt(x, z, h, sl, n), { extent: 1450, segments: 320, power: 1.9 });
-    s.add(this.land.mesh());
+    s.add(Object.assign(this.land.mesh(), { userData: { lab: 'ground' } }));
     this.water = makeWater(H, { level: WL, rect: [-720, -760, 1440], res: 400, maxDepth: 12, shallow: '#43c7c6', deep: '#0b4777' });
     s.add(this.water);
     this.onLook(waterLook(this.water));
     this.applyLook();
 
-    promenade(this, b, { bushes: ['Bush_Common', 'Bush_Common_Flowers'] });
+    this.flora = new Flora({ grass: { base: '#3a7a2e', tip: '#a3d061', dry: '#d6c985' }, seed: 1907 });
+    promenade(this, b, {
+      planter: (x, z, i) => {
+        this.flora.bush(x, 0, z, 1.5, i % 3 ? '#4c8a38' : '#5a9440');
+        this.flora.patch(x, 0, z, 1.8, { tufts: 4, flowers: 3, colors: [BLOOMS[i % BLOOMS.length]], scale: 1.1 });
+      },
+    });
     this.buildQuays(b);
     this.buildMarina(b);
     this.buildLighthouses(b);
@@ -198,6 +205,8 @@ export default class RivieraWorld extends World {
     this.buildNature(b);
     this.buildInfield(b);
     this.buildBoatsAtSea(b);
+    verge(b, this.flora, { colors: BLOOMS, taken: this.taken, seed: 19 });
+    this.flora.build(s);
   }
 
   /** Is (x, z) free for a prop of radius r: on the land, off the circuit, clear of the stands? */
@@ -467,15 +476,17 @@ export default class RivieraWorld extends World {
       const name = big ? (r() < 0.5 ? 'Rock_Big_1' : 'Rock_Big_2') : ['Rock_Medium_1', 'Rock_Medium_2', 'Rock_Medium_3'][(r() * 3) | 0];
       sc.add(name, x, Math.max(this.height(x, z), WL - 1.2) - 0.4, z, { rot: r() * 6, scale: big ? 1 + r() * 1.4 : 0.9 + r() * 1.1, shadows: false });
     }
-    // flowering shrubs and grasses on the slopes near the circuit
+    // shrubs, grass and wild flowers on the slopes near the circuit
+    const H = (px, pz) => this.height(px, pz) - 0.05;
     for (let i = 0; i < 900; i++) {
       const x = -260 + r() * 520;
       const z = -230 + r() * 400;
       const h = this.height(x, z);
       if (h < WL + 0.8 || h > 60) continue;
       if (!this.freeOnLand(b, x, z, 1.5, { inApron: false, track: 12 })) continue;
-      const name = ['Bush_Large_Flowers', 'Bush_Common_Flowers', 'Bush_Large', 'Grass_Wispy_Tall'][(r() * 4) | 0];
-      sc.add(name, x, h - 0.1, z, { rot: r() * 6, scale: 1 + r() * 0.8, shadows: false });
+      const near = Math.hypot(x, z + 20) < 190;
+      if (!near || r() < 0.35) sc.add(r() < 0.5 ? 'Bush_Large' : 'Bush_Common', x, h - 0.1, z, { rot: r() * 6, scale: 1 + r() * 0.8, shadows: false });
+      else this.flora.patch(x, h, z, 2.4, { tufts: 7, flowers: r() < 0.5 ? 3 : 0, colors: BLOOMS, scale: 1.3, dry: 0.6, height: H });
     }
     this.treeCount = trees;
     sc.build(s);
@@ -485,9 +496,10 @@ export default class RivieraWorld extends World {
   buildInfield(b) {
     const s = b.scene;
     const r = this.rand;
+    const fl = this.flora;
     const sc = new Scatter(this.kit, { chunk: 60 });
     const lb = b.lawnBounds;
-    // the roomiest spot in the infield gets a fountain
+    // the roomiest spot in the infield gets a fountain in a ring of flowers
     let best = null;
     for (let z = lb.z0 + 8; z < lb.z1 - 8; z += 2)
       for (let x = lb.x0 + 8; x < lb.x1 - 8; x += 2) {
@@ -499,12 +511,31 @@ export default class RivieraWorld extends World {
       const f = fountain();
       f.position.set(best.x, 0, best.z);
       s.add(f);
-      this.taken.add(best.x, best.z, 6);
-      for (let k = 0; k < 8; k++) {
-        const a = (k / 8) * Math.PI * 2;
-        sc.add(k % 2 ? 'Bush_Large_Flowers' : 'Flower_4_Group', best.x + Math.cos(a) * 6.3, 0, best.z + Math.sin(a) * 6.3, { rot: a, scale: k % 2 ? 0.75 : 1.3, shadows: false });
-      }
+      const R = Math.min(9.5, best.c - 6);
+      fl.bed(best.x, best.z, { rx: R, hole: 6.1 / R, rings: ['#f7f2ea', '#d8418f'], rows: 1 });
+      this.taken.add(best.x, best.z, R + 1);
     }
+    // a couple of formal beds in the other open spots
+    const spots = [];
+    for (let z = lb.z0 + 8; z < lb.z1 - 8; z += 3)
+      for (let x = lb.x0 + 8; x < lb.x1 - 8; x += 3) {
+        if (!insideTrack(b, x, z)) continue;
+        const c = b._clearance(x, z);
+        if (c > 13 && this.taken.free(x, z, 8)) spots.push({ x, z, c });
+      }
+    spots.sort((p, q) => q.c - p.c);
+    const beds = [
+      ['#f5c542', '#f27a5c', '#9b7fd8'],
+      ['#9b7fd8', '#f7f2ea', '#d8418f'],
+    ];
+    for (const sp of spots) {
+      if (!beds.length) break;
+      if (!this.taken.free(sp.x, sp.z, 8)) continue;
+      const rx = Math.min(6, sp.c - 7);
+      fl.bed(sp.x, sp.z, { rx, rz: rx * 0.62, rot: r() * Math.PI, rings: beds.shift(), centre: '#3f7d33' });
+      this.taken.add(sp.x, sp.z, rx + 1.5);
+    }
+    // palms with grass at their feet, shrubs with flowers, wild patches
     for (let i = 0; i < 700; i++) {
       const x = lb.x0 + 4 + r() * (lb.x1 - lb.x0 - 8);
       const z = lb.z0 + 4 + r() * (lb.z1 - lb.z0 - 8);
@@ -515,10 +546,16 @@ export default class RivieraWorld extends World {
       const k = r();
       if (k < 0.3 && clear > 10.5 && !nearGrid) {
         sc.add(PALMS[(r() * 3) | 0], x, 0, z, { rot: r() * 6, scale: 6 + r() * 3 });
+        fl.patch(x, 0, z, 2.2, { tufts: 9, scale: 1.2 });
         this.taken.add(x, z, 4.5);
-      } else if (k < 0.75) {
-        sc.add(['Bush_Large_Flowers', 'Bush_Common_Flowers', 'Flower_3_Group', 'Flower_4_Group'][(r() * 4) | 0], x, 0, z, { rot: r() * 6, scale: 0.8 + r() * 0.6, shadows: false });
-        this.taken.add(x, z, 2.8);
+      } else if (k < 0.5) {
+        const n = 1 + ((r() * 3) | 0);
+        for (let j = 0; j < n; j++) fl.bush(x + (r() - 0.5) * 2.4, 0, z + (r() - 0.5) * 2.4, 1.3 + r() * 0.9, r() < 0.5 ? '#4c8a38' : '#5d9642');
+        fl.patch(x, 0, z, 2.6, { tufts: 6, flowers: 4, colors: [BLOOMS[(r() * BLOOMS.length) | 0]], scale: 1.15 });
+        this.taken.add(x, z, 3.2);
+      } else if (k < 0.6) {
+        fl.patch(x, 0, z, 1.5, { tufts: 10, flowers: r() < 0.6 ? 3 : 0, colors: [BLOOMS[(r() * BLOOMS.length) | 0]], scale: 1.05, dry: 0.1 });
+        this.taken.add(x, z, 2.4);
       }
     }
     sc.build(s);

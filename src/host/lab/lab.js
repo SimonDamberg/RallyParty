@@ -14,7 +14,8 @@ import { BOARD_CAR_SCALE } from '../world/board.js';
 import { defaultCar, CAR_COLORS } from '../../shared/constants.js';
 import { scoreViews } from './score.js';
 
-const ROLES = ['scenery', 'sky', 'trackside', 'track', 'space', 'car', 'trophy'];
+// 'ground' = lawn, terrain and paving (tagged by the worlds); 'scenery' = everything else around the circuit
+const ROLES = ['scenery', 'sky', 'trackside', 'track', 'space', 'car', 'trophy', 'ground'];
 const ROLE_ID = Object.fromEntries(ROLES.map((r, i) => [r, i + 1]));
 
 /** The views the game uses, with the share of the screen the HUD covers in each. */
@@ -381,10 +382,22 @@ function analyse(px, ids, alone, dist, w, h, hud) {
       if (!mask[i]) continue;
       const gx = L[i - w + 1] + 2 * L[i + 1] + L[i + w + 1] - L[i - w - 1] - 2 * L[i - 1] - L[i + w - 1];
       const gy = L[i + w - 1] + 2 * L[i + w] + L[i + w + 1] - L[i - w - 1] - 2 * L[i - w] - L[i - w + 1];
-      if (gx * gx + gy * gy > 0.012) edges[ids[i]]++;
+      if (gx * gx + gy * gy <= 0.012) continue;
+      // an edge where an object meets the ground is the object's outline, not ground texture
+      let role = ids[i];
+      if (role === ROLE_ID.ground) {
+        for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) {
+          if (ids[j] !== ROLE_ID.ground) {
+            role = ids[j] === ROLE_ID.scenery ? ROLE_ID.scenery : 0;
+            break;
+          }
+        }
+      }
+      if (role) edges[role]++;
     }
   }
   const edgeDensity = (role) => edges[ROLE_ID[role]] / Math.max(1, count[ROLE_ID[role]]);
+  const around = count[ROLE_ID.scenery] + count[ROLE_ID.ground];
 
   // Silhouette contrast: OKLab ΔE (× 100) between pixels just inside and just
   // outside a role's outline, averaged over the outline. Pixels 2 px either side
@@ -453,11 +466,15 @@ function analyse(px, ids, alone, dist, w, h, hud) {
     crush: +(crush / used).toFixed(4),
     colourfulness: +colourfulness.toFixed(1),
     sky: +frac('sky').toFixed(3),
-    scenery: +frac('scenery').toFixed(3),
+    scenery: +(frac('scenery') + frac('ground')).toFixed(3),
     trackside: +frac('trackside').toFixed(3),
     spaces: +frac('space').toFixed(4),
     cars: +frac('car').toFixed(4),
-    sceneryEdges: +edgeDensity('scenery').toFixed(3),
+    // detail in the surroundings: all of it, the part that comes from objects
+    // (trees, houses, plants…), and how busy the ground itself is (noisy grass)
+    sceneryEdges: +((edges[ROLE_ID.scenery] + edges[ROLE_ID.ground]) / Math.max(1, around)).toFixed(3),
+    propDetail: +(edges[ROLE_ID.scenery] / Math.max(1, around)).toFixed(3),
+    groundNoise: count[ROLE_ID.ground] > 2000 ? +edgeDensity('ground').toFixed(3) : null,
     spaceContrast: edgeContrast('space') == null ? null : +edgeContrast('space').toFixed(1),
     carContrast: edgeContrast('car') == null ? null : +edgeContrast('car').toFixed(1),
     spaceVisible: spaceAlone > 50 ? +(spaceSeen / spaceAlone).toFixed(3) : null,

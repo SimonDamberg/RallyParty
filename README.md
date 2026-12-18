@@ -18,6 +18,9 @@ everyone else drives from their **phone**. No app install, no accounts.
 - Riviera and Alpine use CC0 3D models (Kenney, Quaternius) packed into one optimised file per
   world, and were tuned with the **world lab**: a validation loop that scores each world from
   the game's own cameras and hill-climbs its look (see [Worlds](#worlds))
+- Lawns, grass tufts, wildflowers, flower beds and bushes are a stylised low-poly set built in
+  code: faceted shapes, flat colours with soft root-to-tip shading, and a breeze that sways them,
+  so they look deliberate up close instead of noisy
 - Every player designs **their own vehicle** in the phone garage: a Formula car, a classic
   camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
   livery, number and helmet choices
@@ -65,6 +68,10 @@ Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before every
 | **Grid Collapse** | Joystick + hop | Grid slots drop into a molten pit; be the last car standing |
 | **Drag Race** | Tap the throttle | Tap as fast as you can down the drag strip |
 | **Lights Out** | Tap screen | Five red lights, then lights out: tap the instant they go out. Three starts; jump starts cost 1 s |
+
+What to add next: [`docs/minigame-ideas.md`](docs/minigame-ideas.md) ranks ten original
+minigame ideas, based on research into the most-loved Mario Party and LEGO Party! minigames
+and Wordle-style daily games.
 
 ## Brand & palette
 
@@ -146,11 +153,13 @@ src/
       ocean.js            sea/lake shader: ripples, sky reflection, glitter, shore foam by depth
       houses.js           instanced Mediterranean houses, villas, bell tower, chalets
       props.js            shared bits: occupancy grid, promenade, bobbing boats, wakes
+      flora.js            stylised low-poly ground cover: lawn shader, swaying grass tufts and
+                          flowers, faceted bushes, edged flower beds, track verges (instanced)
       sky.js              shader sky dome: gradient, sun, drifting clouds (one draw call)
     world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
     world/car.js          builds a player's vehicle (Formula car here, others in vehicles.js), smoke, name tags
     world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK
-    world/textures.js     procedural canvas textures (asphalt, grass, kerbs, pads, banners…)
+    world/textures.js     procedural canvas textures (asphalt, kerbs, pads, banners, facades…)
     world/podium.js       the championship podium
     minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
     lab/                  world lab: renders the game's views, measures them (lab.js), scores (score.js)
@@ -186,9 +195,9 @@ the board, spaces and rules don't change.
 
 | World | Look | Models | Lab score |
 | --- | --- | --- | --- |
-| Riviera | harbour, marina, pastel hill villages, lighthouse, boats at sea | Kenney, Quaternius (CC0) | 95.6 |
-| Alpine | lake, snowy peaks, chalets, mountain railway, cable car | Kenney, Quaternius (CC0) | 96.9 |
-| Uppsala | river town, cathedral, castle, fields and woods | procedural | 92.6 |
+| Riviera | harbour, marina, pastel hill villages, lighthouse, boats at sea | Kenney, Quaternius (CC0) | 95.8 |
+| Alpine | lake, snowy peaks, chalets, mountain railway, cable car | Kenney, Quaternius (CC0) | 97.5 |
+| Uppsala | river town, cathedral, castle, fields and woods | procedural | 92.5 |
 
 Lab scores are out of 100 (see below); Riviera and Alpine were hill-climbed, Uppsala is as
 hand-tuned before the lab existed.
@@ -214,8 +223,9 @@ lane, close-up), measures them and scores the world out of 100 on four goals:
 - **Readability** (game design): are the board spaces visible and not hidden by scenery, and do
   spaces and cars stand out from their surroundings?
 - **Image** (UX): exposure, clipped highlights, crushed shadows, contrast
-- **Art**: colourfulness, scenery detail, how much of the overview is world rather than empty
-  ground, sky in the wide shots, depth layering
+- **Art**: colourfulness, detail on the props (not the ground), a calm ground (texture noise on
+  the lawn reads as dirty, so it is penalised), how much of the overview is world rather than
+  empty ground, sky in the wide shots, depth layering
 - **Performance**: draw calls and triangles per view
 
 It then hill-climbs the world's `look` (sun, sky, fog, haze, exposure, bloom, grade, camera
@@ -291,7 +301,7 @@ Networking notes:
 
 ## Roadmap ideas
 
-- More minigames (pit-stop tyre change, slipstream, 2v2 team games…)
+- More minigames: see the ranked shortlist in [`docs/minigame-ideas.md`](docs/minigame-ideas.md)
 - Items/shop spaces (DRS boost, extra dice), bonus awards at the end, more circuits
 - More worlds (a neon night city, a desert canyon), a night version of each world
 - Emotes and team radio messages from the phone

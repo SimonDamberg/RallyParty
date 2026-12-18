@@ -77,10 +77,10 @@ function summary(res) {
 
 function report(id, best, history, startScore) {
   const lines = [`# World lab: ${id}`, '', `Final ${summary(best)}`, `Start score ${startScore.toFixed(2)}, ${history.filter((h) => h.accepted).length} improvements in ${history.length} tries.`, ''];
-  lines.push('| view | read | image | art | perf | calls | tris | meanL | colour | sky | scenery edges | space ΔE | car ΔE | spaces visible | depth |', '|' + ' --- |'.repeat(15));
+  lines.push('| view | read | image | art | perf | calls | tris | meanL | colour | sky | prop detail | ground noise | space ΔE | car ΔE | spaces visible | depth |', '|' + ' --- |'.repeat(16));
   for (const v of best.views)
     lines.push(
-      `| ${v.name} | ${fmt(v.scores.readability)} | ${fmt(v.scores.image)} | ${fmt(v.scores.art)} | ${fmt(v.scores.performance)} | ${v.calls} | ${(v.triangles / 1e6).toFixed(2)}M | ${v.meanL} | ${v.colourfulness} | ${v.sky} | ${v.sceneryEdges} | ${v.spaceContrast ?? '–'} | ${v.carContrast ?? '–'} | ${v.spaceVisible ?? '–'} | ${v.depthRatio ?? '–'} |`,
+      `| ${v.name} | ${fmt(v.scores.readability)} | ${fmt(v.scores.image)} | ${fmt(v.scores.art)} | ${fmt(v.scores.performance)} | ${v.calls} | ${(v.triangles / 1e6).toFixed(2)}M | ${v.meanL} | ${v.colourfulness} | ${v.sky} | ${v.propDetail} | ${v.groundNoise ?? '–'} | ${v.spaceContrast ?? '–'} | ${v.carContrast ?? '–'} | ${v.spaceVisible ?? '–'} | ${v.depthRatio ?? '–'} |`,
     );
   lines.push('', `Static checks: ${best.static.intrusions} scenery intrusions${best.static.examples.length ? ' (' + best.static.examples.join('; ') + ')' : ''}.`, '', '## Accepted steps', '');
   for (const h of history.filter((x) => x.accepted)) lines.push(`- try ${h.i}: ${h.change} → ${h.score.toFixed(2)}`);

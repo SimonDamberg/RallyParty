@@ -106,10 +106,10 @@ export function wakeTexture() {
 }
 
 /**
- * A paved walk round the lawn, with planters (kit bushes) and lamp posts on
- * its outer edge. Uses world.kit and world.taken.
+ * A paved walk round the lawn, with planters (kit bushes, or `planter(x, z, i)`)
+ * and lamp posts on its outer edge. Uses world.kit and world.taken.
  */
-export function promenade(world, b, { bushes, paving = '#f4e9d6', lampColor = '#2d3a3a', glow = '#ffd9a0', width = 6 } = {}) {
+export function promenade(world, b, { bushes = [], planter = null, paving = '#f4e9d6', lampColor = '#2d3a3a', glow = '#ffd9a0', width = 6 } = {}) {
   const s = b.scene;
   const lb = b.lawnBounds;
   const W = width;
@@ -143,6 +143,7 @@ export function promenade(world, b, { bushes, paving = '#f4e9d6', lampColor = '#
   const walk = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, color: paving, roughness: 0.9 }));
   walk.position.y = 0.012;
   walk.receiveShadow = true;
+  walk.userData.lab = 'ground';
   s.add(walk);
   // kerb, planters and lamps along the outer edge (not on the quay side)
   const sc = new Scatter(world.kit, { chunk: 80 });
@@ -161,6 +162,7 @@ export function promenade(world, b, { bushes, paving = '#f4e9d6', lampColor = '#
     if (z < lb.z0 + 4) return; // the quay side has its own palms
     if (!world.taken.free(x, z, 2.2) || b._clearance(x, z) < 5) return;
     if (i % 4 === 0) lamps.push([x, z]);
+    else if (planter) planter(x, z, i);
     else sc.add(bushes[i % bushes.length], x, 0, z, { rot: i, scale: 0.9, shadows: false });
   });
   sc.build(s);
