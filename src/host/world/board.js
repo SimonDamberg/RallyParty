@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { addSunLights, addSky } from '../engine.js';
 import { palette } from '../../shared/palette.js';
 import {
@@ -11,6 +12,9 @@ import {
   glowTexture,
 } from './textures.js';
 import { Uppsala } from './uppsala.js';
+import { buildCircuit, insidePolygon, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
+import { waterMaterial } from './scenery/water.js';
+import { Forest } from './scenery/trees.js';
 
 export const SPACE_STYLE = {
   start: { color: '#f4f1ec', icon: '', name: 'Start' },
@@ -22,47 +26,12 @@ export const SPACE_STYLE = {
 const TYPE_CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard' };
 
 // Board layout -------------------------------------------------------------
-// Main loop: 30 spaces around the circuit (driven toward -X along the bottom
-// straight). The pit lane cuts across the infield from space 8 to space 23.
-const MAIN_TYPES = 'SBBRBLBRBB' + 'UBLBBRBBLB' + 'UBRBBLBRBB';
+// The circuit itself lives in circuit.js. Space 0 is on the main straight;
+// the pit lane shortcut skips the infield U (see circuit.js for the shape).
+// prettier-ignore
+const MAIN_TYPES = ('SBBRBLBRBB' + 'UBLBBRBBLB' + 'UBRBBLBRBB' + 'BLBUBRBBLB' + 'RBBLBUBRBB' + 'BLBR').slice(0, MAIN_SPACES);
 const PIT_TYPES = 'RLURLR';
-const FORK_NODE = 8;
-const MERGE_NODE = 23;
-const TROPHY_CANDIDATES = [4, 13, 17, 21, 26, 33];
-const RX = 27;
-const RZ = 16;
-const TRACK_W = 4.8;
-const PIT_W = 3.6;
 export const BOARD_CAR_SCALE = 0.8;
-
-function superellipse(theta, n = 2.7) {
-  const c = Math.cos(theta);
-  const s = Math.sin(theta);
-  return new THREE.Vector3(
-    RX * Math.sign(c) * Math.pow(Math.abs(c), 2 / n),
-    0,
-    RZ * Math.sign(s) * Math.pow(Math.abs(s), 2 / n),
-  );
-}
-
-/** Evenly spaced points (by arc length) around the loop. */
-function loopPoints(count) {
-  const samples = [];
-  const N = 2000;
-  for (let i = 0; i <= N; i++) samples.push(superellipse(Math.PI / 2 + (i / N) * Math.PI * 2));
-  const cum = [0];
-  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + samples[i].distanceTo(samples[i - 1]));
-  const total = cum[N];
-  const pts = [];
-  let j = 0;
-  for (let k = 0; k < count; k++) {
-    const target = (k / count) * total;
-    while (cum[j + 1] < target) j++;
-    const f = (target - cum[j]) / (cum[j + 1] - cum[j] || 1);
-    pts.push(samples[j].clone().lerp(samples[j + 1], f));
-  }
-  return pts;
-}
 
 /**
  * Flat strip following a path. `pts` are sample points, `a`/`b` lateral
@@ -118,7 +87,7 @@ function ribbon(pts, a, b, y, vScale, closed) {
 export class Board {
   constructor() {
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 600);
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.5, 1600);
     this.nodes = [];
     this.updaters = [];
     this.trophyNode = null;
@@ -130,9 +99,13 @@ export class Board {
     this.occluders = []; // tall props that fade out when they block the view
     this._orbitAngle = 0;
 
-    addSky(this.scene, { fog: [90, 300] });
-    const { sun } = addSunLights(this.scene, { size: 46 });
-    sun.position.set(30, 46, -10);
+    this.sky = addSky(this.scene, { fog: [170, 640], radius: 900 });
+    const { sun, hemi } = addSunLights(this.scene, { size: 60 });
+    this.sun = sun;
+    this.hemi = hemi;
+    this._sunOffset = new THREE.Vector3(48, 70, -20);
+    sun.shadow.camera.far = 260;
+    this._shadowSize = 60;
     this._buildGraph();
     this._buildGround();
     this._buildTrack();
@@ -145,60 +118,108 @@ export class Board {
 
   // --- graph -------------------------------------------------------------
   _buildGraph() {
-    const pts = loopPoints(MAIN_TYPES.length);
-    pts.forEach((p, i) => {
-      this.nodes.push({ id: i, pos: p, type: TYPE_CODES[MAIN_TYPES[i]], next: [(i + 1) % pts.length] });
+    const c = (this.circuit = buildCircuit());
+    c.spaces.forEach((p, i) => {
+      this.nodes.push({ id: i, pos: p.clone(), type: TYPE_CODES[MAIN_TYPES[i]], next: [(i + 1) % c.spaces.length], u: c.spaceU[i] });
     });
-    const a = this.nodes[FORK_NODE].pos;
-    const b = this.nodes[MERGE_NODE].pos;
+    const FORK = c.fork;
+    const MERGE = c.merge;
     const firstPit = this.nodes.length;
-    for (let k = 0; k < PIT_TYPES.length; k++) {
-      const f = (k + 1) / (PIT_TYPES.length + 1);
+    c.pitSpaces.forEach((p, k) => {
       const id = this.nodes.length;
       this.nodes.push({
         id,
-        pos: a.clone().lerp(b, f),
-        type: TYPE_CODES[PIT_TYPES[k]],
-        next: [k === PIT_TYPES.length - 1 ? MERGE_NODE : id + 1],
+        pos: p.clone(),
+        type: TYPE_CODES[PIT_TYPES[k % PIT_TYPES.length]],
+        next: [k === c.pitSpaces.length - 1 ? MERGE : id + 1],
         pit: true,
+        pu: (k + 1) / (c.pitSpaces.length + 1),
       });
-    }
-    const fork = this.nodes[FORK_NODE];
-    fork.next = [FORK_NODE + 1, firstPit];
+    });
+    const fork = this.nodes[FORK];
+    fork.next = [FORK + 1, firstPit];
     fork.choices = ['Racing line', 'Pit lane shortcut'];
     this.startNode = 0;
-    // Direction of travel at each node (used to line cars up nicely)
+    this.forkNode = FORK;
+    this.mergeNode = MERGE;
     for (const n of this.nodes) {
-      const next = this.nodes[n.next[0]].pos;
-      const prev = n.pit
-        ? n.id === firstPit
-          ? a
-          : this.nodes[n.id - 1].pos
-        : this.nodes[(n.id - 1 + MAIN_TYPES.length) % MAIN_TYPES.length].pos;
-      n.dir = next.clone().sub(prev).setY(0).normalize();
+      n.dir = (n.pit ? c.pitCurve.getTangentAt(n.pu) : c.curve.getTangentAt(n.u)).setY(0).normalize();
       n.surfaceY = 0.06;
     }
-    // Smooth racing line through the main spaces
-    this.curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
-    this.trackPts = this.curve.getSpacedPoints(480).slice(0, -1);
+    // Paths between connected spaces, so cars follow the curves instead of cutting corners.
+    this.edges = new Map();
+    const sample = (curve, u0, u1, steps = 12) => {
+      if (u1 < u0) u1 += 1;
+      const out = [];
+      for (let i = 0; i <= steps; i++) out.push(curve.getPointAt((u0 + ((u1 - u0) * i) / steps) % 1));
+      return out;
+    };
+    for (const n of this.nodes) {
+      for (const to of n.next) {
+        const m = this.nodes[to];
+        let path;
+        if (!n.pit && !m.pit) path = sample(c.curve, n.u, m.u);
+        else path = sample(c.pitCurve, n.pit ? n.pu : 0, m.pit ? m.pu : 1);
+        this.edges.set(`${n.id}>${to}`, path);
+      }
+    }
+    // Spread trophy spots around the lap (and one in the pit lane)
+    const N = c.spaces.length;
+    this._trophyCandidates = [6, 13, 19, 27, 31, 40, 46].map((k) => Math.round((k / 54) * N)).concat([firstPit + 2]);
+    this.trackPts = c.trackPts;
+    this.curve = c.curve;
+    // Where scenery must not go: inside the circuit, near the track, the pit complex.
+    this._clearance = makeClearance([c.trackPts, c.pitCurve.getSpacedPoints(80)]);
+  }
+
+  /** Points along the track from space `from` to space `to` (or null if not connected). */
+  pathBetween(from, to) {
+    return this.edges.get(`${from}>${to}`) || null;
+  }
+
+  /** True when (x, z) is inside the circuit or within `margin` of any track surface. */
+  isTrackArea(x, z, margin = 0) {
+    if (insidePolygon(this.trackPts, x, z)) return true;
+    if (z < this.circuit.pitZ + 2 && z > this.circuit.pitZ - 16 && x > this.nodes[this.forkNode].pos.x - 6 && x < this.nodes[this.mergeNode].pos.x + 6) return true;
+    return this._clearance(x, z) < margin;
   }
 
   get trophyCandidates() {
-    return TROPHY_CANDIDATES;
+    return this._trophyCandidates;
   }
 
   _buildGround() {
-    const grass = new THREE.Mesh(
-      new THREE.CircleGeometry(300, 64),
-      new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95 }),
+    // Mown circuit lawn (the countryside terrain around it comes from uppsala.js)
+    const shape = new THREE.Shape();
+    const [x0, x1, z0, z1, r] = [-70, 68, -54, 50, 18];
+    shape.moveTo(x0 + r, z0);
+    shape.lineTo(x1 - r, z0);
+    shape.quadraticCurveTo(x1, z0, x1, z0 + r);
+    shape.lineTo(x1, z1 - r);
+    shape.quadraticCurveTo(x1, z1, x1 - r, z1);
+    shape.lineTo(x0 + r, z1);
+    shape.quadraticCurveTo(x0, z1, x0, z1 - r);
+    shape.lineTo(x0, z0 + r);
+    shape.quadraticCurveTo(x0, z0, x0 + r, z0);
+    const geo = new THREE.ShapeGeometry(shape, 12);
+    geo.rotateX(Math.PI / 2);
+    geo.scale(1, 1, 1);
+    // Shape is in XY; after rotating, y→z flips sign, so mirror back.
+    geo.scale(1, 1, -1);
+    const uv = geo.attributes.uv;
+    const pos = geo.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 6, pos.getZ(i) / 6);
+    const tex = grassTexture().clone();
+    tex.repeat.set(1, 1);
+    tex.needsUpdate = true;
+    const lawn = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }),
     );
-    grass.rotation.x = -Math.PI / 2;
-    grass.receiveShadow = true;
-    this.scene.add(grass);
-    // grass UVs: circle UVs are 0..1 -> make stripes ~5m wide
-    grass.material.map = grassTexture().clone();
-    grass.material.map.repeat.set(50, 50);
-    grass.material.map.needsUpdate = true;
+    lawn.position.y = 0.008;
+    lawn.receiveShadow = true;
+    this.scene.add(lawn);
+    this.lawnBounds = { x0, x1, z0, z1 };
   }
 
   _buildTrack() {
@@ -245,13 +266,15 @@ export class Board {
       }
     }
     if (run) runs.push(run);
+    const kerbGeos = [];
     for (const r of runs) {
       if (r.length < 6) continue;
-      for (const sign of [-1, 1]) {
-        const k = new THREE.Mesh(ribbon(r, sign * hw, sign * (hw + 0.7), 0.04, 1.6, false), kerb);
-        k.receiveShadow = true;
-        s.add(k);
-      }
+      for (const sign of [-1, 1]) kerbGeos.push(ribbon(r, sign * hw, sign * (hw + 0.7), 0.04, 1.6, false).toNonIndexed());
+    }
+    if (kerbGeos.length) {
+      const k = new THREE.Mesh(mergeGeometries(kerbGeos), kerb);
+      k.receiveShadow = true;
+      s.add(k);
     }
     this.cornerRuns = runs;
 
@@ -271,7 +294,10 @@ export class Board {
   _buildSpaces() {
     const ringMat = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.5, roughness: 0.4 });
     const padGeo = new THREE.CircleGeometry(1.28, 40);
-    const ringGeo = new THREE.TorusGeometry(1.3, 0.07, 8, 48);
+    const ringGeo = new THREE.TorusGeometry(1.3, 0.07, 8, 48).rotateX(-Math.PI / 2);
+    const rings = new THREE.InstancedMesh(ringGeo, ringMat, this.nodes.length);
+    rings.receiveShadow = true;
+    this.scene.add(rings);
     for (const n of this.nodes) {
       const st = SPACE_STYLE[n.type];
       const tex = padTexture(n.type, st);
@@ -292,21 +318,16 @@ export class Board {
       pad.rotation.z = Math.atan2(n.dir.x, n.dir.z) + Math.PI;
       pad.position.copy(n.pos).setY(0.045);
       pad.receiveShadow = true;
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.copy(n.pos).setY(0.05);
-      ring.receiveShadow = true;
-      this.scene.add(pad, ring);
+      rings.setMatrixAt(n.id, new THREE.Matrix4().makeTranslation(n.pos.x, 0.05, n.pos.z));
+      this.scene.add(pad);
       n.mesh = pad;
     }
   }
 
   _buildPitLane() {
     const s = this.scene;
-    const a = this.nodes[FORK_NODE].pos;
-    const b = this.nodes[MERGE_NODE].pos;
-    const pts = [];
-    for (let i = 0; i <= 40; i++) pts.push(a.clone().lerp(b, i / 40));
+    const c = this.circuit;
+    const pts = c.pitCurve.getSpacedPoints(80);
     const lane = new THREE.Mesh(
       ribbon(pts, -PIT_W / 2, PIT_W / 2, 0.018, PIT_W, false),
       new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.85, color: '#d9d6d2' }),
@@ -316,16 +337,16 @@ export class Board {
     const yellow = new THREE.MeshStandardMaterial({ color: palette.flag.yellow, roughness: 0.6 });
     for (const sign of [-1, 1]) s.add(new THREE.Mesh(ribbon(pts, sign * (PIT_W / 2 - 0.2), sign * (PIT_W / 2 - 0.08), 0.022, 4, false), yellow));
 
-    const mid = a.clone().lerp(b, 0.5);
-    const dir = b.clone().sub(a).normalize();
-    const angle = -Math.atan2(dir.z, dir.x);
+    // The pit building sits along the straight middle part of the lane, north of it.
+    const a = this.nodes[c.fork].pos;
+    const b = this.nodes[c.merge].pos;
+    const mid = new THREE.Vector3((a.x + b.x) / 2, 0, c.pitZ);
     const group = new THREE.Group();
     group.position.copy(mid);
-    group.rotation.y = angle;
     s.add(group);
-    const len = a.distanceTo(b) - 14;
+    const len = b.x - a.x - 26;
 
-    // Pit wall on the +z side with gantry-style fence
+    // Pit wall on the +z side (towards the track) with banner
     const wallMat = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.6 });
     const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 0.8, 0.35), wallMat);
     wall.position.set(0, 0.4, PIT_W / 2 + 0.5);
@@ -410,26 +431,47 @@ export class Board {
       const t = pts[(i + 1) % n].clone().sub(pts[(i - 1 + n) % n]).normalize();
       return { t, side: new THREE.Vector3(-t.z, 0, t.x) };
     };
-    // Which side of the track is "outside" (away from the center)?
+    // Which side is "outside"? The side whose offset point lies outside the circuit
+    // polygon; corners use the turn direction instead.
     const outsideSign = (i) => {
       const { side } = sideAt(i);
-      return side.dot(pts[i].clone().setY(0)) > 0 ? 1 : -1;
+      const p = pts[i].clone().addScaledVector(side, hw + 3);
+      return insidePolygon(pts, p.x, p.z) ? -1 : 1;
+    };
+    const turnSign = (i) => {
+      const a = pts[(i - 6 + n) % n];
+      const b = pts[(i + 6) % n];
+      const t1 = pts[i].clone().sub(a);
+      const t2 = b.clone().sub(pts[i]);
+      return Math.sign(t1.x * t2.z - t1.z * t2.x) || 1; // >0: turning right (towards +side)
+    };
+    const curvAt = (i) => {
+      const a = pts[(i - 3 + n) % n];
+      const b = pts[(i + 3) % n];
+      return pts[i].clone().sub(a).normalize().angleTo(b.clone().sub(pts[i]).normalize());
+    };
+    const clearOfTrack = (p, need) => {
+      for (let j = 0; j < n; j += 3) if (pts[j].distanceTo(p) < need) return false;
+      return !this._nearPit(p, 3);
     };
 
     // Tyre barriers on the outside of corners (instanced stacks)
-    const tyreGeo = new THREE.TorusGeometry(0.32, 0.16, 8, 16);
+    const tyreGeo = new THREE.TorusGeometry(0.32, 0.16, 10, 20);
     const tyreMats = [
       new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.9 }),
-      new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.8 }),
+      new THREE.MeshStandardMaterial({ color: palette.carbon[200], roughness: 0.8 }),
       new THREE.MeshStandardMaterial({ color: palette.brand[500], roughness: 0.8 }),
     ];
     const tyreSpots = [];
+    const index = new Map(pts.map((p, i) => [p, i]));
     for (const run of this.cornerRuns) {
       for (let k = 0; k < run.length; k += 2) {
-        const i = pts.indexOf(run[k]);
-        const sgn = outsideSign(i);
+        const i = index.get(run[k]);
+        if (curvAt(i) < 0.075) continue; // only the tighter corners get tyre walls
+        const sgn = -turnSign(i);
         const { side } = sideAt(i);
-        const base = pts[i].clone().addScaledVector(side, sgn * (hw + 3.2));
+        const base = pts[i].clone().addScaledVector(side, sgn * (hw + 3.4));
+        if (!clearOfTrack(base, hw + 3.2)) continue;
         for (let h = 0; h < 3; h++) tyreSpots.push({ p: base.clone().setY(0.16 + h * 0.3), c: (k / 2 + h) % 3 });
       }
     }
@@ -451,28 +493,41 @@ export class Board {
       { bg: palette.ivory, fg: palette.brand[600], accent: palette.brand[600] },
     ];
     const corner = new Set(this.cornerRuns.flat());
+    const backMat = new THREE.MeshStandardMaterial({ color: palette.carbon[800] });
+    const adMats = ads.map((t, i) => new THREE.MeshStandardMaterial({ map: bannerTexture(t, adSchemes[i % adSchemes.length]), roughness: 0.5 }));
+    const boards = [];
     let adIndex = 0;
-    for (let i = 0; i < n; i += 14) {
+    for (let i = 0; i < n; i += 13) {
       if (corner.has(pts[i])) continue;
-      const sgn = outsideSign(i);
       const { side } = sideAt(i);
-      const scheme = adSchemes[adIndex % adSchemes.length];
-      const board = new THREE.Mesh(
-        new THREE.BoxGeometry(4.2, 0.9, 0.12),
-        [
-          null,
-          null,
-          null,
-          null,
-          new THREE.MeshStandardMaterial({ map: bannerTexture(ads[adIndex % ads.length], scheme), roughness: 0.5 }),
-          new THREE.MeshStandardMaterial({ color: palette.carbon[800] }),
-        ].map((m) => m || new THREE.MeshStandardMaterial({ color: palette.carbon[800] })),
-      );
-      board.position.copy(pts[i]).addScaledVector(side, sgn * (hw + 2.4)).setY(0.6);
-      board.rotation.y = Math.atan2(-side.x * sgn, -side.z * sgn);
-      board.castShadow = true;
-      s.add(board);
+      let sgn = outsideSign(i);
+      let at = pts[i].clone().addScaledVector(side, sgn * (hw + 2.4));
+      if (!clearOfTrack(at, hw + 2.2)) {
+        sgn = -sgn;
+        at = pts[i].clone().addScaledVector(side, sgn * (hw + 2.4));
+        if (!clearOfTrack(at, hw + 2.2)) continue;
+      }
+      if (at.distanceTo(this.nodes[0].pos) < 7) continue; // keep the grid clear
+      boards.push({ at: at.setY(0.6), rot: Math.atan2(-side.x * sgn, -side.z * sgn), ad: adIndex % ads.length });
       adIndex++;
+    }
+    // one instanced mesh for the board backs and one per ad face
+    {
+      const m = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const one = new THREE.Vector3(1, 1, 1);
+      const backs = new THREE.InstancedMesh(new THREE.BoxGeometry(4.2, 0.9, 0.12), backMat, boards.length);
+      boards.forEach((b, i) => backs.setMatrixAt(i, m.compose(b.at, q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rot), one)));
+      backs.castShadow = true;
+      s.add(backs);
+      const face = new THREE.PlaneGeometry(4.1, 0.82).translate(0, 0, 0.065);
+      adMats.forEach((mat, a) => {
+        const list = boards.filter((b) => b.ad === a);
+        if (!list.length) return;
+        const im = new THREE.InstancedMesh(face, mat, list.length);
+        list.forEach((b, i) => im.setMatrixAt(i, m.compose(b.at, q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rot), one)));
+        s.add(im);
+      });
     }
 
     // Start gantry with five start lights over the start straight
@@ -518,9 +573,20 @@ export class Board {
     s.add(gantry);
     this._occluder(gantry, { tag: 'gantry', auto: false }); // hidden in the lobby shot
 
-    // Grandstands outside the two long straights
-    this._grandstand(new THREE.Vector3(-2, 0, RZ + 9.5), 0, 34);
-    this._grandstand(new THREE.Vector3(2, 0, -RZ - 9.5), Math.PI, 30);
+    // Grandstands: the main straight, the east esses and the west kink
+    this.grandstands = [
+      { pos: new THREE.Vector3(-8, 0, 35), rot: 0, len: 44 },
+      { pos: new THREE.Vector3(63, 0, -2), rot: Math.PI / 2, len: 26 },
+      { pos: new THREE.Vector3(-63, 0, -4), rot: -Math.PI / 2, len: 22 },
+    ];
+    for (const g of this.grandstands) this._grandstand(g.pos, g.rot, g.len);
+  }
+
+  _nearPit(p, margin) {
+    const c = this.circuit;
+    if (!this._pitPts) this._pitPts = c.pitCurve.getSpacedPoints(60);
+    for (const q of this._pitPts) if (Math.hypot(q.x - p.x, q.z - p.z) < PIT_W / 2 + margin) return true;
+    return false;
   }
 
   /** Light up `count` of the gantry start lights (0 = all off). */
@@ -534,12 +600,11 @@ export class Board {
     g.rotation.y = rotY;
     const concrete = new THREE.MeshStandardMaterial({ color: '#cfc8c1', roughness: 0.9 });
     const tiers = 6;
-    for (let i = 0; i < tiers; i++) {
-      const step = new THREE.Mesh(new THREE.BoxGeometry(len, 0.55 * (i + 1), 1.1), concrete);
-      step.position.set(0, 0.275 * (i + 1), i * 1.1);
-      step.castShadow = step.receiveShadow = true;
-      g.add(step);
-    }
+    const stepGeos = [];
+    for (let i = 0; i < tiers; i++) stepGeos.push(new THREE.BoxGeometry(len, 0.55 * (i + 1), 1.1).translate(0, 0.275 * (i + 1), i * 1.1).toNonIndexed());
+    const steps = new THREE.Mesh(mergeGeometries(stepGeos), concrete);
+    steps.castShadow = steps.receiveShadow = true;
+    g.add(steps);
     // Crowd: little instanced spectators in palette & team colors
     const fan = new THREE.CapsuleGeometry(0.16, 0.25, 3, 6);
     const crowdColors = ['#830017', '#A8102E', '#F6F1EC', '#D9A23A', '#1E5BFF', '#FF7A1A', '#00A86B', '#2A2024', '#FFD000', '#7B3FE4'];
@@ -570,11 +635,9 @@ export class Board {
     roof.castShadow = true;
     g.add(roof);
     const postMat = new THREE.MeshStandardMaterial({ color: palette.carbon[600], metalness: 0.6, roughness: 0.4 });
-    for (let x = -len / 2; x <= len / 2; x += len / 5) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.55 * tiers + 2.6, 8), postMat);
-      post.position.set(x, (0.55 * tiers + 2.6) / 2, tiers * 1.1 - 0.2);
-      g.add(post);
-    }
+    const postGeos = [];
+    for (let x = -len / 2; x <= len / 2 + 0.01; x += len / 5) postGeos.push(new THREE.CylinderGeometry(0.1, 0.1, 0.55 * tiers + 2.6, 8).translate(x, (0.55 * tiers + 2.6) / 2, tiers * 1.1 - 0.2).toNonIndexed());
+    g.add(new THREE.Mesh(mergeGeometries(postGeos), postMat));
     const front = new THREE.Mesh(
       new THREE.PlaneGeometry(len, 0.6),
       new THREE.MeshStandardMaterial({ map: bannerTexture('★ RALLYPARTY GRAND PRIX ★', { w: 2048 }), roughness: 0.6 }),
@@ -603,32 +666,33 @@ export class Board {
 
   _buildScenery() {
     const s = this.scene;
-    const nearTrack = (x, z, r) => {
-      for (let i = 0; i < this.trackPts.length; i += 4) {
-        const p = this.trackPts[i];
-        if (Math.hypot(p.x - x, p.z - z) < r) return true;
-      }
-      return false;
-    };
-    // The surrounding world: a stylised Uppsala (see uppsala.js)
-    new Uppsala(s, {
+    // The surrounding world: Uppsala (see uppsala.js)
+    this.world = new Uppsala(s, {
       updaters: this.updaters,
       occluder: (o) => this._occluder(o),
-      isTrackArea: (x, z, r) => {
-        if (Math.pow(Math.abs(x) / 34, 2.7) + Math.pow(Math.abs(z) / 23, 2.7) < 1) return true;
-        return nearTrack(x, z, 7 + r);
-      },
+      isTrackArea: (x, z, r) => this.isTrackArea(x, z, 7 + r),
+      reserve: [
+        // grandstands (with their footprint behind the seats)
+        ...this.grandstands.map((g) => {
+          const along = new THREE.Vector3(Math.cos(g.rot), 0, -Math.sin(g.rot));
+          const back = new THREE.Vector3(Math.sin(g.rot), 0, Math.cos(g.rot));
+          const c = g.pos.clone().addScaledVector(back, 4);
+          return { x: c.x, z: c.z, r: g.len / 2 + 3, along, back };
+        }),
+      ],
+      lawn: this.lawnBounds,
+      trackPts: this.trackPts,
     });
 
     // Hospitality tents in the infield
     const canvas = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.8 });
     const canvasRed = new THREE.MeshStandardMaterial({ color: palette.brand[600], roughness: 0.7 });
-    for (const [x, z] of [[-17, 5], [-12.5, 6.5], [12.5, 6.5], [17, 5]]) {
+    for (const [x, z] of [[-37, -19], [-31, -21], [-25, -19], [20, -19], [26, -21]]) {
       const tent = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 3), canvas);
-      base.position.y = 0.8;
-      const top = new THREE.Mesh(new THREE.ConeGeometry(2.3, 1.6, 4), canvasRed);
-      top.position.y = 2.4;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4, 2, 4), canvas);
+      base.position.y = 1;
+      const top = new THREE.Mesh(new THREE.ConeGeometry(3.1, 2.2, 4), canvasRed);
+      top.position.y = 3.1;
       top.rotation.y = Math.PI / 4;
       tent.add(base, top);
       tent.traverse((o) => (o.castShadow = o.receiveShadow = true));
@@ -651,7 +715,8 @@ export class Board {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3, 0.4), frame.material);
     leg.position.y = 1.5;
     screen.add(frame, display, displayBack, leg);
-    screen.position.set(0, 0, -10);
+    screen.position.set(30, 0, -5);
+    screen.scale.setScalar(1.4);
     screen.traverse((o) => (o.castShadow = true));
     s.add(screen);
     this._occluder(screen);
@@ -681,9 +746,117 @@ export class Board {
     s.add(blimp);
     this.updaters.push((dt, t) => {
       const a = t * 0.04;
-      blimp.position.set(Math.cos(a) * 55, 30 + Math.sin(t * 0.3), Math.sin(a) * 40 - 10);
+      blimp.position.set(Math.cos(a) * 85, 42 + Math.sin(t * 0.3), Math.sin(a) * 60 - 12);
       blimp.rotation.y = -a;
     });
+
+    this._buildFanZone();
+  }
+
+  /** Infield fan zone: a Ferris wheel, market stalls, a pond and birch groves. */
+  _buildFanZone() {
+    const s = this.scene;
+    // Ferris wheel: static frame + one merged rotor + instanced cabins
+    const wheel = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({ color: '#9aa3ab', metalness: 0.6, roughness: 0.4 });
+    const R = 9;
+    const hub = new THREE.Vector3(0, R + 1.8, 0);
+    const legLen = Math.hypot(R * 0.55, hub.y);
+    const frame = [];
+    for (const sz of [-1.1, 1.1])
+      for (const sx of [-1, 1])
+        frame.push(
+          new THREE.CylinderGeometry(0.18, 0.24, legLen, 8)
+            .rotateZ(-sx * Math.atan2(R * 0.55, hub.y))
+            .translate((sx * R * 0.55) / 2, hub.y / 2, sz * 1.6)
+            .toNonIndexed(),
+        );
+    frame.push(new THREE.CylinderGeometry(0.45, 0.45, 3.4, 12).rotateX(Math.PI / 2).translate(hub.x, hub.y, 0).toNonIndexed());
+    wheel.add(new THREE.Mesh(mergeGeometries(frame), steel));
+    const N = 16;
+    const rotorGeos = [];
+    for (const sz of [-0.9, 0.9]) {
+      rotorGeos.push(new THREE.TorusGeometry(R, 0.14, 8, 64).translate(0, 0, sz).toNonIndexed());
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        rotorGeos.push(new THREE.CylinderGeometry(0.05, 0.05, R, 4).rotateZ(a - Math.PI / 2).translate((Math.cos(a) * R) / 2, (Math.sin(a) * R) / 2, sz).toNonIndexed());
+      }
+    }
+    const rotor = new THREE.Mesh(mergeGeometries(rotorGeos), steel);
+    rotor.position.copy(hub);
+    wheel.add(rotor);
+    const cabinGeo = mergeGeometries([
+      new THREE.CylinderGeometry(0.75, 0.6, 1.1, 10).translate(0, -0.9, 0).toNonIndexed(),
+      new THREE.ConeGeometry(0.85, 0.45, 10).translate(0, -0.15, 0).toNonIndexed(),
+    ]);
+    const cabins = new THREE.InstancedMesh(cabinGeo, new THREE.MeshStandardMaterial({ roughness: 0.5 }), N);
+    const cabinCols = [palette.brand[600], palette.gold[400], palette.flag.blue, palette.flag.green, palette.ivory, '#FF7A1A'];
+    for (let i = 0; i < N; i++) cabins.setColorAt(i, new THREE.Color(cabinCols[i % cabinCols.length]));
+    cabins.position.copy(hub);
+    wheel.add(cabins);
+    const booth = new THREE.Mesh(new THREE.BoxGeometry(3, 2.2, 2.4), new THREE.MeshStandardMaterial({ color: palette.brand[700], roughness: 0.6 }));
+    booth.position.set(0, 1.1, 3.4);
+    wheel.add(booth);
+    wheel.traverse((o) => (o.castShadow = o.isMesh));
+    wheel.position.set(-36, 0, -2);
+    wheel.rotation.y = Math.PI / 2;
+    s.add(wheel);
+    this._occluder(wheel);
+    const cm = new THREE.Matrix4();
+    this.updaters.push((dt) => {
+      rotor.rotation.z += dt * 0.12;
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * Math.PI * 2 + rotor.rotation.z;
+        cabins.setMatrixAt(i, cm.makeTranslation(Math.cos(a) * R, Math.sin(a) * R, 0));
+      }
+      cabins.instanceMatrix.needsUpdate = true;
+    });
+
+    // market stalls with striped awnings
+    const stripes = document.createElement('canvas');
+    stripes.width = 64;
+    stripes.height = 8;
+    const g = stripes.getContext('2d');
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? palette.ivory : palette.brand[600];
+      g.fillRect(i * 8, 0, 8, 8);
+    }
+    const stripeTex = new THREE.CanvasTexture(stripes);
+    stripeTex.colorSpace = THREE.SRGBColorSpace;
+    const awning = new THREE.MeshStandardMaterial({ map: stripeTex, roughness: 0.7 });
+    const wood = new THREE.MeshStandardMaterial({ color: '#b48a5c', roughness: 0.85 });
+    for (const [x, z, ry] of [[-41, 12, 0.2], [-35, 14, 0], [-29, 13, -0.15], [-23, 10, -0.3]]) {
+      const st = new THREE.Group();
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, 1.4), wood);
+      counter.position.y = 0.55;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.4, 0.15), wood);
+      back.position.set(0, 1.2, -0.75);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.08, 2), awning);
+      roof.position.set(0, 2.5, 0.1);
+      roof.rotation.x = 0.25;
+      st.add(counter, back, roof);
+      st.traverse((o) => (o.castShadow = o.receiveShadow = o.isMesh));
+      st.position.set(x, 0, z);
+      st.rotation.y = ry + Math.PI;
+      s.add(st);
+    }
+
+    // a pond with a stone rim in the east infield
+    const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), waterMaterial());
+    pond.scale.set(8, 1, 5);
+    pond.position.set(31, 0.04, 11);
+    s.add(pond);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 48).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a9a297', roughness: 0.9 }));
+    rim.scale.set(8, 3, 5);
+    rim.position.set(31, 0.05, 11);
+    rim.receiveShadow = true;
+    s.add(rim);
+
+    // birch groves in the infield corners
+    const trees = new Forest();
+    const spots = [[23, 6], [38, 4], [40, 15], [22, 16], [36, 18], [-44, 3], [-45, -10], [-25, 3], [-24, -8], [-20, 18], [-44, 19], [18, -10], [42, -10], [44, -2]];
+    for (const [x, z] of spots) if (this._clearance(x, z) > 7) trees.add(Math.abs(x) > 41 || z > 17 ? 'lime' : 'birch', x, z, 0.75);
+    trees.build(s);
   }
 
   _buildTrophy() {
@@ -740,9 +913,9 @@ export class Board {
   // --- camera --------------------------------------------------------------
   overview() {
     this.focus = this.fadeTags = null;
-    // tilted enough to show the river and old town beyond the north grandstand
-    this.camTarget.set(0, 0, -3);
-    this.camOffset.set(0, 40, 48);
+    // Whole circuit in frame, tilted enough to show the river and old town beyond it.
+    this.camTarget.set(0, 0, -8);
+    this.camOffset.set(0, 60, 96);
   }
 
   /** Unit vector pointing from the start line away from the infield. */
@@ -859,6 +1032,26 @@ export class Board {
     }
   }
 
+  _updateShadows() {
+    // Keep the sun's shadow frustum centred on what the camera looks at, sized
+    // to the view, so close-ups get crisp shadows and the overview still has them.
+    const look = this._camLook;
+    const dist = this.camera.position.distanceTo(look);
+    const size = THREE.MathUtils.clamp(dist * 0.62, 24, 82);
+    const snap = (size * 2) / this.sun.shadow.mapSize.x;
+    const tx = Math.round(look.x / snap) * snap;
+    const tz = Math.round(look.z / snap) * snap;
+    this.sun.target.position.set(tx, 0, tz);
+    this.sun.position.set(tx + this._sunOffset.x, this._sunOffset.y, tz + this._sunOffset.z);
+    if (Math.abs(size - this._shadowSize) > 2) {
+      this._shadowSize = size;
+      const c = this.sun.shadow.camera;
+      c.left = c.bottom = -size;
+      c.right = c.top = size;
+      c.updateProjectionMatrix();
+    }
+  }
+
   update(dt, t) {
     for (const u of this.updaters) u(dt, t);
     const k = 1 - Math.exp(-dt * 3);
@@ -873,6 +1066,7 @@ export class Board {
     this.camera.position.copy(this._camPos);
     this.camera.lookAt(this._camLook);
     this._updateOccluders(dt);
+    this._updateShadows();
   }
 
   /**
@@ -960,6 +1154,41 @@ export class DiceBlock {
       this.mesh.rotation.x = Math.sin(t * 5) * 0.2;
     }
   }
+}
+
+/**
+ * Distance-to-track lookup: a 1 m grid storing the distance to the nearest
+ * point of any of `paths` (capped at 40 m), built once by stamping discs.
+ */
+function makeClearance(paths) {
+  const R = 40;
+  const MIN = -260;
+  const SIZE = 520;
+  const grid = new Float32Array(SIZE * SIZE).fill(R);
+  for (const pts of paths) {
+    for (let i = 0; i < pts.length; i += 2) {
+      const p = pts[i];
+      const cx = Math.round(p.x - MIN);
+      const cz = Math.round(p.z - MIN);
+      for (let dz = -R; dz <= R; dz++) {
+        const z = cz + dz;
+        if (z < 0 || z >= SIZE) continue;
+        for (let dx = -R; dx <= R; dx++) {
+          const x = cx + dx;
+          if (x < 0 || x >= SIZE) continue;
+          const d = Math.hypot(x + MIN - p.x, z + MIN - p.z);
+          const k = z * SIZE + x;
+          if (d < grid[k]) grid[k] = d;
+        }
+      }
+    }
+  }
+  return (x, z) => {
+    const gx = Math.round(x - MIN);
+    const gz = Math.round(z - MIN);
+    if (gx < 0 || gz < 0 || gx >= SIZE || gz >= SIZE) return R;
+    return grid[gz * SIZE + gx];
+  };
 }
 
 function mulberry32(a) {

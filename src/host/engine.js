@@ -166,7 +166,7 @@ export function addSunLights(scene, { size = 40, target = new THREE.Vector3(), w
  */
 export function addSky(
   scene,
-  { top = '#3f7fd1', horizon = '#ffd7b0', bottom = '#e9c9a5', sunDir = new THREE.Vector3(0.5, 0.35, -0.8), fog = [80, 260] } = {},
+  { top = '#3f7fd1', horizon = '#ffd7b0', bottom = '#e9c9a5', sunDir = new THREE.Vector3(0.5, 0.35, -0.8), fog = [80, 260], radius = 300 } = {},
 ) {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -189,7 +189,7 @@ export function addSky(
         #include <colorspace_fragment>
       }`,
   });
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), mat);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), mat);
   dome.renderOrder = -1;
   scene.add(dome);
   scene.background = new THREE.Color(horizon);

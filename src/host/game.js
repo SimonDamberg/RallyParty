@@ -484,15 +484,30 @@ export class HostGame {
     const node = this.board.nodes[nodeId];
     const from = p.mesh.position.clone();
     const to = node.pos.clone().setY(node.surfaceY);
+    // Follow the track's curve between the two spaces (offset so the car starts
+    // where it is parked and blends onto the racing line).
+    const path = this.board.pathBetween(p.node, nodeId);
+    const at = new THREE.Vector3();
+    const ahead = new THREE.Vector3();
+    const pointAt = (k, out) => {
+      if (!path) return out.lerpVectors(from, to, k);
+      const f = Math.min(path.length - 1.0001, Math.max(0, k * (path.length - 1)));
+      const i = Math.floor(f);
+      out.lerpVectors(path[i], path[i + 1], f - i).setY(to.y);
+      const off = (1 - k) * (1 - k);
+      return out.add(at.copy(from).sub(path[0]).setY(0).multiplyScalar(off));
+    };
     p.node = nodeId;
     sfx.hop();
     const ease = first && last ? (t) => t * t * (3 - 2 * t) : first ? (t) => t * t : last ? (t) => 1 - (1 - t) * (1 - t) : (t) => t;
     const st = p.mesh.userData.state;
     let prevK = 0;
     return this.engine
-      .tween(first || last ? 0.42 : 0.3, (k) => {
-        p.mesh.position.lerpVectors(from, to, k);
-        faceTowards(p.mesh, to.x - from.x, to.z - from.z, 0.25);
+      .tween(first || last ? 0.48 : 0.34, (k) => {
+        pointAt(k, p.mesh.position);
+        pointAt(Math.min(1, k + 0.08), ahead);
+        if (ahead.distanceToSquared(p.mesh.position) > 1e-4) faceTowards(p.mesh, ahead.x - p.mesh.position.x, ahead.z - p.mesh.position.z, 0.25);
+        else faceTowards(p.mesh, to.x - from.x, to.z - from.z, 0.25);
         st.moving = Math.min(1, Math.max(0.3, (k - prevK) * 30));
         prevK = k;
       }, ease)
