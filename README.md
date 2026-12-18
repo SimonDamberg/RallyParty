@@ -5,6 +5,9 @@ everyone else drives from their **phone**. No app install, no accounts.
 
 - A 3D race-circuit board built with [three.js](https://threejs.org/): grandstands, pit lane,
   start lights, tyre smoke, bloom and real-time shadows
+- The circuit sits in a stylised **Uppsala**: Fyrisån with its bridges and Valborg rafts, the
+  cathedral's twin spires, the Gustavianum cupola, the castle on its ridge, the Gamla Uppsala
+  mounds, rapeseed fields, Falu-red cottages and birch woods
 - Every player is a race car **they design themselves** in the phone garage
 - Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/); no game server needed
 - 2–6 drivers, 3–15 rounds, 4 minigames (more to come)
@@ -116,6 +119,7 @@ src/
     hud.js                2D overlay UI (lobby, timing tower, banners, results)
     sfx.js                tiny synthesized sound effects
     world/board.js        the circuit: space graph, track, pit lane, grandstands, trophy, dice block
+    world/uppsala.js      the town around the circuit (instanced houses, trees, landmarks, river)
     world/car.js          the 3D race car (built from the player's car settings), smoke, name tags
     world/textures.js     procedural canvas textures (asphalt, grass, kerbs, pads, banners…)
     world/podium.js       the championship podium

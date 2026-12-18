@@ -10,6 +10,7 @@ import {
   padTexture,
   glowTexture,
 } from './textures.js';
+import { Uppsala } from './uppsala.js';
 
 export const SPACE_STYLE = {
   start: { color: '#f4f1ec', icon: '', name: 'Start' },
@@ -443,7 +444,7 @@ export class Board {
     }
 
     // Advertising boards along straights (outside)
-    const ads = ['RALLYPARTY', 'FULL THROTTLE', 'PIT STOP', 'GRAND PRIX', 'LIGHTS OUT', 'FASTEST LAP'];
+    const ads = ['RALLYPARTY', 'UPPSALA GP', 'FULL THROTTLE', 'PIT STOP', 'GRAND PRIX', 'VALBORG', 'LIGHTS OUT', 'FASTEST LAP'];
     const adSchemes = [
       { bg: palette.brand[600], fg: palette.ivory },
       { bg: palette.carbon[900], fg: palette.gold[400] },
@@ -602,7 +603,6 @@ export class Board {
 
   _buildScenery() {
     const s = this.scene;
-    const rnd = mulberry32(7);
     const nearTrack = (x, z, r) => {
       for (let i = 0; i < this.trackPts.length; i += 4) {
         const p = this.trackPts[i];
@@ -610,55 +610,15 @@ export class Board {
       }
       return false;
     };
-    // Trees (instanced, two leaf shades)
-    const trunkGeo = new THREE.CylinderGeometry(0.15, 0.22, 1.4, 6);
-    const leafGeo = new THREE.IcosahedronGeometry(1.2, 0);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: '#6e4a2c' });
-    const leafMats = ['#2f7d3d', '#3f9a4a', '#4e8f2f'].map((c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true, roughness: 0.85 }));
-    const spots = [];
-    for (let tries = 0; tries < 4000 && spots.length < 190; tries++) {
-      const a = rnd() * Math.PI * 2;
-      const r = 1 + rnd() * 1.4;
-      const x = Math.cos(a) * (RX + 14) * r;
-      const z = Math.sin(a) * (RZ + 16) * r;
-      if (nearTrack(x, z, 9)) continue;
-      if (Math.abs(z) > RZ + 4 && Math.abs(z) < RZ + 18 && Math.abs(x) < 22) continue; // grandstands
-      spots.push({ x, z, s: 0.8 + rnd() * 1.1, c: Math.floor(rnd() * 3), r: rnd() * 6 });
-    }
-    // a few infield trees
-    for (const [x, z] of [[-16, -8], [-13, -9], [16, -7], [7, -9], [-20, 1], [20, 1]]) spots.push({ x, z, s: 0.9, c: 1, r: x });
-    const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, spots.length);
-    const leaves = leafMats.map((mat, c) => new THREE.InstancedMesh(leafGeo, mat, spots.filter((t) => t.c === c).length));
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const counters = [0, 0, 0];
-    spots.forEach((t, i) => {
-      const sc = new THREE.Vector3(t.s, t.s, t.s);
-      trunks.setMatrixAt(i, m.compose(new THREE.Vector3(t.x, 0.7 * t.s, t.z), q, sc));
-      q.setFromEuler(new THREE.Euler(0, t.r, 0));
-      leaves[t.c].setMatrixAt(counters[t.c]++, m.compose(new THREE.Vector3(t.x, 2.1 * t.s, t.z), q, new THREE.Vector3(t.s, t.s * 1.15, t.s)));
-      q.identity();
+    // The surrounding world: a stylised Uppsala (see uppsala.js)
+    new Uppsala(s, {
+      updaters: this.updaters,
+      occluder: (o) => this._occluder(o),
+      isTrackArea: (x, z, r) => {
+        if (Math.pow(Math.abs(x) / 34, 2.7) + Math.pow(Math.abs(z) / 23, 2.7) < 1) return true;
+        return nearTrack(x, z, 7 + r);
+      },
     });
-    trunks.castShadow = true;
-    s.add(trunks);
-    for (const l of leaves) {
-      l.castShadow = true;
-      s.add(l);
-    }
-
-    // Distant hills
-    const hillMat = new THREE.MeshStandardMaterial({ color: '#6f9a55', flatShading: true, roughness: 1 });
-    const farMat = new THREE.MeshStandardMaterial({ color: '#8aa1a6', flatShading: true, roughness: 1 });
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + rnd() * 0.3;
-      const far = i % 2 === 0;
-      const d = far ? 170 + rnd() * 30 : 105 + rnd() * 20;
-      const r = far ? 40 + rnd() * 20 : 22 + rnd() * 10;
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(r, far ? 34 + rnd() * 20 : 12 + rnd() * 8, 7), far ? farMat : hillMat);
-      hill.position.set(Math.cos(a) * d, 0, Math.sin(a) * d * 0.8);
-      hill.rotation.y = rnd() * 3;
-      s.add(hill);
-    }
 
     // Hospitality tents in the infield
     const canvas = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.8 });
@@ -780,8 +740,9 @@ export class Board {
   // --- camera --------------------------------------------------------------
   overview() {
     this.focus = this.fadeTags = null;
-    this.camTarget.set(0, 0, 1);
-    this.camOffset.set(0, 54, 30);
+    // tilted enough to show the river and old town beyond the north grandstand
+    this.camTarget.set(0, 0, -3);
+    this.camOffset.set(0, 40, 48);
   }
 
   /** Unit vector pointing from the start line away from the infield. */
