@@ -28,7 +28,25 @@ export const LIVERIES = [
   { id: 'stripe', name: 'Stripe' },
   { id: 'split', name: 'Two-tone' },
   { id: 'arrow', name: 'Arrow' },
+  { id: 'surf', name: 'Surf' },
 ];
+
+/**
+ * Vehicle types a driver can pick in the garage. `tabs` are the garage tabs shown for the
+ * type, `liveries` the styles it supports (first = default) and `accent` what the accent
+ * colour paints on it.
+ */
+export const VEHICLES = [
+  { id: 'f1', name: 'Formula car', accent: 'Accent', liveries: ['solid', 'stripe', 'split', 'arrow'], tabs: ['paint', 'accent', 'livery', 'number', 'tyre', 'helmet'] },
+  { id: 'van', name: 'Camper van', accent: 'Roof', liveries: ['split', 'solid', 'stripe', 'surf'], tabs: ['paint', 'accent', 'livery', 'number'] },
+  { id: 'estate', name: 'Classic estate', accent: 'Trim', liveries: ['solid', 'stripe'], tabs: ['paint', 'accent', 'livery', 'number'] },
+  { id: 'bike', name: 'Bicycle', accent: 'Kit', liveries: ['solid'], tabs: ['paint', 'accent', 'number', 'helmet'] },
+  { id: 'scooter', name: 'E-scooter', accent: 'Kit', liveries: ['solid'], tabs: ['paint', 'accent', 'number', 'helmet'] },
+];
+
+export function vehicleOf(car) {
+  return VEHICLES.find((v) => v.id === car?.type) || VEHICLES[0];
+}
 
 export const TYRES = [
   { id: 'soft', name: 'Soft', hex: palette.flag.red },
@@ -44,6 +62,7 @@ const hexes = (list) => list.map((c) => c.hex);
 export function defaultCar(primary, index = 0) {
   const accents = [palette.gold[500], palette.ivory, '#1F1F24'];
   return {
+    type: 'f1',
     primary,
     accent: primary === '#1F1F24' ? palette.gold[500] : accents[index % accents.length],
     livery: LIVERIES[index % LIVERIES.length].id,
@@ -64,7 +83,10 @@ export function sanitizeCar(car, prev, takenPrimaries = []) {
   if (a) out.accent = a.hex;
   const h = ACCENT_COLORS.find((c) => c.hex.toUpperCase() === String(car.helmet || '').toUpperCase());
   if (h) out.helmet = h.hex;
-  if (LIVERIES.some((l) => l.id === car.livery)) out.livery = car.livery;
+  if (VEHICLES.some((v) => v.id === car.type)) out.type = car.type;
+  const veh = vehicleOf(out);
+  if (veh.liveries.includes(car.livery)) out.livery = car.livery;
+  if (!veh.liveries.includes(out.livery)) out.livery = veh.liveries[0];
   if (TYRES.some((t) => t.id === car.tyre)) out.tyre = car.tyre;
   const n = Math.round(Number(car.number));
   if (Number.isFinite(n) && n >= 0 && n <= 99) out.number = n;

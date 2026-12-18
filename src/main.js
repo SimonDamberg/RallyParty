@@ -10,7 +10,8 @@ const keepNet = netMode() === 'local' ? '&net=local' : '';
 
 async function startHost() {
   document.body.className = 'host-mode';
-  const { HostGame } = await import('./host/game.js');
+  const [{ HostGame }, { preloadVehicles }] = await Promise.all([import('./host/game.js'), import('./host/world/vehicles.js')]);
+  await preloadVehicles();
   const game = new HostGame(app);
   await game.open();
 }

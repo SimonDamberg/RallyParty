@@ -1,6 +1,6 @@
 import { joinRoom, normalizeRoomCode, netMode } from '../net/transport.js';
 import { createJoystick, throttle } from './joystick.js';
-import { ROUND_OPTIONS, CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES } from '../shared/constants.js';
+import { ROUND_OPTIONS, CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 
 const esc = (s) =>
@@ -9,6 +9,7 @@ const esc = (s) =>
 const avatar = (me, width = 64) => (me?.car ? `<span class="avatar-car">${carSvg(me.car, { width })}</span>` : '');
 
 const GARAGE_TABS = [
+  { id: 'type', name: 'Vehicle' },
   { id: 'paint', name: 'Paint' },
   { id: 'accent', name: 'Accent' },
   { id: 'livery', name: 'Livery' },
@@ -31,7 +32,7 @@ export class Controller {
     this.name = localStorage.getItem('rallyparty-name') || '';
     this.draft = null; // car being edited in the garage
     this.pendingUntil = 0;
-    this.garageTab = 'paint';
+    this.garageTab = 'type';
     root.innerHTML = `
       <div class="pad">
         <header class="pad-head" hidden></header>
@@ -220,25 +221,41 @@ export class Controller {
       <div class="garage">
         <div class="kicker">Garage</div>
         <div class="garage-stage"></div>
-        <nav class="garage-tabs" role="tablist">${GARAGE_TABS.map(
-          (t) => `<button role="tab" data-tab="${t.id}" class="${t.id === this.garageTab ? 'on' : ''}">${t.name}</button>`,
-        ).join('')}</nav>
+        <nav class="garage-tabs" role="tablist"></nav>
         <div class="garage-body"></div>
         <div class="garage-foot"></div>
       </div>`;
-    this.main.querySelectorAll('.garage-tabs button').forEach((b) => {
+    this.updateGarage(v);
+  }
+
+  /** The tabs depend on the vehicle: a bicycle has no tyres or livery to pick. */
+  renderGarageTabs() {
+    const nav = this.main.querySelector('.garage-tabs');
+    if (!nav || !this.draft) return;
+    const veh = vehicleOf(this.draft);
+    const tabs = GARAGE_TABS.filter((t) => t.id === 'type' || veh.tabs.includes(t.id)).map((t) => ({
+      ...t,
+      name: t.id === 'accent' ? veh.accent : t.id === 'paint' && (veh.id === 'bike' || veh.id === 'scooter') ? 'Frame' : t.name,
+    }));
+    if (!tabs.some((t) => t.id === this.garageTab)) this.garageTab = 'paint';
+    const key = tabs.map((t) => t.id + t.name).join() + this.garageTab;
+    if (nav.dataset.key === key) return;
+    nav.dataset.key = key;
+    nav.style.setProperty('--tabs', tabs.length);
+    nav.innerHTML = tabs.map((t) => `<button role="tab" data-tab="${t.id}" class="${t.id === this.garageTab ? 'on' : ''}">${esc(t.name)}</button>`).join('');
+    nav.querySelectorAll('button').forEach((b) => {
       b.onclick = () => {
         this.garageTab = b.dataset.tab;
-        this.main.querySelectorAll('.garage-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+        this.renderGarageTabs();
         this.renderGarageBody();
       };
     });
-    this.updateGarage(v);
   }
 
   updateGarage(v) {
     this.view = v;
     this.renderGaragePreview();
+    this.renderGarageTabs();
     this.renderGarageBody();
     const foot = this.main.querySelector('.garage-foot');
     const n = v.count;
@@ -277,6 +294,19 @@ export class Controller {
         )
         .join('')}</div>`;
     const tab = this.garageTab;
+    const veh = vehicleOf(car);
+    if (tab === 'type') {
+      body.innerHTML = `<div class="option-list vehicles">${VEHICLES.map(
+        (t) => `<button class="option ${veh.id === t.id ? 'on' : ''}" data-type="${t.id}">${carSvg({ ...car, type: t.id, livery: t.liveries.includes(car.livery) ? car.livery : t.liveries[0] }, { width: 120, number: false })}${esc(t.name)}</button>`,
+      ).join('')}</div>`;
+      body.querySelectorAll('[data-type]').forEach((b) => {
+        b.onclick = () => {
+          const t = vehicleOf({ type: b.dataset.type });
+          this.editCar({ type: t.id, livery: t.liveries.includes(car.livery) ? car.livery : t.liveries[0] });
+        };
+      });
+      return;
+    }
     if (tab === 'paint') {
       body.innerHTML = swatches(CAR_COLORS, 'primary', (c) => taken.includes(c.hex.toUpperCase())) +
         `<p class="hint">Each driver needs their own paint. Crossed-out colours are taken.</p>`;
@@ -285,7 +315,8 @@ export class Controller {
     } else if (tab === 'helmet') {
       body.innerHTML = swatches(ACCENT_COLORS, 'helmet');
     } else if (tab === 'livery') {
-      body.innerHTML = `<div class="option-list">${LIVERIES.map(
+      const names = { split: veh.id === 'van' ? 'Two-tone' : null };
+      body.innerHTML = `<div class="option-list">${LIVERIES.filter((l) => veh.liveries.includes(l.id)).map((l) => ({ ...l, name: names[l.id] || l.name })).map(
         (l) => `<button class="option ${car.livery === l.id ? 'on' : ''}" data-v="${l.id}">${carSvg({ ...car, livery: l.id }, { width: 120, number: false })}${esc(l.name)}</button>`,
       ).join('')}</div>`;
     } else if (tab === 'tyre') {
@@ -317,6 +348,7 @@ export class Controller {
     this.draft = { ...this.draft, ...change };
     vibrate(10);
     this.renderGaragePreview();
+    this.renderGarageTabs();
     this.renderGarageBody();
     this.pendingUntil = Date.now() + 1500;
     clearTimeout(this.carTimer);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { tyreHex } from '../../shared/constants.js';
 import { glowTexture } from './textures.js';
+import { VEHICLE_BUILDERS } from './vehicles.js';
 
 // Shared geometry (cars are built from these, scaled per part).
 const G = {
@@ -23,15 +24,20 @@ const M = {
   halo: new THREE.MeshStandardMaterial({ color: '#2b2b31', roughness: 0.35, metalness: 0.7 }),
 };
 
-const paint = (hex) =>
-  new THREE.MeshPhysicalMaterial({
-    color: hex,
+const paint = (hex) => {
+  // Very light paints (ivory, silver) on big panels would bloom: keep them just under white.
+  const color = new THREE.Color(hex);
+  const lum = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+  if (lum > 0.55) color.multiplyScalar(0.55 / lum + (1 - 0.55 / lum) * 0.35);
+  return new THREE.MeshPhysicalMaterial({
+    color,
     // Glossy but not mirror-like: strong clearcoat at grazing angles washes dark paints out to white.
     roughness: 0.42,
     metalness: 0.08,
     clearcoat: 0.55,
     clearcoatRoughness: 0.22,
   });
+};
 
 function part(geo, mat, sx, sy, sz, x, y, z) {
   const m = new THREE.Mesh(geo, mat);
@@ -100,6 +106,13 @@ export function createCar(player, { label = false, labelScale = 1 } = {}) {
   const root = new THREE.Group();
   const body = new THREE.Group(); // bounces / tilts on the suspension
   root.add(body);
+  const build = VEHICLE_BUILDERS[car.type];
+  const kit = build ? build(car, body, { paint }) : buildFormula(car, body);
+  return animateVehicle(root, body, kit, player, { label, labelScale });
+}
+
+/** The chunky cartoon formula car. Adds its parts to `body`; returns wheels for animation. */
+function buildFormula(car, body) {
   const P = paint(car.primary);
   const A = paint(car.accent);
   const accentIf = (cond) => (cond ? A : P);
@@ -202,10 +215,16 @@ export function createCar(player, { label = false, labelScale = 1 } = {}) {
     wheels.push({ spin, r });
     if (isFront) front.push(steer);
   }
+  return { wheels, front };
+}
 
+/** Shared animation for every vehicle type: wheel spin, steering, bounce, cheer and sulk. */
+function animateVehicle(root, body, kit, player, { label, labelScale }) {
+  const { wheels, front, twoWheeler = false, update, steerScale = 1 } = kit;
+  const top = new THREE.Box3().setFromObject(body).max.y;
   if (label) {
-    const tag = makeLabel(player.name, car.primary, labelScale);
-    tag.position.y = 1.55 + labelScale * 0.3;
+    const tag = makeLabel(player.name, player.car.primary, labelScale);
+    tag.position.y = top + 0.55 + labelScale * 0.3;
     root.add(tag);
     root.userData.label = tag;
   }
@@ -224,11 +243,19 @@ export function createCar(player, { label = false, labelScale = 1 } = {}) {
     lastYaw = root.rotation.y;
     if (!isFinite(yawRate) || Math.abs(yawRate) > 20) yawRate = 0;
     state.steer += (THREE.MathUtils.clamp(yawRate * 0.15, -0.45, 0.45) - state.steer) * Math.min(1, dt * 8);
-    for (const f of front) f.rotation.y = state.steer;
-    // engine idle shake + bounce
-    body.position.y = Math.sin(t * 40 + state.phase) * 0.006 * (1 - state.moving);
-    body.rotation.x = -state.moving * 0.03;
-    body.rotation.z = -state.steer * 0.08;
+    for (const f of front) f.rotation.y = state.steer * steerScale;
+    if (twoWheeler) {
+      // riders lean into the corner instead of the body rolling out of it
+      body.position.y = 0;
+      body.rotation.x = 0;
+      body.rotation.z = state.steer * 0.5;
+    } else {
+      // engine idle shake + bounce
+      body.position.y = Math.sin(t * 40 + state.phase) * 0.006 * (1 - state.moving);
+      body.rotation.x = -state.moving * 0.03;
+      body.rotation.z = -state.steer * 0.08;
+    }
+    update?.(dt, state);
     if (state.cheer > 0) {
       state.cheer -= dt;
       // celebratory donut with tyre smoke

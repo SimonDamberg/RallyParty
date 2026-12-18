@@ -12,7 +12,9 @@ everyone else drives from their **phone**. No app install, no accounts.
   Gamla Uppsala mounds and church, rapeseed and wheat fields, Falu-red farms and birch and spruce
   woods on rolling terrain. Everything is generated in code (procedural canvas textures,
   instanced buildings and trees with wind sway), so there are no asset files to download
-- Every player is a race car **they design themselves** in the phone garage
+- Every player designs **their own vehicle** in the phone garage: a Formula car, a classic
+  camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
+  livery, number and helmet choices
 - Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/); no game server needed
 - 2–6 drivers, 3–15 rounds, 4 minigames (more to come)
 
@@ -20,16 +22,17 @@ everyone else drives from their **phone**. No app install, no accounts.
 
 1. On the laptop, open the site and click **Host a race**. A room code and QR code appear.
 2. Everyone scans the QR code (or opens the site, taps **Join a race** and enters the code)
-   and picks a name. They land in the **garage**, where they build their car:
+   and picks a name. They land in the **garage**, where they build their ride:
    | Garage tab | Options |
    | --- | --- |
-   | Paint | 10 body colours. Each driver's paint is unique; taken colours are crossed out |
-   | Accent | Wings, livery details and trim |
-   | Livery | Solid, Stripe, Two-tone or Arrow |
-   | Number | 0–99, shown on the nose and sides |
-   | Tyres | Soft, Medium, Hard, Inter or Wet (coloured sidewalls) |
-   | Helmet | Helmet colour |
-   Changes show up live on the big screen.
+   | Vehicle | Formula car, Camper van, Classic estate, Bicycle or E-scooter |
+   | Paint / Frame | 10 body colours. Each driver's paint is unique; taken colours are crossed out |
+   | Accent (Roof, Trim, Kit) | Wings and livery details, the van's upper body, the estate's trim, the rider's kit |
+   | Livery | Formula car: Solid, Stripe, Two-tone, Arrow. Van: Two-tone, Solid, Stripe, Surf (with a board on the roof). Estate: Solid, Stripe |
+   | Number | 0–99, shown on the nose, doors or number plate |
+   | Tyres | Formula car only: Soft, Medium, Hard, Inter or Wet (coloured sidewalls) |
+   | Helmet | Formula car, bicycle and e-scooter |
+   The tabs change with the vehicle. Changes show up live on the big screen.
 3. The first driver to join is the **VIP** and starts the race from their phone (or click
    **Start race** on the laptop). Five red lights come on… and it's lights out!
 4. Each round, every driver taps **ROLL** on their phone to hit the dice block (1–10) and
@@ -133,7 +136,8 @@ src/
       trees.js            birch, lime and spruce models, chunked instancing (`Forest`)
       terrain.js          height field (hills, mounds, river channel), terrain mesh, draped patches
       water.js            water shader, river with quays and promenades, bridges
-    world/car.js          the 3D race car (built from the player's car settings), smoke, name tags
+    world/car.js          builds a player's vehicle (Formula car here, others in vehicles.js), smoke, name tags
+    world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK
     world/textures.js     procedural canvas textures (asphalt, grass, kerbs, pads, banners…)
     world/podium.js       the championship podium
     minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
@@ -145,8 +149,12 @@ src/
 - **The host is authoritative.** Phones are thin clients: they send inputs
   (`{t:'act', kind:'roll'}`, `{t:'car', car}`, `{t:'joy', x, y}`, `{t:'tap'}`, …) and render the
   screen the host tells them to (`{t:'view', view:{screen:'roll'}, me:{coins,car,…}}`).
-- **Cars:** a car is `{ primary, accent, livery, number, tyre, helmet }`. The host validates
-  every change (`sanitizeCar`) and keeps paint colours unique.
+- **Cars:** a car is `{ type, primary, accent, livery, number, tyre, helmet }`. `VEHICLES` in
+  `shared/constants.js` lists the vehicle types with the tabs and liveries each one offers. The
+  host validates every change (`sanitizeCar`) and keeps paint colours unique.
+- **3D models:** `public/models/` holds the two CC0 models (classic estate, bicycle); see
+  `public/models/CREDITS.md`. The host preloads them before building the world. The camper
+  van, e-scooter and Formula car are modelled in code.
 - **Reconnects:** each phone gets a player id (kept in session/local storage). If a phone
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
   Drivers who stay offline get their turns played automatically.
