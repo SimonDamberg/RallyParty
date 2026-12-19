@@ -215,6 +215,7 @@ src/
 tools/
   worldlab/hillclimb.mjs  world lab runner: review, compare, hill-climb a world's look
   funlab/funlab.mjs       fun lab runner: simulate minigames with bots, score them, tune them
+  boardlab/boardlab.mjs   board lab: simulate whole board games with bots, test rule ideas
   models/build-kits.mjs   builds public/models/kits/<world>.glb from the CC0 model packs
 ```
 
@@ -332,6 +333,32 @@ new minigames: a pit-stop race where the fastest crew always won (fixed with poi
 and a double-points final stop), a tug-of-war tiebreak that quietly favoured the fastest tapper,
 and a memory game that ran 90 s (fixed with fresh, faster-growing stages).
 
+## Board lab
+
+`tools/boardlab/boardlab.mjs` does for the board game what the fun lab does for minigames. It
+plays thousands of headless board games with bots in a few seconds, with no browser. The board
+(space types, the fork, the pit lane and the trophy spots) is read from `board.js`, and the
+trophy price and minigame prizes from `constants.js`. It measures how often the best player
+wins, how often the driver last at halfway comes back, how late the title is decided, how many
+drivers finish without a trophy, how many titles come down to coins, and how long a game takes.
+These combine into a fun score out of 100.
+
+Rule ideas (Anna's awards, a trophy that moves towards last place, last-place dice, two
+trophies, two dice, items and more) are switches in the simulator, so they can be tested before
+anyone builds them:
+
+```bash
+node tools/boardlab/boardlab.mjs                          # current rules, 2/3/4/6 drivers
+node tools/boardlab/boardlab.mjs --ablate                 # each rule idea on its own
+node tools/boardlab/boardlab.mjs --try '{"trophies":2}'   # a rule set against the current rules
+node tools/boardlab/boardlab.mjs --climb 200              # hill-climb rule sets
+# options (defaults): --players 4 --rounds 10 --games 3000 --seed 7
+```
+
+The bots, the pacing times and the fun-score weights are a model, so treat the numbers as a
+guide and confirm with real players. The findings and the ranked list of improvement ideas are
+in [`docs/improvement-ideas.md`](docs/improvement-ideas.md).
+
 ## Adding a minigame
 
 Create `src/host/minigames/myGame.js`:
@@ -387,6 +414,9 @@ Networking notes:
   may need a TURN relay; set the `VITE_TURN_*` variables.
 
 ## Roadmap ideas
+
+The ranked list, with evidence from the board lab, is in
+[`docs/improvement-ideas.md`](docs/improvement-ideas.md). Older notes:
 
 - More minigames: Paddock Connections and the extras in [`docs/minigame-ideas.md`](docs/minigame-ideas.md); a minigame vote between rounds
 - Items/shop spaces (DRS boost, extra dice), bonus awards at the end, more circuits
