@@ -9,6 +9,10 @@ taps, reaction, and new: slider, touch-drawing, tilt), one shared screen, 2–6 
 We already have: **Coin Scramble** (collect), **Grid Collapse** (last one standing on dropping
 tiles), **Drag Race** (tap mashing) and **Lights Out** (reaction).
 
+> **Status:** ideas 1–9 are now in the game, each balanced in the [fun lab](../README.md#fun-lab).
+> Changes made while building them are noted under each idea. Paddock Connections (10) and the
+> extras below are still open.
+
 ## What the research says
 
 **Mario Party.** The minigames fans keep naming are simple, physical and readable at a glance:
@@ -96,6 +100,7 @@ slowly turns and shrinks. Last car on wins; the order of falling sets the places
 *Why:* the most-loved Mario Party game is exactly this, and it's instantly readable on a TV.
 *Build:* `createBodies`/`stepBodies` already do car physics and collisions (Coin Scramble,
 Grid Collapse); add knock-back, a ring edge and falling.
+*Built as:* a harbour car-ferry turntable that spins up and drops its rings; knocked-out players become gulls that drop tyres on the survivors, so nobody waits around.
 
 ### 2. Marshal Says
 A track marshal on a gantry waves a flag: green, yellow, blue, red or chequered. Hold up the
@@ -105,6 +110,7 @@ out; last one standing wins.
 *Why:* a perfect party "gotcha" with dead-simple controls, and it teaches the flags.
 *Build:* five buttons on the phone (the controller already renders button pads); a marshal
 model and flag animation on the host.
+*Built as:* calls get trickier over time: decoys from call 3, two flags from call 7, "anything but…" from call 10, shuffled buttons from call 6, and the slowest correct flag is out from call 9.
 
 ### 3. Livery Code
 A mystery livery of five colour stripes. Everyone guesses at the same time on their phone and
@@ -114,6 +120,7 @@ player's feedback rows filling in, without their colours, so the room can follow
 *Why:* the most famous daily-puzzle loop, made simultaneous so there's no waiting, and
 themed on our own paint swatches.
 *Build:* phone-only UI plus a host board of result rows; reuse `PAINTS`.
+*Built as:* five stripes from seven paints (four from six was cracked in about three guesses), ranked by solve time rather than guess count (guess count alone was mostly luck), with a 15 s last call after the first solve.
 
 ### 4. Pit Stop Panic
 The car rolls into the box and four wheels need changing. Each player gets a prompt sequence
@@ -124,6 +131,7 @@ fastest stop wins.
 on our roadmap).
 *Build:* new prompt-pad phone screen; a pit box scene from the pit-lane pieces. It's the first
 team format: placing by team.
+*Built as:* gun, off, on per wheel, then the jack and the lollipop; points for each stop's release order with a double-points final stop (a single long race always went to the fastest crew); buttons reshuffle every wheel from the second stop.
 
 ### 5. Hill Climb
 A side view of a lumpy hillside, one lane per player. Throttle with your thumb and **tilt the
@@ -132,12 +140,14 @@ reached in 45 s wins. Bicycles and scooters wobble more, vans are slow but stabl
 *Why:* LEGO Party's best-reviewed minigame is this, and phone tilt makes it physical.
 *Build:* a small 2D rigid-body sim (car body plus two wheels); `DeviceOrientation` needs a
 permission tap on iOS. The biggest build here, but very replayable as a "Score Chaser".
+*Built as:* GAS/BRAKE pedals instead of tilt (no iOS permission prompt, and the pedals tilt you in the air), mud pits and kickers, per-vehicle handling balanced in the lab, and a 10 s last call after the first car reaches the summit.
 
 ### 6. Pace Notes
 The co-driver reads a stage: "left 4, right 2, hairpin left, jump…", shown and spoken. Repeat
 the notes on an arrow pad in order. Each round adds a note; a mistake puts you out.
 *Why:* a memory game with a perfect rally fit; zero dexterity, so it's fair to every age.
 *Build:* phone arrow pad; host shows a car driving the stage while notes pop up.
+*Built as:* a fresh stage every round (repeating one growing sequence ran 90 s), stages 3, 4, 5, 6, 8 and 10 notes long, one life, and a reprieve if everyone misses the same stage.
 
 ### 7. Photo Finish
 Quick-fire estimation rounds, everyone answering on a slider at once:
@@ -151,6 +161,7 @@ Closest gets the most points; the TV reveals everyone's pins on the scale.
 the fun.
 *Build:* a phone slider and a host reveal animation; questions come from our own game, so
 there's no content to license.
+*Built as:* four of five rounds: speed trap, coin pile, corner angle, blind stopwatch and counting the gold car's laps. 5/3/2/1 points plus a bullseye bonus.
 
 ### 8. Tow Truck Tug
 One player drives the tow truck, the other three are hitched to the other end of the rope over
@@ -158,6 +169,7 @@ the gravel trap. The fastest-alternating taps (or circular swipes) pull. The tru
 "winch" burst to offset the 3-on-1.
 *Why:* adds the classic 1-vs-3 format; huge comeback potential.
 *Build:* reuse Drag Race's tap input; balance is the work.
+*Built as:* alternate LEFT/RIGHT taps to heave, the truck's engine does part of the pull, and the truck goes first to whoever is behind on the board; ties also go to the player behind.
 
 ### 9. Racing Line
 The TV shows a corner from above. Everyone traces their racing line with a finger on their
@@ -165,6 +177,7 @@ phone, then the lines replay as ghost cars: smoothness and apex accuracy score, 
 the corner is penalised.
 *Why:* a touch-native drawing game, and watching the ghosts race is great TV.
 *Build:* touch capture on the phone; score against our own spline of the corner.
+*Built as:* three of five corners; a speed-profile model (cornering grip, braking, gravel) times each line, ghosts replay them, and an optimised ideal line is shown afterwards.
 
 ### 10. Paddock Connections
 Sixteen tiles: flags, tyre compounds, car parts, world landmarks, vehicle types. Find the four

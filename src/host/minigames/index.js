@@ -13,5 +13,14 @@ import coinScramble from './coinScramble.js';
 import gridCollapse from './gridCollapse.js';
 import dragRace from './dragRace.js';
 import lightsOut from './lightsOut.js';
+import marshalSays from './marshalSays.js';
+import hillClimb from './hillClimb.js';
+import turntableTumble from './turntableTumble.js';
+import liveryCode from './liveryCode.js';
+import pitStop from './pitStop.js';
+import paceNotes from './paceNotes.js';
+import photoFinish from './photoFinish.js';
+import towTug from './towTug.js';
+import racingLine from './racingLine.js';
 
-export const MINIGAMES = [coinScramble, gridCollapse, dragRace, lightsOut];
+export const MINIGAMES = [coinScramble, gridCollapse, dragRace, lightsOut, marshalSays, hillClimb, turntableTumble, liveryCode, pitStop, paceNotes, photoFinish, towTug, racingLine];

@@ -25,7 +25,7 @@ everyone else drives from their **phone**. No app install, no accounts.
   camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
   livery, number and helmet choices
 - Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/); no game server needed
-- 2–6 drivers, 3–15 rounds, 4 minigames (more to come)
+- 2–6 drivers, 3–15 rounds, 13 minigames, each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
 
@@ -68,10 +68,19 @@ Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before every
 | **Grid Collapse** | Joystick + hop | Grid slots drop into a molten pit; be the last car standing |
 | **Drag Race** | Tap the throttle | Tap as fast as you can down the drag strip |
 | **Lights Out** | Tap screen | Five red lights, then lights out: tap the instant they go out. Three starts; jump starts cost 1 s |
+| **Turntable Tumble** | Joystick + BOOST | Shove each other off a spinning car-ferry turntable that drops its outer rings. Fall in and you become a gull dropping tyres on the survivors. Last car on the deck wins |
+| **Marshal Says** | Five flag buttons | Raise the flag the marshal waves, but only when the board says MARSHAL SAYS. Gets sneaky: two flags, "anything but…", shuffled buttons, slowest flag out. Last driver standing |
+| **Livery Code** | Paint picker | Crack the mystery livery (five stripes, seven paints) with word-game marks per stripe. Everyone guesses at once; the first to crack it starts a 15 s last call |
+| **Pit Stop Panic** | Crew buttons + lollipop | Three pit stops: wheel gun (hold), tyre off, tyre on for each wheel, jack down, go on green. Fumbles and unsafe releases cost time; points per stop, the last counts double. Pairs share a car with 4 or 6 players |
+| **Hill Climb** | GAS / BRAKE pedals | A side-view physics climb with jumps and mud pits; the pedals tilt you in the air. Every vehicle handles differently. Fastest to the summit; 10 s last call after the first |
+| **Pace Notes** | Four note pads | The co-driver reads a stage (crest, left, right, hairpin) while the car acts it out; tap it back. Stages get longer; one wrong note and you're out |
+| **Photo Finish** | Slider / blind stopwatch | Quick-fire estimates: speed-trap speed, coins in a pile, corner angle, a blind stopwatch, laps of the gold car. Closest scores most, bullseyes score a bonus |
+| **Tow Truck Tug** | Alternate LEFT/RIGHT + WINCH | One player in the tow truck against everyone hitched to a stuck car. Heave by alternating taps; the truck's winch charges for a big pull. Whoever is behind on the board gets the truck first |
+| **Racing Line** | Draw with a finger | Draw your line through a corner; the lines race as ghost cars, with speed from a cornering-grip model. Cutting the corner means gravel. The ideal line is shown afterwards |
 
-What to add next: [`docs/minigame-ideas.md`](docs/minigame-ideas.md) ranks ten original
-minigame ideas, based on research into the most-loved Mario Party and LEGO Party! minigames
-and Wordle-style daily games.
+The new nine came from [`docs/minigame-ideas.md`](docs/minigame-ideas.md), a ranked list of
+original ideas based on research into the most-loved Mario Party and LEGO Party! minigames and
+Wordle-style daily games.
 
 ## Brand & palette
 
@@ -114,11 +123,13 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `?room=ABCD` | Open the phone controller for room ABCD |
 | `&net=local` | Use a **local** transport (BroadcastChannel) instead of PeerJS: host and "phones" are tabs of the same browser. Great for testing without devices. |
 | `&rounds=N` | Number of rounds (host) |
-| `&mg=coin-scramble` | Always play this minigame (`grid-collapse`, `drag-race`, `lights-out`) |
+| `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line` |
+| `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
 | `&world=riviera` | Start in this world (`riviera`, `alpine`, `uppsala`); otherwise the last one picked (Alpine the first time) |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
+| `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
 | `&fx=low` | Low graphics: no bloom/post-processing, smaller shadow maps, fewer trees and a coarser terrain (for weak laptops) |
 
 Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
@@ -162,12 +173,15 @@ src/
     world/textures.js     procedural canvas textures (asphalt, kerbs, pads, banners, facades…)
     world/podium.js       the championship podium
     minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
-    lab/                  world lab: renders the game's views, measures them (lab.js), scores (score.js)
+    minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
+    lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)
   controller/
-    controller.js         the phone UI (garage, roll, minigame pads…): renders the host's "view"
+    controller.js         the phone UI (garage, roll…): renders the host's "view"
+    pads.js               minigame phone pads: flags, pedals, livery, pit, notes, estimate, tug, draw
     joystick.js           touch joystick
 tools/
   worldlab/hillclimb.mjs  world lab runner: review, compare, hill-climb a world's look
+  funlab/funlab.mjs       fun lab runner: simulate minigames with bots, score them, tune them
   models/build-kits.mjs   builds public/models/kits/<world>.glb from the CC0 model packs
 ```
 
@@ -250,6 +264,41 @@ simplified, a shared blob) so thousands of trees stay cheap to draw. To rebuild,
 check out the two asset repos named at the top of the script and run
 `KENNEY=… QUATERNIUS=… node tools/models/build-kits.mjs riviera alpine`.
 
+## Fun lab
+
+A computer can't feel fun, but it can measure the ingredients. `src/host/lab/funlab.js` plays a
+minigame headless hundreds of times (no rendering, a simulated clock) with bots of different
+skill on the real game code, and `funscore.js` scores the results out of 100:
+
+| Ingredient | What it checks | Good band |
+| --- | --- | --- |
+| pace | median length | 25–60 s (per-game goals allowed) |
+| skill | better bots place higher (rank correlation) | 0.35–0.8 |
+| upsets | the weakest bot beats the strongest | 12–45 % of games |
+| favourite | the strongest doesn't always win | 20–70 % |
+| clear winner | no ties for first | < 4 % |
+| tension | the lead changes, and the half-time leader doesn't always win | 1–8 changes, 12–60 % comebacks |
+| active | eliminated or waiting players aren't left watching | < 25 % of player time |
+| checks | game-specific balance, e.g. truck win rate, vehicle fairness, gotcha rate | per game |
+
+Teams count as one side (their average skill), so 2-vs-2 games are judged fairly. Each
+minigame brings a `bot(game, player, skill, rng)` that plays through the same `input()`
+messages a phone sends, with human-like reaction times, memory spans and mistakes. Its tuning
+numbers sit between `// lab:tuning:start` and `// lab:tuning:end`, and the runner can
+hill-climb them:
+
+```bash
+npm run dev                                              # in another terminal
+node tools/funlab/funlab.mjs                             # every minigame with a bot
+node tools/funlab/funlab.mjs tow-tug --sims 80           # one minigame, more games
+node tools/funlab/funlab.mjs pit-stop --tune --iters 20 --write
+```
+
+Reports go to `tools/funlab/out/`. The numbers caught real design problems while building the
+new minigames: a pit-stop race where the fastest crew always won (fixed with points per stop
+and a double-points final stop), a tug-of-war tiebreak that quietly favoured the fastest tapper,
+and a memory game that ran 90 s (fixed with fresh, faster-growing stages).
+
 ## Adding a minigame
 
 Create `src/host/minigames/myGame.js`:
@@ -258,7 +307,7 @@ Create `src/host/minigames/myGame.js`:
 import { makeScene, rankBy } from './common.js';
 
 class MyGame {
-  constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView }
+  constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView, float }
     const { scene, camera } = makeScene();   // race-day sky, sun and shadows
     this.scene = scene; this.camera = camera; this.ctx = ctx;
   }
@@ -283,8 +332,13 @@ Then add it to `MINIGAMES` in `src/host/minigames/index.js`. Useful helpers in `
 `createBodies`/`stepBodies` (joystick-driven cars with bumping), `addSkidpad`, `addGrass`,
 `addKerbRing`, `addTyreWall`, `addBoards`. Use `createCar(player)` from `world/car.js` for a
 player's car. Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true`
-skips it. Phone control layouts available today: `joystick`, `joystick-jump`, `mash`, `lights`
-(see `controller.js` to add more).
+skips it. Phone control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a
+labelled button with a cooldown), `mash`, `lights`, and in `controller/pads.js` `flags`,
+`pedals`, `livery`, `pit`, `notes`, `estimate`, `tug` and `draw`. A view with the same
+`controls` and `rev` updates in place; change `rev` to re-render the pad. `ctx.float(pos, html)`
+pops floating text over a 3D point, and `common.js` also has `makeParticles`, `makeConfetti`,
+`makeShake`, `textSign`, `pairTeams` and `chipsHud`. Add a `bot` (and optionally `labState`,
+`labExtra`, `labChecks`, `labGoals`, `tuning`, `tuningRanges`) to tune it in the fun lab.
 
 ## Deploying
 
@@ -301,7 +355,7 @@ Networking notes:
 
 ## Roadmap ideas
 
-- More minigames: see the ranked shortlist in [`docs/minigame-ideas.md`](docs/minigame-ideas.md)
+- More minigames: Paddock Connections and the extras in [`docs/minigame-ideas.md`](docs/minigame-ideas.md); a minigame vote between rounds
 - Items/shop spaces (DRS boost, extra dice), bonus awards at the end, more circuits
 - More worlds (a neon night city, a desert canyon), a night version of each world
 - Emotes and team radio messages from the phone

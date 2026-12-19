@@ -410,6 +410,15 @@ export class HostGame {
     this.refreshPlayers(null);
     this.sendAll(() => ({ screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
 
+    // Minigame rush (?rush): skip the board and play minigames back to back.
+    if (params.has('rush')) {
+      for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
+        hud.setRound(this.round, this.settings.rounds);
+        await this.playMinigame();
+      }
+      return this.finale();
+    }
+
     // Formation: five red lights, then lights out and away we go
     board.lightsView();
     board.orbit = 0;
@@ -797,8 +806,12 @@ export class HostGame {
   // Minigames
 
   nextMinigame() {
-    const forced = MINIGAMES.find((m) => m.id === params.get('mg'));
-    if (forced) return forced;
+    // ?mg=id (or a comma list, played in turn) forces the minigame
+    const ids = (params.get('mg') || '').split(',').filter((id) => MINIGAMES.some((m) => m.id === id));
+    if (ids.length) {
+      this.mgForced = (this.mgForced ?? -1) + 1;
+      return MINIGAMES.find((m) => m.id === ids[this.mgForced % ids.length]);
+    }
     if (!this.mgQueue.length) this.mgQueue = shuffle(MINIGAMES);
     return this.mgQueue.pop();
   }
@@ -819,6 +832,8 @@ export class HostGame {
       sfx,
       players: this.players,
       setView: (p, view) => this.sendView(p, view),
+      // floating text over a 3D point in the minigame scene
+      float: (pos, html, color) => this.floatAt(pos, html, color),
     };
     const mg = def.create(ctx);
     engine.setView(mg.scene, mg.camera);

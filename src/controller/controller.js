@@ -1,5 +1,6 @@
 import { joinRoom, normalizeRoomCode, netMode } from '../net/transport.js';
 import { createJoystick, throttle } from './joystick.js';
+import { pads } from './pads.js';
 import { ROUND_OPTIONS, CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 
@@ -196,8 +197,15 @@ export class Controller {
       return;
     }
     // Keep the live controls (e.g. a joystick being held) if only small details changed.
-    if (prev && prev.screen === 'mg' && view.screen === 'mg' && prev.controls === view.controls) {
-      if (view.controls === 'lights') return this.updateLights(view);
+    if (prev && prev.screen === 'mg' && view.screen === 'mg' && prev.controls === view.controls && prev.rev === view.rev) {
+      if (view.buzz && view.buzz !== prev.buzz && view.controls !== 'pit') vibrate(view.bad ? [60, 40, 60] : 40);
+      try {
+        if (view.controls === 'lights') return this.updateLights(view);
+        if (view.controls === 'joystick' || view.controls === 'joystick-jump') return this.updateJoystick(view);
+        pads[view.controls]?.update?.(this, view, prev);
+      } catch (e) {
+        console.error('Failed to update', view.controls, e);
+      }
       return;
     }
     if (prev && prev.screen === 'lobby' && view.screen === 'lobby' && this.main.querySelector('.garage')) return this.updateGarage(view);
@@ -448,6 +456,7 @@ export class Controller {
     if (v.controls === 'joystick' || v.controls === 'joystick-jump') return this.mgJoystick(v);
     if (v.controls === 'mash') return this.mgMash(v);
     if (v.controls === 'lights') return this.mgLights(v);
+    if (pads[v.controls]) return pads[v.controls].render(this, v);
   }
 
   mgJoystick(v) {
@@ -455,8 +464,9 @@ export class Controller {
     this.main.innerHTML = `
       <div class="screen mg-pad ${jump ? 'with-jump' : ''}">
         <div class="mg-title">${esc(v.name)}</div>
+        <div class="pad-text">${esc(v.text || '')}</div>
         <div class="stick-area"></div>
-        ${jump ? '<button class="jump-btn">A<small>hop</small></button>' : ''}
+        ${jump ? `<button class="jump-btn ${v.btn ? 'labelled' : ''}"><i class="jump-cool"></i>${v.btn ? `<span>${esc(v.btn)}</span>` : 'A<small>hop</small>'}</button>` : ''}
       </div>`;
     const send = throttle((x, y) => this.send({ t: 'joy', x: +x.toFixed(2), y: +y.toFixed(2) }), 50);
     createJoystick(this.main.querySelector('.stick-area'), send);
@@ -464,14 +474,29 @@ export class Controller {
     if (jb) {
       jb.onpointerdown = (e) => {
         e.preventDefault();
+        const cool = this.view?.cool || 0;
+        if (cool && performance.now() < (this.coolUntil || 0)) return;
         jb.classList.add('down');
         vibrate(15);
         this.send({ t: 'btn', b: 'a', down: true });
+        if (cool) {
+          // Show the cooldown sweeping round the button; the host enforces it too.
+          this.coolUntil = performance.now() + cool * 1000;
+          jb.style.setProperty('--cool', `${cool}s`);
+          jb.classList.remove('cooling');
+          void jb.offsetWidth;
+          jb.classList.add('cooling');
+        }
       };
       const up = () => jb.classList.remove('down');
       jb.onpointerup = up;
       jb.onpointercancel = up;
     }
+  }
+
+  updateJoystick(v) {
+    const t = this.main.querySelector('.pad-text');
+    if (t && t.textContent !== (v.text || '')) t.textContent = v.text || '';
   }
 
   mgMash(v) {

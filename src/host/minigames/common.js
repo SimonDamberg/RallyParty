@@ -3,7 +3,7 @@ import { addSky, addSunLights, clamp } from '../engine.js';
 import { createCar, faceTowards } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { asphaltTexture, bannerTexture } from '../world/textures.js';
+import { asphaltTexture, bannerTexture, glowTexture } from '../world/textures.js';
 import { lawnMaterial } from '../world/worlds/flora.js';
 
 /**
@@ -261,3 +261,202 @@ export function addBoards(scene, { z = -16, from = -20, to = 20, y = 0.7, words 
   }
 }
 const M_BACK = new THREE.MeshStandardMaterial({ color: '#222024', roughness: 0.8 });
+
+// ---------------------------------------------------------------------------
+// Juice: particles, confetti, camera shake.
+
+/**
+ * A pool of camera-facing sprites for sparks, dust, splashes and smoke.
+ * emit({ pos, vel, spread, color, size, grow, life, gravity, drag, count, additive })
+ */
+export function makeParticles(scene, { max = 240 } = {}) {
+  const tex = glowTexture();
+  const pool = [];
+  const live = [];
+  const get = (additive) => {
+    let s = pool.find((x) => x.userData.additive === additive);
+    if (s) pool.splice(pool.indexOf(s), 1);
+    else if (live.length + pool.length < max) {
+      s = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }),
+      );
+      s.userData.additive = additive;
+      s.userData.v = new THREE.Vector3();
+      scene.add(s);
+    } else {
+      s = live.shift();
+      s.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+      s.userData.additive = additive;
+    }
+    return s;
+  };
+  return {
+    emit({ pos, vel = { x: 0, y: 0, z: 0 }, spread = 1, color = '#ffffff', size = 0.5, grow = 1, life = 0.8, gravity = 0, drag = 1.5, count = 1, additive = false, opacity = 1 }) {
+      for (let i = 0; i < count; i++) {
+        const s = get(additive);
+        s.visible = true;
+        s.position.set(pos.x + (Math.random() - 0.5) * 0.2, pos.y + (Math.random() - 0.5) * 0.2, pos.z + (Math.random() - 0.5) * 0.2);
+        s.userData.v.set(
+          vel.x + (Math.random() - 0.5) * 2 * spread,
+          vel.y + (Math.random() - 0.5) * 2 * spread,
+          vel.z + (Math.random() - 0.5) * 2 * spread,
+        );
+        s.material.color.set(color);
+        s.material.opacity = opacity;
+        Object.assign(s.userData, { life, age: 0, size: size * (0.7 + Math.random() * 0.6), grow, gravity, drag, opacity });
+        s.scale.setScalar(s.userData.size);
+        live.push(s);
+      }
+    },
+    update(dt) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const s = live[i];
+        const u = s.userData;
+        u.age += dt;
+        if (u.age >= u.life) {
+          s.visible = false;
+          live.splice(i, 1);
+          pool.push(s);
+          continue;
+        }
+        u.v.y -= u.gravity * dt;
+        u.v.multiplyScalar(Math.exp(-u.drag * dt));
+        s.position.addScaledVector(u.v, dt);
+        const k = u.age / u.life;
+        s.scale.setScalar(u.size * (1 + (u.grow - 1) * k));
+        s.material.opacity = u.opacity * (1 - k) * Math.min(1, u.age * 12);
+      }
+    },
+  };
+}
+
+/** Fluttering confetti (one instanced mesh). burst(pos, colors, count). */
+export function makeConfetti(scene, max = 260) {
+  const mesh = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.16, 0.26),
+    new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }),
+    max,
+  );
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  scene.add(mesh);
+  const bits = [];
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const s = new THREE.Vector3(1, 1, 1);
+  const col = new THREE.Color();
+  return {
+    burst(pos, colors = [palette.gold[400], palette.ivory, palette.brand[500]], count = 80, power = 7) {
+      for (let i = 0; i < count; i++) {
+        if (bits.length >= max) bits.shift();
+        const a = Math.random() * Math.PI * 2;
+        const up = 0.6 + Math.random() * 0.8;
+        bits.push({
+          p: new THREE.Vector3(pos.x, pos.y, pos.z),
+          v: new THREE.Vector3(Math.cos(a) * power * 0.5 * Math.random(), power * up, Math.sin(a) * power * 0.5 * Math.random()),
+          r: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+          w: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+          c: colors[i % colors.length],
+          life: 3 + Math.random() * 1.5,
+        });
+      }
+    },
+    update(dt) {
+      let k = 0;
+      for (let i = bits.length - 1; i >= 0; i--) {
+        const b = bits[i];
+        b.life -= dt;
+        if (b.life <= 0) {
+          bits.splice(i, 1);
+          continue;
+        }
+        b.v.y -= 9 * dt;
+        b.v.multiplyScalar(Math.exp(-2.2 * dt));
+        if (b.v.y < -1.6) b.v.y = -1.6; // flutter down
+        b.p.addScaledVector(b.v, dt);
+        b.p.x += Math.sin(b.life * 5 + i) * dt * 0.6;
+        b.r.addScaledVector(b.w, dt);
+        q.setFromEuler(e.set(b.r.x, b.r.y, b.r.z));
+        s.setScalar(Math.min(1, b.life * 2));
+        mesh.setMatrixAt(k, m.compose(b.p, q, s));
+        mesh.setColorAt(k, col.set(b.c));
+        k++;
+      }
+      mesh.count = k;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    },
+  };
+}
+
+/** Camera shake: kick(amount) on impacts; offset(dt) gives this frame's offset to add. */
+export function makeShake() {
+  let amp = 0;
+  const o = new THREE.Vector3();
+  return {
+    kick(a) {
+      amp = Math.min(1.2, Math.max(amp, a));
+    },
+    offset(dt) {
+      amp *= Math.exp(-dt * 7);
+      if (amp < 0.002) return o.set(0, 0, 0);
+      return o.set((Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp, (Math.random() - 0.5) * amp * 0.5);
+    },
+  };
+}
+
+/** A big flat sign: a canvas texture on a plane (for words and symbols in 3D). */
+export function textSign(text, { w = 4, h = 1.2, bg = palette.carbon[900], fg = palette.ivory, font = 'italic 800 84px Saira, sans-serif', px = 512 } = {}) {
+  const c = document.createElement('canvas');
+  c.width = px;
+  c.height = Math.round((px * h) / w);
+  const g = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const draw = (t, colors = {}) => {
+    g.fillStyle = colors.bg || bg;
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = colors.fg || fg;
+    g.font = font;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(t, c.width / 2, c.height / 2 + 4);
+    tex.needsUpdate = true;
+  };
+  draw(text);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+  mesh.userData.draw = draw;
+  return mesh;
+}
+
+// ---------------------------------------------------------------------------
+// Rules helpers.
+
+/** Two-player teams when the count splits evenly into pairs (4 or 6 drivers); otherwise null. */
+export function pairTeams(players) {
+  const n = players.length;
+  if (n !== 4 && n !== 6) return null;
+  const order = [...players].sort(() => Math.random() - 0.5);
+  const teams = [];
+  for (let i = 0; i < n; i += 2) teams.push([order[i], order[i + 1]]);
+  return teams;
+}
+
+/** Spread placements for "points" games: [{ id, value, label }] → ranked with ties on equal points. */
+export function rankPoints(players, points, tiebreak = () => 0, label = (p) => `${points[p.id]} pts`) {
+  return rankBy(
+    players.map((p) => ({ id: p.id, value: (points[p.id] || 0) * 1000 + tiebreak(p), label: label(p) })),
+    true,
+  );
+}
+
+/** Seconds as "3.42s". */
+export const secs = (t) => `${t.toFixed(2)}s`;
+
+/** Driver chips for the HUD with a custom value per player. */
+export function chipsHud(players, value, cls = () => '') {
+  return `<div class="mg-scores">${players
+    .map((p) => `<div class="mg-score ${cls(p)}" style="--c:${p.color}"><span>${esc(p.name)}</span><b>${value(p)}</b></div>`)
+    .join('')}</div>`;
+}

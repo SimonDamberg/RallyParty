@@ -103,3 +103,12 @@ export const ROUND_OPTIONS = [3, 5, 8, 10, 15];
 
 /** Coins awarded by finishing place in a minigame (index 0 = 1st place). */
 export const MINIGAME_PRIZES = [10, 6, 3, 1, 0, 0];
+
+/** Race flags used by Marshal Says (phone buttons and the marshal's flags). */
+export const FLAGS = [
+  { id: 'green', name: 'Green', hex: palette.flag.green },
+  { id: 'yellow', name: 'Yellow', hex: palette.flag.yellow },
+  { id: 'red', name: 'Red', hex: palette.flag.red },
+  { id: 'blue', name: 'Blue', hex: palette.flag.blue },
+  { id: 'chequered', name: 'Chequered', hex: '#f4f1ec' },
+];

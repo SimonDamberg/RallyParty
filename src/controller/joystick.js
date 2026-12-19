@@ -26,7 +26,11 @@ export function createJoystick(el, onChange) {
   el.addEventListener('pointerdown', (e) => {
     if (active !== null) return;
     active = e.pointerId;
-    el.setPointerCapture(e.pointerId);
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer already released */
+    }
     const r = base.getBoundingClientRect();
     radius = r.width / 2 - 10;
     center = { x: r.left + r.width / 2, y: r.top + r.height / 2 };

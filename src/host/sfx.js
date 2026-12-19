@@ -36,6 +36,35 @@ function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = 
   o.stop(t0 + dur + 0.02);
 }
 
+let noiseBuf = null;
+/** A burst of filtered noise: splashes, crashes, gravel, air guns. */
+function noise(dur, { vol = 0.3, freq = 1200, q = 0.8, slide = 0, type = 'bandpass', delay = 0 } = {}) {
+  if (!ctx) return;
+  if (!noiseBuf) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const t0 = ctx.currentTime + delay;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t0);
+  if (slide) f.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  src.connect(f).connect(g).connect(master);
+  src.start(t0, Math.random() * 0.5);
+  src.stop(t0 + dur + 0.02);
+}
+
+// Pace-note pitches (a bright major chord, like a memory toy).
+const NOTE_HZ = [523, 659, 784, 1047];
+
 export const sfx = {
   hop: () => tone(520, 0.08, { type: 'triangle', slide: 300, vol: 0.2 }),
   tick: () => tone(900, 0.03, { type: 'square', vol: 0.08 }),
@@ -57,4 +86,34 @@ export const sfx = {
   trophy: () =>
     [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.22, delay: i * 0.1 })),
   thud: () => tone(120, 0.25, { type: 'sine', slide: -60, vol: 0.4 }),
+  // --- minigame extras
+  whistle: () => {
+    tone(2100, 0.12, { type: 'sine', vol: 0.18 });
+    tone(2300, 0.22, { type: 'sine', vol: 0.18, delay: 0.13 });
+  },
+  buzz: () => tone(150, 0.32, { type: 'sawtooth', vol: 0.2 }),
+  ding: () => tone(1568, 0.16, { type: 'triangle', vol: 0.18 }),
+  click: () => tone(1200, 0.025, { type: 'square', vol: 0.06 }),
+  note: (n) => tone(NOTE_HZ[n % 4], 0.22, { type: 'triangle', vol: 0.24 }),
+  boost: () => {
+    tone(220, 0.25, { type: 'sawtooth', slide: 500, vol: 0.12 });
+    noise(0.25, { vol: 0.12, freq: 900, slide: 1800 });
+  },
+  splash: () => {
+    noise(0.6, { vol: 0.35, freq: 900, slide: -600, q: 0.6 });
+    tone(180, 0.2, { type: 'sine', slide: -90, vol: 0.25 });
+  },
+  crash: () => {
+    noise(0.45, { vol: 0.4, freq: 600, slide: -400, q: 0.5 });
+    tone(90, 0.3, { type: 'square', slide: -40, vol: 0.18 });
+  },
+  gun: () => {
+    // pit-stop wheel gun: a short buzzing rattle
+    for (let i = 0; i < 5; i++) noise(0.05, { vol: 0.22, freq: 2600, q: 3, delay: i * 0.045 });
+  },
+  clunk: () => tone(160, 0.09, { type: 'square', slide: -60, vol: 0.2 }),
+  rev: () => tone(110, 0.5, { type: 'sawtooth', slide: 260, vol: 0.12 }),
+  whoosh: () => noise(0.7, { vol: 0.3, freq: 300, slide: 2600, q: 0.7 }),
+  pop: () => tone(700, 0.06, { type: 'triangle', slide: 400, vol: 0.18 }),
+  reveal: () => [392, 523, 659].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.2, delay: i * 0.06 })),
 };

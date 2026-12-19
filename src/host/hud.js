@@ -119,6 +119,9 @@ export class Hud {
   }
 
   mg(html) {
+    // Minigames redraw their strip every frame; only touch the DOM when it changed.
+    if (html === this._mgHtml) return;
+    this._mgHtml = html;
     this.el.mg.innerHTML = html;
   }
 

@@ -56,7 +56,17 @@ function landing() {
     </div>`;
 }
 
-if (params.has('room')) startController(params.get('room'));
+async function startFunLab() {
+  // Fun lab (tools/funlab): headless minigame simulations with bots, no rendering.
+  document.body.className = 'host-mode';
+  app.innerHTML = '<p style="padding:24px">Fun lab ready.</p>';
+  const [{ preloadVehicles }, lab] = await Promise.all([import('./host/world/vehicles.js'), import('./host/lab/funlab.js')]);
+  await preloadVehicles();
+  window.__funlab = lab;
+}
+
+if (params.has('funlab')) startFunLab();
+else if (params.has('room')) startController(params.get('room'));
 else if (params.has('join')) startController('');
 else if (params.has('host')) startHost();
 else landing();

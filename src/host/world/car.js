@@ -234,6 +234,9 @@ function animateVehicle(root, body, kit, player, { label, labelScale }) {
   const smoke = createSmoke(root);
   let lastYaw = 0;
   root.userData.state = state;
+  root.userData.wheels = wheels; // [{ spin, r }] for minigames that need the wheel layout
+  root.userData.body = body;
+  root.userData.twoWheeler = twoWheeler;
   root.userData.tick = (dt, t) => {
     // wheel spin from movement speed
     const roll = state.moving * 16 * dt;

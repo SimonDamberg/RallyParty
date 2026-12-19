@@ -77,6 +77,31 @@ export function checkerTexture(cells = 8) {
   });
 }
 
+/** Race flags: green, yellow, red, blue, chequered, black. */
+export function flagTexture(kind) {
+  return canvasTex('flag-' + kind, 192, 128, (g, w, h) => {
+    const solid = { green: palette.flag.green, yellow: palette.flag.yellow, red: palette.flag.red, blue: palette.flag.blue, black: '#111014' };
+    if (kind === 'chequered') {
+      const s = w / 6;
+      for (let y = 0; y < 4; y++)
+        for (let x = 0; x < 6; x++) {
+          g.fillStyle = (x + y) % 2 ? '#141416' : '#f4f1ec';
+          g.fillRect(x * s, y * (h / 4), s, h / 4);
+        }
+    } else {
+      g.fillStyle = solid[kind] || '#888';
+      g.fillRect(0, 0, w, h);
+    }
+    // a soft fold shading so the flag reads as cloth
+    const grd = g.createLinearGradient(0, 0, w, 0);
+    grd.addColorStop(0, 'rgba(0,0,0,.18)');
+    grd.addColorStop(0.5, 'rgba(255,255,255,.08)');
+    grd.addColorStop(1, 'rgba(0,0,0,.1)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, w, h);
+  });
+}
+
 /** Black and yellow hazard chevrons. */
 export function hazardTexture() {
   return canvasTex('hazard', 128, 128, (g, w, h) => {

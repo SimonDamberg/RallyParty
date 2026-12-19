@@ -6,3 +6,4 @@ dist
 .env*.local
 scratch/
 tools/worldlab/out/
+tools/funlab/out/
