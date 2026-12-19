@@ -65,7 +65,15 @@ async function startFunLab() {
   window.__funlab = lab;
 }
 
+async function startAnna() {
+  // ?anna: the race director's 3D turntable and 2D poses
+  document.body.className = 'host-mode';
+  const { startAnnaViewer } = await import('./host/annaViewer.js');
+  startAnnaViewer(app, params);
+}
+
 if (params.has('funlab')) startFunLab();
+else if (params.has('anna')) startAnna();
 else if (params.has('room')) startController(params.get('room'));
 else if (params.has('join')) startController('');
 else if (params.has('host')) startHost();

@@ -24,6 +24,10 @@ everyone else drives from their **phone**. No app install, no accounts.
 - Every player designs **their own vehicle** in the phone garage: a Formula car, a classic
   camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
   livery, number and helmet choices
+- **Boten Anna**, the race director, hosts the whole show: a boxy robot with big indigo eyes, a
+  keyboard-grille mouth and a red bow tie. She waves from the infield in the lobby, starts the race
+  from beside the gantry, comments on rolls, trophies and hazards, explains every minigame,
+  congratulates the winners and presents the champion on the podium (see [Boten Anna](#boten-anna))
 - Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/); no game server needed
 - 2–6 drivers, 3–15 rounds, 13 minigames, each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
@@ -82,6 +86,30 @@ The new nine came from [`docs/minigame-ideas.md`](docs/minigame-ideas.md), a ran
 original ideas based on research into the most-loved Mario Party and LEGO Party! minigames and
 Wordle-style daily games.
 
+## Boten Anna
+
+Boten Anna is the game's race director and host, in the role a mascot like a board game's
+top-hatted banker plays: she runs the show and talks to the players.
+
+- **3D model** (`src/host/world/anna.js`): built in code from primitives with ink outlines
+  (inverted hulls), so she keeps the flat, hand-drawn look of her original art. She has poses
+  (`wave`, `cheer`, `point`, `present`, `think`, `shrug`), blinks, turns her head to look at
+  things, and her keyboard mouth lights up like a level meter while she talks.
+- **2D art** (`src/shared/annaSvg.js`): the same character as an SVG, full body in every pose or
+  head only, with CSS animations for blinking, waving and the talking mouth. Used on the host's
+  panels and on the phones.
+- **Lines** (`src/host/annaLines.js`): what she says, in pools per moment (joins, the start,
+  rolls, trophies, spaces, minigames, the finale), English with a few Swedish touches. Edit or add
+  lines there; `{name}`-style slots are filled in.
+- **On the host** `HostGame.say(key, vars, {pose, pinned})` shows a line. When the 3D Anna is in
+  shot (lobby, race start, podium) the speech bubble is pinned over her head and she animates;
+  otherwise the 2D Anna pops up in the bottom-right corner. She also presents the rules on every
+  minigame intro and the winner on the results.
+- **On the phones** she greets players on the join form and talks on the waiting, rules, results
+  and game-over screens.
+- **Viewer:** open `?anna` for a turntable of the 3D model with pose buttons and a gallery of the
+  2D poses (`&pose=cheer`, `&still`, `&cam=face`).
+
 ## Brand & palette
 
 The look is built around burgundy **`#830017`**, with warm carbon neutrals and a gold accent for
@@ -130,6 +158,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&world=riviera` | Start in this world (`riviera`, `alpine`, `uppsala`); otherwise the last one picked (Alpine the first time) |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
+| `?anna` | Boten Anna viewer: the 3D model on a turntable with pose buttons, and her 2D poses |
 | `&fx=low` | Low graphics: no bloom/post-processing, smaller shadow maps, fewer trees and a coarser terrain (for weak laptops) |
 
 Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
@@ -146,10 +175,13 @@ src/
     palette.js            brand colour tokens
     constants.js          car paints, liveries, tyres, prizes, limits, car validation
     carSvg.js             2D side-view car (avatars, garage preview) + UI icons
+    annaSvg.js            Boten Anna as SVG: every pose, or head only
   host/
     game.js               the authoritative game state machine (lobby → turns → minigames → finale)
     engine.js             renderer, post-processing, sky, frame loop, game-time tweens/waits
-    hud.js                2D overlay UI (lobby, timing tower, banners, results)
+    hud.js                2D overlay UI (lobby, timing tower, banners, results, Anna's speech bubble)
+    annaLines.js          what Boten Anna says, per moment
+    annaViewer.js         the ?anna viewer page
     sfx.js                tiny synthesized sound effects
     world/circuit.js      the circuit layout: control points, spline, space positions, pit-lane shortcut
     world/board.js        the board: space graph, track, pit lane, grandstands, fan zone, trophy, dice block
@@ -172,6 +204,7 @@ src/
     world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK
     world/textures.js     procedural canvas textures (asphalt, kerbs, pads, banners, facades…)
     world/podium.js       the championship podium
+    world/anna.js         Boten Anna, the race director, in 3D
     minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
     lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)

@@ -2587,3 +2587,333 @@ body.pad-mode {
 .rl-side .mg-note {
   font-size: 0.85em;
 }
+
+/* ?anna viewer */
+.anna-viewer {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 520px;
+}
+.av-stage {
+  position: relative;
+  overflow: hidden;
+}
+.av-side {
+  background: var(--carbon-900);
+  padding: 20px;
+  overflow: auto;
+}
+.av-side h1 {
+  margin: 0 0 12px;
+  font-style: italic;
+}
+.av-side h1 small {
+  display: block;
+  font-size: 0.45em;
+  color: var(--gold-300);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.av-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.av-buttons .btn {
+  padding: 6px 12px;
+  font-size: 0.85em;
+}
+.av-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.av-gallery figure {
+  margin: 0;
+  background: var(--carbon-800);
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.av-gallery figcaption {
+  font-size: 0.75em;
+  color: var(--text-muted);
+}
+
+/* ---------- Boten Anna, the race director ---------- */
+/* Shared SVG animations: blinking eyes, the keyboard mouth while talking, the wave. */
+.anna .anna-eye {
+  animation: annaBlink 4.6s infinite;
+}
+.anna .anna-eye + .anna-eye {
+  animation-delay: 0.03s;
+}
+@keyframes annaBlink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+.anna.talking .anna-keys .k {
+  animation: annaKey 0.32s steps(2, jump-none) infinite alternate;
+}
+.anna.talking .anna-keys .k1,
+.anna.talking .anna-keys .k5,
+.anna.talking .anna-keys .k9 {
+  animation-delay: -0.11s;
+}
+.anna.talking .anna-keys .k2,
+.anna.talking .anna-keys .k7,
+.anna.talking .anna-keys .k10 {
+  animation-delay: -0.21s;
+  animation-duration: 0.26s;
+}
+.anna.talking .anna-keys .k3,
+.anna.talking .anna-keys .k6,
+.anna.talking .anna-keys .k11 {
+  animation-duration: 0.4s;
+}
+@keyframes annaKey {
+  from {
+    fill: #f4f2ee;
+  }
+  to {
+    fill: #5d5a66;
+  }
+}
+.anna .anna-fore.waving {
+  animation: annaWave 0.9s ease-in-out infinite alternate;
+}
+@keyframes annaWave {
+  from {
+    transform: rotate(-16deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+.anna.talking .anna-head {
+  animation: annaNod 0.5s ease-in-out infinite alternate;
+  transform-origin: 120px 150px;
+}
+@keyframes annaNod {
+  to {
+    transform: rotate(-1.8deg) translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anna *,
+  .anna.talking .anna-head {
+    animation: none !important;
+  }
+}
+
+/* Host overlay: Anna in the bottom-right corner, or just her bubble pinned over the 3D Anna. */
+.anna-host {
+  position: absolute;
+  right: 14px;
+  bottom: 6px;
+  display: flex;
+  align-items: flex-end;
+  max-width: min(560px, 52vw);
+  z-index: 5;
+  transform-origin: 100% 100%;
+}
+.anna-host[hidden] {
+  display: none;
+}
+.anna-host.pop {
+  animation: annaIn 0.32s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.anna-host.out {
+  animation: annaOut 0.26s ease-in forwards;
+}
+@keyframes annaIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+  }
+}
+@keyframes annaOut {
+  to {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+}
+.anna-fig {
+  flex: none;
+  line-height: 0;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+}
+.anna-fig svg {
+  width: clamp(104px, 9.5vw, 158px);
+  height: auto;
+}
+.anna-bubble,
+.anna-says-text {
+  position: relative;
+  background: var(--ivory);
+  color: var(--carbon-900);
+  border-radius: 16px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(131, 0, 23, 0.14);
+}
+.anna-bubble {
+  margin: 0 -6px clamp(110px, 11vw, 170px) 0;
+  padding: 10px 18px 12px;
+  font-weight: 600;
+  font-size: 1.12em;
+  line-height: 1.3;
+}
+.anna-bubble::after {
+  /* tail pointing at Anna's head */
+  content: '';
+  position: absolute;
+  right: -8px;
+  bottom: 18px;
+  border: 10px solid transparent;
+  border-left: 16px solid var(--ivory);
+  border-right: 0;
+}
+.anna-bubble p {
+  margin: 0;
+}
+.anna-bubble .rest {
+  visibility: hidden;
+}
+.anna-tag {
+  display: block;
+  font-size: 0.62em;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--brand-600);
+  margin-bottom: 1px;
+}
+/* Pinned over the 3D model: the point is the top of her head. */
+.anna-host.anchored {
+  right: auto;
+  bottom: auto;
+  /* sized by its text, not by the room left between the point and the screen edge */
+  width: max-content;
+  max-width: min(380px, 34vw);
+  translate: -50% calc(-100% - 14px);
+  transform-origin: 50% 100%;
+}
+.anna-host.anchored .anna-fig {
+  display: none;
+}
+.anna-host.anchored .anna-bubble {
+  margin: 0;
+}
+.anna-host.anchored .anna-bubble::after {
+  right: auto;
+  left: calc(50% - 10px);
+  bottom: -14px;
+  border: 10px solid transparent;
+  border-top: 16px solid var(--ivory);
+  border-bottom: 0;
+}
+
+/* Anna inside a panel: figure plus a bubble (minigame rules, results). */
+.anna-says {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  max-width: 720px;
+  margin: 12px auto 14px;
+}
+.anna-says-fig {
+  flex: none;
+  line-height: 0;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.4));
+}
+.anna-says-text {
+  margin: 0;
+  padding: 12px 18px;
+  text-align: left;
+  font-weight: 600;
+}
+.anna-says-text::before {
+  content: '';
+  position: absolute;
+  left: -15px;
+  top: calc(50% - 10px);
+  border: 10px solid transparent;
+  border-right: 16px solid var(--ivory);
+  border-left: 0;
+}
+.mg-how.anna-says-text {
+  color: var(--carbon-900);
+  max-width: 540px;
+  font-size: 1.12em;
+}
+.anna-says.compact {
+  justify-content: flex-start;
+  margin: 4px 0 8px;
+  gap: 14px;
+}
+.anna-says.compact .anna-says-fig {
+  margin: -6px 0 -10px;
+}
+.anna-says.compact .anna-says-text {
+  font-size: 1.1em;
+  font-weight: 700;
+}
+
+/* Anna on the phones: head (or full figure) plus a speech bubble. */
+.anna-tip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(400px, 92vw);
+  text-align: left;
+}
+.anna-tip-fig {
+  flex: none;
+  line-height: 0;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+}
+.anna-tip p {
+  position: relative;
+  margin: 0;
+  background: var(--ivory);
+  color: var(--carbon-900);
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.screen .anna-tip p {
+  font-size: 16px;
+}
+.anna-tip p::before {
+  content: '';
+  position: absolute;
+  left: -13px;
+  top: calc(50% - 8px);
+  border: 8px solid transparent;
+  border-right: 14px solid var(--ivory);
+  border-left: 0;
+}
+/* on phones she talks for a few seconds, then just blinks */
+.anna-tip .anna.talking .anna-keys .k {
+  animation-iteration-count: 9;
+}
+.anna-tip .anna.talking .anna-head {
+  animation-iteration-count: 6;
+}
+.join-form .anna-tip {
+  margin: -4px auto 4px;
+}
+.mg-intro-screen .anna-tip {
+  margin: 4px 0;
+}

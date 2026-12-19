@@ -8,8 +8,11 @@ const SLOT_X = [0, -3.2, 3.2, -6.4, 6.4, 9.6];
 const HEIGHTS = [1.8, 1.25, 0.8, 0.35, 0.35, 0.35];
 const CONFETTI = [palette.brand[600], palette.brand[400], palette.gold[400], palette.gold[300], palette.ivory, '#ffffff'];
 
-/** Championship podium: stepped blocks, the cars on top, spotlights and ticker-tape. */
-export function createPodium(engine, rows) {
+/**
+ * Championship podium: stepped blocks, the cars on top, spotlights and ticker-tape.
+ * Pass `anna` (the race director) to have her present the champion beside the steps.
+ */
+export function createPodium(engine, rows, { anna = null } = {}) {
   const { scene, camera, lights } = makeScene({ sky: palette.carbon[950], fog: false, shadowSize: 14 });
   scene.userData.envIntensity = 0.45;
   lights.hemi.intensity = 0.35;
@@ -122,11 +125,27 @@ export function createPodium(engine, rows) {
 
   const n = rows.length;
   const dist = 11.5 + Math.max(0, n - 3) * 1.6;
+
+  // Anna stands beside the steps on whichever side has more room, turned to the cameras.
+  if (anna) {
+    const used = rows.map((_, i) => SLOT_X[i] ?? i * 3.2);
+    const right = Math.max(...used);
+    const left = Math.min(...used);
+    const x = right <= -left ? right + 2.6 : left - 2.6;
+    anna.position.set(x, 0, -0.3);
+    anna.rotation.set(0, Math.atan2(-x * 0.6, dist), 0);
+    anna.scale.setScalar(0.85);
+    anna.visible = true;
+    anna.userData.look(new THREE.Vector3(0, HEIGHTS[0] + 1, 0));
+    anna.userData.pose('present', 5);
+    scene.add(anna);
+  }
   camera.position.set(0, 4.6, dist);
   camera.lookAt(0, 2.4, 0);
 
   const off = engine.onUpdate((dt, t) => {
     for (const c of cars) c.userData.tick(dt, t);
+    anna?.userData.tick(dt, t);
     parts.forEach((c, i) => {
       c.p.y -= dt * 1.6 * c.s;
       c.p.x += Math.sin(t * 2 + i) * dt * 0.6;

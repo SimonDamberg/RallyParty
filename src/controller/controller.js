@@ -3,11 +3,19 @@ import { createJoystick, throttle } from './joystick.js';
 import { pads } from './pads.js';
 import { ROUND_OPTIONS, CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
+import { annaSvg } from '../shared/annaSvg.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const avatar = (me, width = 64) => (me?.car ? `<span class="avatar-car">${carSvg(me.car, { width })}</span>` : '');
+
+/** Boten Anna, the race director, saying `text` from the phone screen. */
+const annaSays = (text, { pose = null, width = 64 } = {}) =>
+  `<div class="anna-tip${pose ? ' full' : ''}">
+    <span class="anna-tip-fig">${pose ? annaSvg({ pose, width, talking: true }) : annaSvg({ head: true, width, talking: true })}</span>
+    <p>${esc(text)}</p>
+  </div>`;
 
 const GARAGE_TABS = [
   { id: 'type', name: 'Vehicle' },
@@ -80,7 +88,7 @@ export class Controller {
     this.main.innerHTML = `
       <form class="join-form">
         <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
-        ${error ? `<div class="error">${esc(error)}</div>` : ''}
+        ${error ? `<div class="error">${esc(error)}</div>` : annaSays("Hej! I'm Boten Anna, your race director. Type the room code from the big screen.", { pose: 'wave', width: 84 })}
         <label>Room code
           <input name="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters"
             placeholder="ABCD" value="${esc(this.code)}" required>
@@ -377,7 +385,7 @@ export class Controller {
       <div class="screen center wait-screen" style="--accent:${v.color || 'var(--ivory)'}">
         ${avatar(this.me, 200)}
         <h2>${esc(v.title || 'Hang tight')}</h2>
-        <p class="muted">${esc(v.text || 'Watch the big screen!')}</p>
+        ${annaSays(v.text || 'Watch the big screen!')}
       </div>`;
   }
 
@@ -440,7 +448,7 @@ export class Controller {
       <div class="screen center mg-intro-screen">
         <div class="kicker">Minigame</div>
         <h2>${esc(v.name)}</h2>
-        <p>${esc(v.howTo)}</p>
+        ${annaSays(v.howTo, { pose: 'present', width: 78 })}
         <p class="controls-hint">${esc(v.controls)}</p>
         <button class="btn gold big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Ready' : "I'm ready!"}</button>
       </div>`;
@@ -587,6 +595,7 @@ export class Controller {
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
         ${v.prize ? `<div class="prize">+${v.prize} ${icons.coin}</div>` : ''}
+        ${v.anna ? annaSays(v.anna, v.title === 'Victory!' ? { pose: 'cheer', width: 74 } : {}) : ''}
       </div>`;
   }
 
@@ -597,6 +606,7 @@ export class Controller {
         <div class="big-avatar ${v.place === 0 ? 'winner' : ''}">${avatar(this.me, 220)}</div>
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
+        ${annaSays(v.place === 0 ? 'Grattis, champion! I knew you could do it.' : 'Good race! See you on the grid next time.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
         ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">Waiting for the VIP…</p>'}
       </div>`;
     const again = this.main.querySelector('.again');

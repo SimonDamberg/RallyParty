@@ -4,6 +4,9 @@ import { Board, DiceBlock } from './world/board.js';
 import { createCar, faceTowards } from './world/car.js';
 import { BOARD_CAR_SCALE } from './world/board.js';
 import { createPodium } from './world/podium.js';
+import { createAnna } from './world/anna.js';
+import { TRACK_W } from './world/circuit.js';
+import { line } from './annaLines.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal } from './hud.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
@@ -23,6 +26,13 @@ import {
 
 const params = new URLSearchParams(location.search);
 const START_COINS = 10;
+const ANNA_SCALE = 0.9;
+// Where Anna stands for each shot, from the start line: [along the straight, outwards],
+// and where that shot's camera roughly sits, so she can face it.
+const ANNA_SPOTS = {
+  lobby: { at: [-7, -5.2], cam: [7.5, 3.8] }, // on the infield grass, behind the grid
+  lights: { at: [5.5, 5], cam: [-7.8, 2.5] }, // just past the gantry, outside the track
+};
 
 /**
  * The host is authoritative: it owns all game state, renders the 3D world,
@@ -37,6 +47,11 @@ export class HostGame {
     this.board = new Board(world);
     this.dice = new DiceBlock();
     this.board.scene.add(this.dice.mesh);
+    // Boten Anna, the race director, stands by the start line.
+    this.anna = createAnna();
+    this.anna.scale.setScalar(ANNA_SCALE);
+    this.board.scene.add(this.anna);
+    this.placeAnna('lobby');
     this.engine.setView(this.board.scene, this.board.camera);
 
     this.players = [];
@@ -56,6 +71,7 @@ export class HostGame {
       if (this.camFollow) this.board.camTarget.copy(this.camFollow.position);
       this.board.update(dt, t);
       this.dice.update(dt, t);
+      this.anna.userData.tick(dt, t);
       for (const p of this.players) p.mesh?.userData.tick(dt, t);
     });
 
@@ -188,6 +204,9 @@ export class HostGame {
     ch.send({ t: 'welcome', pid: p.id, code: this.code });
     sfx.join();
     p.mesh.userData.cheer(1);
+    this.say('join', { name }, { pinned: true, pose: 'wave' });
+    this.anna.userData.look(p.mesh.position);
+    setTimeout(() => this.anna.userData.look(null), 2500);
     this.refreshLobby();
   }
 
@@ -254,10 +273,75 @@ export class HostGame {
   }
 
   // =========================================================================
+  // Boten Anna
+
+  /** Stand Anna by the start straight, facing the camera of the given shot. */
+  placeAnna(spot = 'lobby') {
+    const { board, anna } = this;
+    const n = board.nodes[0];
+    const out = board._startOutward();
+    const { at, cam } = ANNA_SPOTS[spot] || ANNA_SPOTS.lobby;
+    const spotAt = (a, o) => n.pos.clone().addScaledVector(n.dir, a).addScaledVector(out, o).setY(0);
+    anna.position.copy(spotAt(...at));
+    const face = spotAt(...cam).sub(anna.position);
+    anna.rotation.set(0, Math.atan2(face.x, face.z), 0);
+    anna.userData.look(null);
+    anna.visible = true;
+  }
+
+  /**
+   * Screen point (px) just above the 3D Anna's head, or null when she is out of shot.
+   * With `settled`, for where the board camera is heading rather than where it is now.
+   */
+  annaScreenPoint(settled = false) {
+    const { engine, anna, board } = this;
+    if (!anna.visible || anna.parent !== engine.scene) return null;
+    let cam = engine.camera;
+    if (settled && engine.scene === board.scene) {
+      cam = this._annaCam ||= cam.clone();
+      cam.copy(engine.camera);
+      cam.position.copy(board.camTarget).add(board.camOffset);
+      cam.lookAt(board.camTarget);
+      cam.updateMatrixWorld();
+    }
+    const head = anna.localToWorld(new THREE.Vector3(0, 3.55, 0));
+    const v = head.project(cam);
+    if (v.z > 1 || Math.abs(v.x) > 0.95 || v.y > 0.98 || v.y < -0.9) return null;
+    const r = engine.renderer.domElement.getBoundingClientRect();
+    return { x: (v.x * 0.5 + 0.5) * r.width, y: (-v.y * 0.5 + 0.5) * r.height };
+  }
+
+  /**
+   * Anna says a line from annaLines.js. When the 3D Anna is in shot her bubble
+   * is pinned over her head and her mouth moves; otherwise she pops up in the
+   * corner of the screen. Returns the seconds the line stays up.
+   */
+  say(key, vars = {}, { pose = 'idle', ms, pinned = false } = {}) {
+    const text = line(key, vars);
+    this._saidAt = performance.now();
+    if (pinned && this.annaScreenPoint(true)) {
+      const secs = this.hud.say(text, { ms, at: () => this.annaScreenPoint() });
+      this.anna.userData.talk(Math.min(secs, 0.8 + text.length * 0.045));
+      if (pose !== 'idle') this.anna.userData.pose(pose, secs);
+      return secs;
+    }
+    return this.hud.say(text, { pose, ms });
+  }
+
+  // =========================================================================
   // Lobby
 
   showLobby() {
     this.phase = 'lobby';
+    // Anna welcomes the room, then chats every so often while it's quiet.
+    clearInterval(this._chat);
+    setTimeout(() => this.phase === 'lobby' && this.say('lobbyIdle', {}, { pinned: true, pose: 'wave' }), 900);
+    this._chat = setInterval(() => {
+      if (this.phase !== 'lobby') return clearInterval(this._chat);
+      if (performance.now() - (this._saidAt || 0) < 9000) return;
+      const count = this.players.filter((p) => p.connected).length;
+      this.say(count && Math.random() < 0.4 ? 'ready' : 'lobbyIdle', { count }, { pinned: true, pose: Math.random() < 0.5 ? 'wave' : 'present' });
+    }, 2500);
     this.hud.setRound(0);
     this.hud.renderPlayers(this.players, null, { hidden: true });
     this.hud.lobby({
@@ -308,7 +392,9 @@ export class HostGame {
       if (this.phase !== 'lobby') return;
       const old = this.board;
       this.board = new Board(world);
-      this.board.scene.add(this.dice.mesh);
+      this.board.scene.add(this.dice.mesh, this.anna);
+      this.placeAnna('lobby');
+      this.hud.hush();
       for (const p of this.players) {
         p.node = this.board.startNode;
         if (p.mesh) this.board.scene.add(p.mesh);
@@ -369,6 +455,9 @@ export class HostGame {
       return p.connected;
     });
     this.arrangeOnNode(this.board.startNode, true);
+    this.board.scene.add(this.anna);
+    this.anna.scale.setScalar(ANNA_SCALE);
+    this.placeAnna('lobby');
     this.engine.setView(this.board.scene, this.board.camera);
     this.board.orbit = 0.25;
     this.board.gridView();
@@ -388,6 +477,8 @@ export class HostGame {
     for (const p of this.players) if (!p.connected) this.board.scene.remove(p.mesh);
     this.players = active;
     this.phase = 'intro';
+    clearInterval(this._chat);
+    this.hud.hush();
     this.hud.hidePanel();
     this.board.orbit = 0;
     try {
@@ -422,9 +513,13 @@ export class HostGame {
     // Formation: five red lights, then lights out and away we go
     board.lightsView();
     board.orbit = 0;
+    this.placeAnna('lights');
     hud.banner('Grand Prix', `${this.players.length} driver${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
-    await engine.wait(1.6);
+    await engine.wait(0.5);
+    const welcome = this.say('start', { rounds: this.settings.rounds }, { pinned: true, pose: 'present' });
+    await engine.wait(Math.max(1.1, welcome - 0.6));
     hud.hideBanner();
+    this.say('lights', {}, { pinned: true, pose: 'point', ms: 4200 });
     for (let i = 1; i <= 5; i++) {
       board.setStartLights(i);
       sfx.countdown();
@@ -435,14 +530,17 @@ export class HostGame {
     sfx.go();
     board.cheering = true;
     hud.banner('Lights out!', 'And away we go');
+    this.say('lightsOut', {}, { pinned: true, pose: 'cheer', ms: 1700 });
     for (const p of this.players) p.mesh.userData.cheer(1.2);
     await engine.wait(1.6);
     board.cheering = false;
+    hud.hush();
     board.overview();
 
     // Turn order
     this.order = shuffle(this.players);
     hud.banner('Starting order', this.order.map((p, i) => `P${i + 1} ${p.name}`).join('   '));
+    this.say('order', { first: this.order[0].name }, { pose: 'present' });
     await engine.wait(2.5);
 
     // Reveal the trophy
@@ -450,6 +548,7 @@ export class HostGame {
     board.placeTrophy(firstTrophy);
     board.follow(board.nodes[firstTrophy].pos, true);
     hud.banner('Chase the trophy!', `Drive past it with ${TROPHY_COST} coins to buy it`);
+    this.say('trophy', { cost: TROPHY_COST }, { pose: 'point' });
     sfx.trophy();
     await engine.wait(2.8);
     hud.hideBanner();
@@ -459,6 +558,8 @@ export class HostGame {
       board.overview();
       const last = this.round === this.settings.rounds;
       hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${this.settings.rounds}`);
+      if (last) this.say('finalLap', {}, { pose: 'cheer' });
+      else if (this.round === 1 || Math.random() < 0.5) this.say('round', { round: this.round, total: this.settings.rounds }, { pose: 'wave' });
       sfx.go();
       await engine.wait(1.8);
       hud.hideBanner();
@@ -480,6 +581,7 @@ export class HostGame {
     this.camFollow = p.mesh;
     board.follow(p.mesh.position);
     hud.banner(`${p.name}'s turn`, p.connected ? 'Roll the dice from your phone' : '(offline · rolling automatically)');
+    if (Math.random() < 0.45) this.say('roll', { name: p.name }, { pose: 'point' });
 
     dice.start(10);
     const head = () => dice.mesh.position.copy(p.mesh.position).add(new THREE.Vector3(0, 2.9, 0));
@@ -491,6 +593,8 @@ export class HostGame {
     p.mesh.userData.cheer(0.6);
     await engine.tween(0.25, (k) => dice.mesh.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.5));
     hud.banner(`${p.name} rolled ${n}!`);
+    if (n >= 8) this.say('rolledHigh', { n, name: p.name }, { pose: 'cheer' });
+    else if (n <= 2) this.say('rolledLow', { n, name: p.name }, { pose: 'shrug' });
     this.sendView(p, { screen: 'wait', title: `You rolled ${n}!`, text: 'Driving…', color: p.color });
     await engine.wait(0.8);
     hud.hideBanner();
@@ -513,6 +617,7 @@ export class HostGame {
       let nextId = node.next[0];
       if (node.next.length > 1) {
         this.hud.banner('Which way?', `${p.name} is choosing…`);
+        this.say('choice', { name: p.name }, { pose: 'think' });
         const res = await this.ask(
           p,
           {
@@ -613,6 +718,7 @@ export class HostGame {
     const { engine, hud, board } = this;
     if (p.coins < TROPHY_COST) {
       hud.banner('Not enough coins!', `${p.name} needs ${TROPHY_COST} coins for the trophy`);
+      this.say('trophyPoor', { name: p.name, cost: TROPHY_COST }, { pose: 'shrug' });
       p.mesh.userData.sad(1.5);
       sfx.lose();
       await engine.wait(1.8);
@@ -639,6 +745,7 @@ export class HostGame {
       p.mesh.userData.cheer(2.5);
       board.cheering = true;
       hud.banner(`${p.name} takes the trophy!`, `That's ${p.trophies} so far`);
+      this.say('trophyBuy', { name: p.name }, { pose: 'cheer' });
       this.refreshPlayers();
       this.floatAt(p.mesh.position, '+1 trophy', '#F6D88E');
       await engine.wait(2.2);
@@ -648,6 +755,7 @@ export class HostGame {
       await engine.wait(0.6);
     } else {
       hud.banner(`${p.name} passes on the trophy`, '');
+      this.say('trophyPass', { name: p.name }, { pose: 'shrug' });
       await engine.wait(1.2);
     }
     hud.hideBanner();
@@ -662,6 +770,7 @@ export class HostGame {
     const from = board.trophy.position.clone();
     const to = board.nodes[next].pos.clone();
     hud.banner('The trophy is moving!', '');
+    this.say('trophyMove', {}, { pose: 'point' });
     this.camFollow = board.trophy;
     board.camOffset.set(0, 20, 22);
     await engine.tween(2.2, (k) => {
@@ -683,6 +792,7 @@ export class HostGame {
       case 'start':
       case 'boost':
         hud.banner('Boost!', `${p.name} +3 coins`);
+        if (Math.random() < 0.5) this.say('boost', { name: p.name }, { pose: 'cheer' });
         this.addCoins(p, 3);
         sfx.coin();
         p.mesh.userData.cheer(0.8);
@@ -690,6 +800,7 @@ export class HostGame {
         break;
       case 'penalty':
         hud.banner('Penalty!', `${p.name} −3 coins`);
+        if (Math.random() < 0.6) this.say('penalty', { name: p.name }, { pose: 'shrug' });
         this.addCoins(p, -3);
         sfx.lose();
         p.mesh.userData.sad(1.2);
@@ -710,6 +821,7 @@ export class HostGame {
     const { hud, engine, board } = this;
     sfx.lucky();
     p.mesh.userData.cheer(1.6);
+    this.say('radio', { name: p.name }, { pose: 'present' });
     const others = this.players.filter((o) => o !== p);
     const events = [
       () => {
@@ -737,6 +849,7 @@ export class HostGame {
   async hazardEvent(p) {
     const { hud, engine, board } = this;
     sfx.unlucky();
+    this.say('hazard', { name: p.name }, { pose: 'think' });
     const others = this.players.filter((o) => o !== p);
     const events = [
       async () => {
@@ -822,9 +935,11 @@ export class HostGame {
     this.camFollow = null;
     this.board.overview();
     hud.banner('Minigame time!', '');
+    this.say('minigame', {}, { pose: 'cheer' });
     sfx.fanfare();
     await engine.wait(1.8);
     hud.hideBanner();
+    hud.hush();
 
     const ctx = {
       engine,
@@ -895,9 +1010,11 @@ export class HostGame {
         title: r.place === 0 ? 'Victory!' : `P${r.place + 1}`,
         text: r.label || '',
         prize: r.prize,
+        anna: r.place === 0 ? 'Grattis! That was a great drive.' : r.place === rows.length - 1 && rows.length > 2 ? 'Shake it off. Next one is yours!' : '',
       });
     }
-    hud.minigameResults(def.name, rows);
+    const top = rows.filter((r) => r.place === 0).map((r) => r.player.name);
+    hud.minigameResults(def.name, rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: top.join(' & ') }));
     await this.waitOrSkip(6);
     hud.hidePanel();
     hud.mg('');
@@ -931,7 +1048,9 @@ export class HostGame {
     board.overview();
     this.sendAll(() => ({ screen: 'wait', title: 'Game over!', text: 'And the winner is…' }));
     hud.banner('Game over!', 'And the winner is…');
+    this.say('gameOver', {}, { pose: 'think' });
     await engine.wait(3);
+    hud.hush();
 
     const ranked = [...this.players].sort((a, b) => b.trophies - a.trophies || b.coins - a.coins);
     const rows = [];
@@ -943,11 +1062,13 @@ export class HostGame {
     const winners = rows.filter((r) => r.place === 0).map((r) => r.player);
 
     // Victory stage
-    this.podium = createPodium(engine, rows);
+    this.podium = createPodium(engine, rows, { anna: this.anna });
     engine.setView(this.podium.scene, this.podium.camera);
     hud.renderPlayers(this.players, null, { hidden: true });
     hud.banner(winners.map((p) => p.name).join(' & ') + (winners.length > 1 ? ' win!' : ' wins!'), 'Champion of the RallyParty Grand Prix');
     sfx.fanfare();
+    await engine.wait(0.6);
+    const crown = this.say(winners.length > 1 ? 'champions' : 'champion', { name: winners.map((p) => p.name).join(' & ') }, { pinned: true, pose: 'present', ms: 4200 });
     for (const r of rows)
       this.sendView(r.player, {
         screen: 'gameover',
@@ -956,11 +1077,13 @@ export class HostGame {
         text: `${r.player.trophies} trophies · ${r.player.coins} coins`,
         vip: this.isVip(r.player),
       });
-    await engine.wait(3);
+    await engine.wait(Math.max(2.4, crown - 0.4));
     hud.hideBanner();
+    hud.hush();
     this.phase = 'gameover';
     hud.finalResults(rows, {
       onAgain: () => this.backToLobby(),
+      quote: line('thanks'),
     });
   }
 }

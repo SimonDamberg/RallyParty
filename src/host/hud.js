@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import { ROUND_OPTIONS, TROPHY_COST } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { palette } from '../shared/palette.js';
+import { annaSvg } from '../shared/annaSvg.js';
 
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -34,6 +35,7 @@ export class Hud {
       <div class="tower" hidden></div>
       <div class="banner" hidden><div class="banner-title"></div><div class="banner-sub"></div></div>
       <div class="panel" hidden></div>
+      <div class="anna-host" hidden><div class="anna-bubble"><b class="anna-tag">ANNA</b><p></p></div><div class="anna-fig"></div></div>
       <div class="countdown" hidden></div>
       <div class="floaters"></div>
       <div class="toast" hidden></div>
@@ -50,7 +52,90 @@ export class Hud {
       countdown: root.querySelector('.countdown'),
       floaters: root.querySelector('.floaters'),
       toast: root.querySelector('.toast'),
+      anna: root.querySelector('.anna-host'),
+      annaText: root.querySelector('.anna-host p'),
+      annaFig: root.querySelector('.anna-fig'),
     };
+  }
+
+  // --- Boten Anna, the race director ------------------------------------------
+
+  /**
+   * Anna says something in a speech bubble, typed out while her mouth moves.
+   * By default she stands in the bottom-right corner. With `at` (a function
+   * returning a screen point {x, y} in px, or null when off screen) only the
+   * bubble shows, pinned above that point: use it to make the 3D Anna talk.
+   * Returns how long the line stays up, in seconds.
+   */
+  say(text, { pose = 'idle', ms, at = null } = {}) {
+    const el = this.el.anna;
+    const dur = ms ?? Math.max(3200, 1600 + text.length * 55);
+    clearTimeout(this._annaHide);
+    clearInterval(this._annaType);
+    cancelAnimationFrame(this._annaRaf);
+    el.hidden = false;
+    el.classList.remove('out', 'pop');
+    el.classList.toggle('anchored', !!at);
+    if (!at && this._annaPose !== pose) {
+      this.el.annaFig.innerHTML = annaSvg({ pose, width: 150 });
+      this._annaPose = pose;
+    }
+    void el.offsetWidth;
+    el.classList.add('pop');
+
+    // Typewriter: the untyped rest is laid out but invisible, so the bubble keeps its size.
+    const svg = this.el.annaFig.querySelector('svg');
+    const p = this.el.annaText;
+    const typed = document.createElement('span');
+    const rest = document.createElement('span');
+    rest.className = 'rest';
+    rest.textContent = text;
+    p.replaceChildren(typed, rest);
+    svg?.classList.add('talking');
+    const t0 = performance.now();
+    const typeMs = Math.min(dur * 0.6, text.length * 28);
+    this._annaType = setInterval(() => {
+      const i = Math.min(text.length, Math.ceil((text.length * (performance.now() - t0)) / typeMs));
+      typed.textContent = text.slice(0, i);
+      rest.textContent = text.slice(i);
+      if (i >= text.length) {
+        clearInterval(this._annaType);
+        svg?.classList.remove('talking');
+      }
+    }, 30);
+
+    if (at) {
+      const follow = () => {
+        const pt = at();
+        el.style.visibility = pt ? '' : 'hidden';
+        if (pt) {
+          // keep the whole bubble on screen; the tail still points at her
+          const half = el.offsetWidth / 2 + 12;
+          el.style.left = Math.min(Math.max(pt.x, half), innerWidth - half) + 'px';
+          el.style.top = Math.max(pt.y, el.offsetHeight + 30) + 'px';
+        }
+        this._annaRaf = requestAnimationFrame(follow);
+      };
+      follow();
+    } else {
+      el.style.left = el.style.top = el.style.visibility = '';
+    }
+    this._annaHide = setTimeout(() => this.hush(), dur);
+    return dur / 1000;
+  }
+
+  /** Anna stops talking: her bubble (and corner figure) slides away. */
+  hush() {
+    const el = this.el.anna;
+    clearTimeout(this._annaHide);
+    clearInterval(this._annaType);
+    if (el.hidden) return;
+    el.classList.add('out');
+    this._annaHide = setTimeout(() => {
+      cancelAnimationFrame(this._annaRaf);
+      el.hidden = true;
+      el.classList.remove('out');
+    }, 260);
   }
 
   setRound(round, total) {
@@ -235,13 +320,17 @@ export class Hud {
       <div class="mg-intro">
         <div class="kicker">Minigame</div>
         <h1>${esc(def.name)}</h1>
-        <p class="mg-how">${esc(def.howTo)}</p>
+        <div class="anna-says">
+          <div class="anna-says-fig">${annaSvg({ pose: 'present', width: 130, talking: true })}</div>
+          <p class="mg-how anna-says-text">${esc(def.howTo)}</p>
+        </div>
         <div class="mg-controls">${esc(def.controlsText)}</div>
         <div class="ready-list"></div>
         <p class="hint">Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now</p>
       </div>`,
       'mg-intro-panel',
     );
+    this._talkFor(def.howTo);
     this.updateReady(players);
   }
 
@@ -256,11 +345,28 @@ export class Hud {
       .join('');
   }
 
-  minigameResults(name, rows) {
+  /** Stop the panel's Anna talking once her line would have been read out. */
+  _talkFor(text) {
+    clearTimeout(this._panelTalk);
+    this._panelTalk = setTimeout(
+      () => this.el.panel.querySelector('.anna-says svg')?.classList.remove('talking'),
+      Math.min(6000, 600 + text.length * 40),
+    );
+  }
+
+  minigameResults(name, rows, quote = '') {
     this.showPanel(
       `
       <div class="results">
         <div class="kicker">${esc(name)} · Classification</div>
+        ${
+          quote
+            ? `<div class="anna-says compact">
+          <div class="anna-says-fig">${annaSvg({ pose: 'cheer', width: 92, talking: true })}</div>
+          <p class="anna-says-text">${esc(quote)}</p>
+        </div>`
+            : ''
+        }
         ${rows
           .map(
             (r) => `
@@ -276,13 +382,22 @@ export class Hud {
       </div>`,
       'results-panel',
     );
+    this._talkFor(quote);
   }
 
-  finalResults(rows, { onAgain }) {
+  finalResults(rows, { onAgain, quote = '' }) {
     const panel = this.showPanel(
       `
       <div class="results final">
         <div class="kicker">Final classification</div>
+        ${
+          quote
+            ? `<div class="anna-says compact">
+          <div class="anna-says-fig">${annaSvg({ pose: 'cheer', width: 92, talking: true })}</div>
+          <p class="anna-says-text">${esc(quote)}</p>
+        </div>`
+            : ''
+        }
         ${rows
           .map(
             (r) => `
@@ -299,5 +414,6 @@ export class Hud {
       'results-panel final-panel',
     );
     panel.querySelector('.again').onclick = onAgain;
+    this._talkFor(quote);
   }
 }
