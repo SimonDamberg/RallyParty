@@ -79,7 +79,14 @@ async function startAnna() {
   startAnnaViewer(app, params);
 }
 
-if (params.has('funlab')) startFunLab();
+async function startStyles() {
+  // ?styles: art-direction proposals on one small world (src/host/lab/styles)
+  const { startStyleLab } = await import('./host/lab/styles/stylelab.js');
+  startStyleLab(app, params);
+}
+
+if (params.has('styles')) startStyles();
+else if (params.has('funlab')) startFunLab();
 else if (params.has('anna')) startAnna();
 else if (params.has('room')) startController(params.get('room'));
 else if (params.has('join')) startController('');
