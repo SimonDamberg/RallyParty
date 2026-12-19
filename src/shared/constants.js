@@ -99,8 +99,6 @@ export function tyreHex(id) {
 
 export const TROPHY_COST = 20;
 
-export const ROUND_OPTIONS = [3, 5, 8, 10, 15];
-
 /** Coins awarded by finishing place in a minigame (index 0 = 1st place). */
 export const MINIGAME_PRIZES = [10, 6, 3, 1, 0, 0];
 
@@ -111,4 +109,79 @@ export const FLAGS = [
   { id: 'red', name: 'Red', hex: palette.flag.red },
   { id: 'blue', name: 'Blue', hex: palette.flag.blue },
   { id: 'chequered', name: 'Chequered', hex: '#f4f1ec' },
+];
+
+// --- Game modes (picked in the lobby) ------------------------------------------------------
+
+/** `rounds` is the number of board rounds, or of minigames in a rush. */
+export const MODES = [
+  { id: 'quick', name: 'Quick race', rounds: 5, blurb: '5 rounds' },
+  { id: 'gp', name: 'Grand Prix', rounds: 10, blurb: '10 rounds' },
+  { id: 'endurance', name: 'Endurance', rounds: 15, blurb: '15 rounds' },
+  { id: 'rush', name: 'Minigame rush', rounds: 8, rush: true, blurb: '8 minigames, no board' },
+];
+
+export function modeById(id) {
+  return MODES.find((m) => m.id === id) || MODES[1];
+}
+
+/**
+ * Roughly how long a game takes, in minutes. Fitted to the board lab's pacing model
+ * (tools/boardlab): about 1.5 minutes a round plus a quarter of a minute per driver.
+ */
+export function estimateMinutes(mode, drivers = 4) {
+  const n = Math.max(1, drivers);
+  if (mode.rush) return Math.round(mode.rounds * 1.25);
+  return Math.round(0.5 + mode.rounds * (1.45 + 0.24 * n));
+}
+
+/** Anna's pick for the number of drivers: big groups get a shorter race. */
+export function recommendedMode(drivers) {
+  return drivers >= 5 ? 'quick' : 'gp';
+}
+
+// --- Board rules ----------------------------------------------------------------------------
+
+/** Extra pips for last place, or for starting 1-3 spaces behind another car (not both). */
+export const SLIPSTREAM = 2;
+export const SLIPSTREAM_RANGE = 3;
+/** Spaces a DRS zone zooms you on. */
+export const DRS_SPACES = 3;
+/** Anna's quiz: seconds to answer, and the fastest right answer's prize. */
+export const QUIZ_SECONDS = 10;
+export const QUIZ_PRIZE = 5;
+/** Coins for a right pit-wall prediction. */
+export const PREDICT_PRIZE = 1;
+/** Seconds to vote for the next minigame. */
+export const VOTE_SECONDS = 8;
+/** The final-lap twist covers the last rounds from this many before the end. */
+export const TWIST_ROUNDS = 3;
+/** One phone reaction every this many seconds. */
+export const REACT_COOLDOWN = 3;
+
+/** Team radio cards: hold one at a time, play it from the phone before rolling. */
+export const ITEMS = [
+  { id: 'turbo', name: 'Turbo', price: 6, text: 'Roll an extra die this turn.' },
+  { id: 'tow', name: 'Tow rope', price: 8, text: 'Pull the car ahead of you back 3 spaces.' },
+  { id: 'magnet', name: 'Trophy magnet', price: 10, text: 'The trophy moves 4 spaces towards you.' },
+];
+
+export function itemById(id) {
+  return ITEMS.find((i) => i.id === id) || null;
+}
+
+/** Phone reactions, shown over the cars on the big screen. */
+export const REACTIONS = [
+  { id: 'cheer', emoji: '🎉', name: 'Cheer' },
+  { id: 'laugh', emoji: '😂', name: 'Laugh' },
+  { id: 'gasp', emoji: '😮', name: 'Gasp' },
+  { id: 'boo', emoji: '👎', name: 'Boo' },
+];
+
+/** Anna's awards: two of these four are worth a bonus trophy at the end. */
+export const AWARDS = [
+  { id: 'ace', name: 'Minigame ace', text: 'most coins won in minigames', unit: 'coins in minigames' },
+  { id: 'magnet', name: 'Hazard magnet', text: 'most penalty and hazard spaces', unit: 'penalties and hazards' },
+  { id: 'marathon', name: 'Marathon driver', text: 'most spaces driven', unit: 'spaces driven' },
+  { id: 'unlucky', name: 'Unlucky star', text: 'most coins lost', unit: 'coins lost' },
 ];

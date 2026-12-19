@@ -18,14 +18,16 @@ export const SPACE_STYLE = {
   penalty: { color: palette.flag.red, icon: '−', name: 'Penalty' },
   radio: { color: palette.flag.blue, icon: '?', name: 'Team radio' },
   hazard: { color: palette.flag.yellow, icon: '!', name: 'Hazard' },
+  drs: { color: palette.space.drs, icon: '', name: 'DRS zone' },
+  quiz: { color: palette.space.quiz, icon: '', name: "Anna's quiz" },
 };
-const TYPE_CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard' };
+const TYPE_CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard', D: 'drs', Q: 'quiz' };
 
 // Board layout -------------------------------------------------------------
 // The circuit itself lives in circuit.js. Space 0 is on the main straight;
 // the pit lane shortcut skips the infield U (see circuit.js for the shape).
 // prettier-ignore
-const MAIN_TYPES = ('SBBRBLBRBB' + 'UBLBBRBBLB' + 'UBRBBLBRBB' + 'BLBUBRBBLB' + 'RBBLBUBRBB' + 'BLBR').slice(0, MAIN_SPACES);
+const MAIN_TYPES = ('SDBRBLBRQB' + 'UBLBDRBQLB' + 'UBRBDLBRBQ' + 'BLBUQRBDLB' + 'RBQLBUBRQB' + 'DLBR').slice(0, MAIN_SPACES);
 const PIT_TYPES = 'RLURLR';
 export const BOARD_CAR_SCALE = 0.8;
 

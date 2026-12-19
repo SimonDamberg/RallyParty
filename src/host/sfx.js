@@ -41,6 +41,12 @@ export function toggleMute() {
   return muted;
 }
 
+/** The shared audio graph, for the music (music.js): null until sound can play. */
+export function audioOut() {
+  if (!ctx && !(sharedAudio() && adopt(sharedAudio()))) return null;
+  return { ctx, master };
+}
+
 function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = {}) {
   if (!ctx && !(sharedAudio() && adopt(sharedAudio()))) return;
   const t0 = ctx.currentTime + delay;
@@ -80,6 +86,80 @@ function noise(dur, { vol = 0.3, freq = 1200, q = 0.8, slide = 0, type = 'bandpa
   src.connect(f).connect(g).connect(master);
   src.start(t0, Math.random() * 0.5);
   src.stop(t0 + dur + 0.02);
+}
+
+/** A crowd in the stands: a swell of noise (and whistles when it cheers). */
+function crowdRoar({ freq, vol, dur, q = 0.6 }) {
+  if (!audioOut()) return;
+  if (!noiseBuf) noise(0.01, { vol: 0.0001 });
+  const t0 = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  const f = ctx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.Q.value = q;
+  f.frequency.value = freq;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.25);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f).connect(g).connect(master);
+  src.start(t0, Math.random() * 0.5);
+  src.stop(t0 + dur + 0.05);
+}
+
+/**
+ * A car's engine humming while it drives: rev(k) with k from 0 (idle) to 1 (full speed),
+ * stop() when it parks. Quiet, so it sits under the music and the effects.
+ */
+function engineHum() {
+  const none = { rev() {}, stop() {} };
+  if (!audioOut()) return none;
+  const t0 = ctx.currentTime;
+  const low = ctx.createOscillator();
+  const high = ctx.createOscillator();
+  low.type = 'sawtooth';
+  high.type = 'square';
+  low.frequency.value = 48;
+  high.frequency.value = 96.5;
+  const f = ctx.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 260;
+  f.Q.value = 3;
+  const g = ctx.createGain();
+  const mix = ctx.createGain();
+  mix.gain.value = 0.35;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.05, t0 + 0.3);
+  low.connect(f);
+  high.connect(mix).connect(f);
+  f.connect(g).connect(master);
+  low.start(t0);
+  high.start(t0);
+  let last = -1;
+  let stopped = false;
+  return {
+    rev(k) {
+      if (stopped || Math.abs(k - last) < 0.06) return;
+      last = k;
+      const t = ctx.currentTime;
+      low.frequency.setTargetAtTime(48 + k * 52, t, 0.12);
+      high.frequency.setTargetAtTime(96.5 + k * 105, t, 0.12);
+      f.frequency.setTargetAtTime(260 + k * 520, t, 0.12);
+      g.gain.setTargetAtTime(0.035 + k * 0.035, t, 0.15);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const t = ctx.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      low.stop(t + 0.4);
+      high.stop(t + 0.4);
+    },
+  };
 }
 
 // Pace-note pitches (a bright major chord, like a memory toy).
@@ -135,5 +215,16 @@ export const sfx = {
   rev: () => tone(110, 0.5, { type: 'sawtooth', slide: 260, vol: 0.12 }),
   whoosh: () => noise(0.7, { vol: 0.3, freq: 300, slide: 2600, q: 0.7 }),
   pop: () => tone(700, 0.06, { type: 'triangle', slide: 400, vol: 0.18 }),
+  engine: engineHum,
+  crowdCheer: () => {
+    crowdRoar({ freq: 1400, vol: 0.16, dur: 1.6 });
+    crowdRoar({ freq: 700, vol: 0.1, dur: 1.4 });
+    tone(2200, 0.18, { type: 'sine', vol: 0.06, slide: 500, delay: 0.25 });
+    tone(2500, 0.25, { type: 'sine', vol: 0.05, slide: -300, delay: 0.55 });
+  },
+  crowdBoo: () => {
+    crowdRoar({ freq: 380, vol: 0.18, dur: 1.4, q: 1.2 });
+    for (const [f, d] of [[180, 0], [150, 0.05], [205, 0.1]]) tone(f, 1.1, { type: 'sawtooth', vol: 0.035, slide: -50, delay: d });
+  },
   reveal: () => [392, 523, 659].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.2, delay: i * 0.06 })),
 };

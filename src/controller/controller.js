@@ -1,9 +1,10 @@
 import { joinRoom, normalizeRoomCode, netMode } from '../net/transport.js';
 import { createJoystick, throttle } from './joystick.js';
 import { pads } from './pads.js';
-import { ROUND_OPTIONS, CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, vehicleOf } from '../shared/constants.js';
+import { CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, REACTIONS, REACT_COOLDOWN, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
+import { saveRaceReport } from '../shared/raceReport.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -36,8 +37,14 @@ const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate'];
 function demoSize(view) {
   if (view.screen === 'lobby') return 'garage';
   if (view.screen === 'mg' || view.screen === 'mgIntro') return TALL_PADS.includes(view.controls || view.pad) ? 'tall' : 'play';
-  return view.screen === 'gameover' ? 'play' : 'strip';
+  if (view.screen === 'quiz' || view.screen === 'shop' || view.screen === 'vote') return 'tall';
+  if (view.screen === 'wait' && view.predict) return 'play';
+  return view.screen === 'gameover' || (view.screen === 'roll' && view.item) ? 'play' : 'strip';
 }
+
+/** A Grand Prix team radio card (B2), as the phone shows it. */
+const itemCard = (it, extra = '') =>
+  `<div class="item-card ${extra}"><span class="item-ico">${icons[it.id] || ''}</span><span><b>${esc(it.name)}</b><small>${esc(it.text)}</small></span></div>`;
 
 /** The phone: a thin client that shows whatever screen the host tells it to. */
 export class Controller {
@@ -226,7 +233,7 @@ export class Controller {
     this.head.hidden = false;
     this.head.style.setProperty('--c', me.color);
     this.head.innerHTML = `${avatar(me, 64)}<span class="me-name">${esc(me.name)}</span>
-      <span class="me-stats"><b>${icons.trophy} ${me.trophies}</b><b>${icons.coin} ${me.coins}</b></span>`;
+      <span class="me-stats">${me.item ? `<b class="me-item" title="${esc(me.item.name)}">${icons[me.item.id] || ''}</b>` : ''}<b>${icons.trophy} ${me.trophies}</b><b>${icons.coin} ${me.coins}</b></span>`;
   }
 
   render(view) {
@@ -329,7 +336,7 @@ export class Controller {
       return;
     }
     foot.innerHTML = v.vip
-      ? `<p class="muted small">${n} driver${n === 1 ? '' : 's'} on the grid · you're the VIP</p>
+      ? `<p class="muted small">${n} driver${n === 1 ? '' : 's'} on the grid · you're the VIP<br>${esc(modeHint(v))}</p>
          ${
            (v.worlds || []).length > 1
              ? `<label class="rounds-label world-label">World <select class="world">${v.worlds
@@ -338,9 +345,7 @@ export class Controller {
              : ''
          }
          <div class="vip-row">
-           <label class="rounds-label">Rounds <select class="rounds">${ROUND_OPTIONS.concat(ROUND_OPTIONS.includes(v.rounds) ? [] : [v.rounds])
-             .map((r) => `<option ${r === v.rounds ? 'selected' : ''}>${r}</option>`)
-             .join('')}</select></label>
+           <label class="rounds-label mode-label">Race <select class="mode">${modeOptions(v)}</select></label>
            <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Start race</button>
          </div>`
       : `<p class="muted small">You're on the grid. Waiting for the VIP to start · ${n} driver${n === 1 ? '' : 's'}</p>`;
@@ -348,8 +353,8 @@ export class Controller {
     if (start) start.onclick = () => this.send({ t: 'start' });
     const worldSel = foot.querySelector('.world');
     if (worldSel) worldSel.onchange = () => this.send({ t: 'world', value: worldSel.value });
-    const rounds = foot.querySelector('.rounds');
-    if (rounds) rounds.onchange = () => this.send({ t: 'rounds', value: Number(rounds.value) });
+    const mode = foot.querySelector('.mode');
+    if (mode) mode.onchange = () => this.send({ t: 'mode', value: mode.value });
 
   }
 
@@ -425,7 +430,7 @@ export class Controller {
     });
   }
 
-  /** Demo: bots, their level, the world and the number of rounds. */
+  /** Demo: bots, their level, the world and the game mode. */
   renderRaceTab(body) {
     // Don't rebuild the form under someone typing their name.
     if (body.contains(document.activeElement) && document.activeElement.matches('input')) return;
@@ -440,9 +445,9 @@ export class Controller {
         <label>Bots ${select('bots', Array.from({ length: maxBots }, (_, i) => ({ id: i + 1, name: String(i + 1) })), bots)}</label>
         <label>Level ${select('level', levels, level)}</label>
         ${worlds.length > 1 ? `<label>World ${select('world', worlds, v.world)}</label>` : ''}
-        <label>Rounds ${select('rounds', ROUND_OPTIONS.concat(ROUND_OPTIONS.includes(v.rounds) ? [] : [v.rounds]).map((r) => ({ id: r, name: String(r) })), v.rounds)}</label>
+        <label class="${worlds.length > 1 ? '' : 'wide'}">Race <select class="mode">${modeOptions(v)}</select></label>
       </div>
-      <p class="hint">${v.loading ? 'Loading the world…' : 'Most trophies after the last round wins. A 5-round race takes about 10 minutes.'}</p>`;
+      <p class="hint">${v.loading ? 'Loading the world…' : modeHint(v)}</p>`;
     const name = body.querySelector('.name-input');
     const rename = () => {
       const value = name.value.trim().slice(0, 12);
@@ -455,7 +460,7 @@ export class Controller {
     name.onkeydown = (e) => e.key === 'Enter' && name.blur();
     body.querySelector('.bots').onchange = (e) => this.send({ t: 'bots', value: Number(e.target.value) });
     body.querySelector('.level').onchange = (e) => this.send({ t: 'level', value: e.target.value });
-    body.querySelector('.rounds').onchange = (e) => this.send({ t: 'rounds', value: Number(e.target.value) });
+    body.querySelector('.mode').onchange = (e) => this.send({ t: 'mode', value: e.target.value });
     const world = body.querySelector('.world');
     if (world) world.onchange = () => this.send({ t: 'world', value: world.value });
   }
@@ -472,6 +477,7 @@ export class Controller {
   }
 
   screen_wait(v) {
+    if (v.react || v.predict) return this.spectate(v);
     this.main.innerHTML = `
       <div class="screen center wait-screen" style="--accent:${v.color || 'var(--ivory)'}">
         ${avatar(this.me, 200)}
@@ -480,20 +486,171 @@ export class Controller {
       </div>`;
   }
 
-  screen_roll() {
+  /**
+   * Someone else's turn: guess on the pit wall (C2) and react (C1). Reactions go to the
+   * big screen, one every few seconds.
+   */
+  spectate(v) {
+    const pr = v.predict;
+    let card = '';
+    if (pr) {
+      const status =
+        pr.result === 'right' ? `<b class="pr-ok">You called it! +${pr.prize}</b>`
+        : pr.result === 'wrong' ? '<b class="pr-no">Not this time</b>'
+        : pr.result === 'none' ? '<b class="pr-no">No guess</b>'
+        : pr.locked ? (pr.pick != null ? '<b>Locked in</b>' : '<b class="pr-no">Too late!</b>')
+        : pr.pick != null ? '<b>Guess in</b>'
+        : `<small>Right guess: +${pr.prize} ${icons.coin} · locks when the dice roll</small>`;
+      card = `
+        <div class="predict ${pr.locked ? 'locked' : ''}">
+          <div class="predict-q"><span class="kicker">Pit wall</span>${esc(pr.q)}</div>
+          <div class="predict-opts">${pr.options
+            .map((o) => `<button class="popt ${pr.pick === o.value ? 'on' : ''}" data-v="${esc(o.value)}" ${pr.locked || pr.pick != null ? 'disabled' : ''}>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`)
+            .join('')}</div>
+          <div class="predict-status">${status}</div>
+        </div>`;
+    }
+    this.main.innerHTML = `
+      <div class="screen spectate" style="--accent:${v.color || 'var(--ivory)'}">
+        <h2>${esc(v.title || 'Hang tight')}</h2>
+        ${card || annaSays(this.demo ? 'Watch the race!' : v.text || 'Watch the big screen!')}
+        ${v.react ? `<div class="react-bar">${REACTIONS.map((r) => `<button class="react-btn" data-r="${r.id}" aria-label="${esc(r.name)}"><span>${r.emoji}</span></button>`).join('')}<i class="react-cool"></i></div>` : ''}
+      </div>`;
+    this.main.querySelectorAll('.popt').forEach((b) => {
+      b.onclick = () => {
+        if (b.disabled) return;
+        vibrate(15);
+        this.main.querySelectorAll('.popt').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.disabled = true;
+        });
+        this.send({ t: 'poll', id: pr.id, value: b.dataset.v });
+      };
+    });
+    this.bindReactions();
+  }
+
+  bindReactions() {
+    const bar = this.main.querySelector('.react-bar');
+    if (!bar) return;
+    const cooling = () => performance.now() < (this.reactUntil || 0);
+    const paint = () => {
+      bar.classList.toggle('cooling', cooling());
+      bar.style.setProperty('--cool', `${REACT_COOLDOWN}s`);
+    };
+    paint();
+    if (cooling()) setTimeout(() => bar.isConnected && bar.classList.remove('cooling'), this.reactUntil - performance.now());
+    bar.querySelectorAll('.react-btn').forEach((b) => {
+      b.onclick = () => {
+        if (cooling()) return;
+        vibrate(20);
+        this.reactUntil = performance.now() + REACT_COOLDOWN * 1000;
+        this.send({ t: 'emote', r: b.dataset.r });
+        b.classList.remove('pop');
+        void b.offsetWidth;
+        b.classList.add('pop');
+        bar.classList.remove('cooling');
+        void bar.offsetWidth;
+        paint();
+        setTimeout(() => bar.isConnected && bar.classList.remove('cooling'), REACT_COOLDOWN * 1000);
+      };
+    });
+  }
+
+  /** Anna's quiz (B1): four answers, the fastest right one wins. */
+  screen_quiz(v) {
+    vibrate([40, 30, 40]);
+    this.main.innerHTML = `
+      <div class="screen quiz-screen">
+        <div class="kicker">Anna's quiz · ${esc(v.cat)}</div>
+        <h2>${esc(v.text)}</h2>
+        <div class="quiz-answers">${v.options
+          .map((o, i) => `<button class="qa" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(o)}</span></button>`)
+          .join('')}</div>
+        <div class="timer"><i style="animation-duration:${v.seconds}s"></i></div>
+      </div>`;
+    this.main.querySelectorAll('.qa').forEach((b) => {
+      b.onclick = () => {
+        vibrate(20);
+        this.main.querySelectorAll('.qa').forEach((x) => {
+          x.disabled = true;
+          x.classList.toggle('on', x === b);
+        });
+        this.send({ t: 'poll', id: v.id, value: Number(b.dataset.i) });
+      };
+    });
+  }
+
+  /** The minigame vote (D1): pick one of two. */
+  screen_vote(v) {
+    vibrate(30);
+    this.main.innerHTML = `
+      <div class="screen vote-screen">
+        <div class="kicker">Vote for the next minigame</div>
+        <div class="vote-opts">${v.options
+          .map((o) => `<button class="vopt" data-v="${o.value}"><b>${esc(o.name)}</b><small>${esc(o.tease)}</small></button>`)
+          .join('')}</div>
+        <div class="timer"><i style="animation-duration:${v.seconds}s"></i></div>
+      </div>`;
+    this.main.querySelectorAll('.vopt').forEach((b) => {
+      b.onclick = () => {
+        vibrate(20);
+        this.main.querySelectorAll('.vopt').forEach((x) => {
+          x.classList.toggle('on', x === b);
+          x.disabled = true;
+        });
+        this.send({ t: 'poll', id: v.id, value: Number(b.dataset.v) });
+      };
+    });
+  }
+
+  /** The pit-lane shop (B2): buy one team radio card, or drive on. */
+  screen_shop(v) {
+    vibrate(30);
+    this.main.innerHTML = `
+      <div class="screen shop-screen">
+        <div class="kicker">Pit-lane shop · you have ${v.coins} ${icons.coin}</div>
+        <h2>Team radio cards</h2>
+        <div class="shop-items">${v.items
+          .map(
+            (it) => `<button class="shop-item" data-id="${it.id}" ${it.afford ? '' : 'disabled'}>
+              ${itemCard(it)}<span class="price">${it.price} ${icons.coin}</span></button>`,
+          )
+          .join('')}</div>
+        <p class="muted small">Hold one card at a time. Play it from your phone before you roll.</p>
+        <button class="btn ghost big skip">Just looking</button>
+      </div>`;
+    const buy = (value) => {
+      this.main.querySelectorAll('button').forEach((x) => (x.disabled = true));
+      this.send({ t: 'act', kind: 'shop', value });
+    };
+    this.main.querySelectorAll('.shop-item').forEach((b) => (b.onclick = () => buy(b.dataset.id)));
+    this.main.querySelector('.skip').onclick = () => buy(null);
+  }
+
+  screen_roll(v) {
     vibrate([60, 40, 60]);
     this.main.innerHTML = `
-      <div class="screen center">
+      <div class="screen center ${v.item ? 'roll-with-item' : ''}">
         <div class="kicker">You're up</div>
         <h2>Your turn!</h2>
         <button class="roll-btn"><span class="die">${'<i></i>'.repeat(9)}</span>ROLL</button>
-        <p class="muted">Tap to hit the dice block</p>
+        ${v.item ? `<button class="use-item">${itemCard(v.item)}<span class="use">Play card</span></button>` : '<p class="muted">Tap to hit the dice block</p>'}
       </div>`;
+    const use = this.main.querySelector('.use-item');
+    if (use)
+      use.onclick = () => {
+        use.disabled = true;
+        this.main.querySelector('.roll-btn').disabled = true;
+        vibrate(30);
+        this.send({ t: 'act', kind: 'item' });
+      };
     const btn = this.main.querySelector('.roll-btn');
     btn.onpointerdown = (e) => {
       e.preventDefault();
       if (btn.disabled) return;
       btn.disabled = true;
+      if (use) use.disabled = true;
       btn.classList.add('hit');
       vibrate(40);
       this.send({ t: 'act', kind: 'roll' });
@@ -505,6 +662,7 @@ export class Controller {
     this.main.innerHTML = `
       <div class="screen center">
         <h2>${esc(v.title)}</h2>
+        ${v.text ? `<p class="muted">${esc(v.text)}</p>` : ''}
         <div class="choices">${v.options.map((o, i) => `<button class="btn big ${i ? 'ghost' : ''} choice" data-v="${o.value}">${esc(o.label)}</button>`).join('')}</div>
       </div>`;
     this.main.querySelectorAll('.choice').forEach((b) => {
@@ -698,9 +856,38 @@ export class Controller {
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
         ${annaSays(v.place === 0 ? 'Grattis, champion! I knew you could do it.' : 'Good race! See you on the grid next time.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
+        ${v.report ? '<button class="btn ghost big save-report">Save race report</button>' : ''}
         ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">Waiting for the VIP…</p>'}
       </div>`;
     const again = this.main.querySelector('.again');
     if (again) again.onclick = () => this.send({ t: 'start' });
+    const save = this.main.querySelector('.save-report');
+    if (save)
+      save.onclick = async () => {
+        save.disabled = true;
+        save.textContent = 'Drawing…';
+        const how = await saveRaceReport(v.report).catch(() => 'failed');
+        save.textContent = { failed: 'Could not save', shared: 'Shared!', downloaded: 'Saved!' }[how] || 'Save race report';
+        setTimeout(() => {
+          if (!save.isConnected) return;
+          save.disabled = false;
+          save.textContent = 'Save race report';
+        }, 2500);
+      };
   }
+}
+
+/** The game modes (F1) as select options, with a star on Anna's pick (modeHint says why). */
+function modeOptions(v) {
+  return (v.modes || [])
+    .map((m) => `<option value="${esc(m.id)}" ${m.id === v.mode ? 'selected' : ''}>${esc(m.name)}${m.pick ? ' ★' : ''}</option>`)
+    .join('');
+}
+
+function modeHint(v) {
+  const m = (v.modes || []).find((x) => x.id === v.mode);
+  const pick = (v.modes || []).find((x) => x.pick);
+  if (!m) return 'Most trophies after the last round wins.';
+  const star = !pick ? '' : pick.id === m.id ? " ★ Anna's pick." : ` ★ Anna's pick: ${pick.name}.`;
+  return `${m.blurb}, about ${m.minutes} minutes. Most ${m.id === 'rush' ? 'coins' : 'trophies'} wins.${star}`;
 }

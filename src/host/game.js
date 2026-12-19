@@ -7,7 +7,12 @@ import { createPodium } from './world/podium.js';
 import { createAnna } from './world/anna.js';
 import { TRACK_W } from './world/circuit.js';
 import { line } from './annaLines.js';
-import { BOT_NAMES, BOT_LEVELS, botCar, botSkill, botChoice } from './bots.js';
+import { BOT_NAMES, BOT_LEVELS, botCar, botSkill, botChoice, botUsesItem } from './bots.js';
+import { turnRules } from './turnRules.js';
+import { crowd } from './crowd.js';
+import { raceStats } from './raceStats.js';
+import { isPitEntry } from './route.js';
+import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal } from './hud.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
@@ -20,7 +25,13 @@ import {
   MAX_PLAYERS,
   TROPHY_COST,
   MINIGAME_PRIZES,
-  ROUND_OPTIONS,
+  MODES,
+  ITEMS,
+  AWARDS,
+  SLIPSTREAM,
+  modeById,
+  estimateMinutes,
+  recommendedMode,
   defaultCar,
   sanitizeCar,
 } from '../shared/constants.js';
@@ -49,6 +60,7 @@ export class HostGame {
     root.innerHTML = '<div class="stage"></div><div class="hud"></div>';
     this.engine = new Engine(root.querySelector('.stage'));
     this.hud = new Hud(root.querySelector('.hud'));
+    this.hud.onWheelTick = () => sfx.click();
     this.board = new Board(world);
     this.dice = new DiceBlock();
     this.board.scene.add(this.dice.mesh);
@@ -62,7 +74,12 @@ export class HostGame {
     this.players = [];
     this.phase = 'lobby';
     this.demo = DEMO ? loadDemoSettings() : null;
-    this.settings = { rounds: Number(params.get('rounds')) || this.demo?.rounds || 10, world: world.info.id };
+    // A game mode (F1) sets the rounds: ?mode=quick|gp|endurance|rush picks one, ?rounds=N
+    // overrides its rounds and ?rush starts a minigame rush.
+    const asked = MODES.find((m) => m.id === params.get('mode'))?.id;
+    const mode = params.has('rush') ? 'rush' : asked || this.demo?.mode || 'gp';
+    this.settings = { mode, rounds: Number(params.get('rounds')) || modeById(mode).rounds, world: world.info.id };
+    this.polls = new Map(); // open questions everyone answers (quiz, vote, predictions)
     this.round = 0;
     this.camFollow = null;
     this.minigame = null;
@@ -87,8 +104,12 @@ export class HostGame {
         this.skipWait();
       }
       if (e.key === 'm' || e.key === 'M') this.hud.toast(toggleMute() ? 'Sound off' : 'Sound on', 1200);
+      if (e.key === 'n' || e.key === 'N') this.hud.toast(music.toggle() ? 'Music on' : 'Music off', 1200);
     });
-    window.addEventListener('pointerdown', initAudio, { once: true });
+    window.addEventListener('pointerdown', () => {
+      initAudio();
+      music.start();
+    }, { once: true });
   }
 
   // =========================================================================
@@ -132,12 +153,14 @@ export class HostGame {
       case 'car':
         if (this.phase === 'lobby') this.updateCar(p, msg.car);
         break;
-      case 'rounds':
-        if (this.phase === 'lobby' && this.isVip(p) && ROUND_OPTIONS.includes(msg.value)) {
-          this.settings.rounds = msg.value;
-          if (this.demo) saveDemoSettings(Object.assign(this.demo, { rounds: msg.value }));
-          this.refreshLobby();
-        }
+      case 'mode':
+        if (this.phase === 'lobby' && this.isVip(p)) this.setMode(msg.value);
+        break;
+      case 'poll':
+        this.polls.get(msg.id)?.answer(p, msg.value);
+        break;
+      case 'emote':
+        if (this.phase !== 'lobby') this.react(p, msg.r);
         break;
       case 'world':
         if (this.phase === 'lobby' && this.isVip(p)) this.setWorld(msg.value);
@@ -327,7 +350,35 @@ export class HostGame {
   }
 
   me(p) {
-    return { name: p.name, color: p.color, car: p.car, coins: p.coins, trophies: p.trophies };
+    return { name: p.name, color: p.color, car: p.car, coins: p.coins, trophies: p.trophies, item: this.itemCard(p) };
+  }
+
+  /** The game mode, with the rounds actually set (?rounds=N can override the mode's). */
+  get mode() {
+    return { ...modeById(this.settings.mode), rounds: this.settings.rounds };
+  }
+
+  setMode(id) {
+    if (this.phase !== 'lobby' || !MODES.some((m) => m.id === id)) return;
+    this.settings.mode = id;
+    this.settings.rounds = modeById(id).rounds;
+    if (this.demo) saveDemoSettings(Object.assign(this.demo, { mode: id }));
+    this.refreshLobby();
+  }
+
+  /** The modes as the lobby shows them: with their length for this many drivers, and Anna's pick. */
+  modeList() {
+    const n = Math.max(1, this.players.filter((p) => p.connected).length);
+    const pick = recommendedMode(n);
+    return MODES.map((m) => ({ id: m.id, name: m.name, blurb: m.blurb, minutes: estimateMinutes(m, n), pick: m.id === pick }));
+  }
+
+  /** Screen position (px) of a 3D point, `lift` metres above it. */
+  screenPoint(pos, lift = 1.8) {
+    const v = pos.clone().add(new THREE.Vector3(0, lift, 0)).project(this.engine.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return null;
+    const r = this.engine.renderer.domElement.getBoundingClientRect();
+    return { x: (v.x * 0.5 + 0.5) * r.width, y: (-v.y * 0.5 + 0.5) * r.height };
   }
 
   /** Show `view` on player p's phone (and remember it for reconnects). */
@@ -351,7 +402,7 @@ export class HostGame {
    * Ask player p for an action from their phone. Resolves with the action
    * message, or with `auto` if they time out or stay disconnected.
    */
-  ask(p, view, { kinds, timeout = 45, auto = {}, bot = null }) {
+  ask(p, view, { kinds, timeout = 45, auto = {}, bot = null, think = 0.7 }) {
     return new Promise((resolve) => {
       const started = Date.now();
       const timer = setInterval(() => {
@@ -370,7 +421,7 @@ export class HostGame {
       this.sendView(p, view);
       // A bot thinks for a moment (in game time), then answers like a phone would.
       if (p.bot)
-        this.engine.wait(0.7 + Math.random() * 0.9).then(() => {
+        this.engine.wait(think + Math.random() * 0.9).then(() => {
           if (p.pending?.resolve !== resolve) return;
           cancel();
           resolve({ t: 'act', kind: kinds[0], ...(bot ? bot() : auto) });
@@ -447,10 +498,14 @@ export class HostGame {
       if (this.phase !== 'lobby') return clearInterval(this._chat);
       if (performance.now() - (this._saidAt || 0) < 9000) return;
       const count = this.players.filter((p) => p.connected).length;
-      this.say(count && Math.random() < 0.4 && !this.demo ? 'ready' : idle, { count }, { pinned: true, pose: Math.random() < 0.5 ? 'wave' : 'present' });
+      const pick = this.modeList().find((m) => m.pick);
+      const r = Math.random();
+      const key = count && r < 0.3 && !this.demo ? 'ready' : count > 1 && r < 0.55 ? 'modePick' : idle;
+      this.say(key, { count, mode: pick.name, min: pick.minutes }, { pinned: true, pose: Math.random() < 0.5 ? 'wave' : 'present' });
     }, 2500);
     this.hud.setRound(0);
     this.hud.renderPlayers(this.players, null, { hidden: true });
+    music.mood('lobby');
     // The demo has no room to join: the controller next to the screen sets up the race.
     if (this.demo) {
       this.hud.hidePanel();
@@ -460,16 +515,14 @@ export class HostGame {
       code: this.code,
       joinUrl: this.joinUrl,
       players: this.players,
-      rounds: this.settings.rounds,
+      modes: this.modeList(),
+      mode: this.settings.mode,
       netMode: netMode(),
       onStart: () => {
         initAudio();
         this.startGame();
       },
-      onRounds: (r) => {
-        this.settings.rounds = r;
-        this.refreshLobby();
-      },
+      onMode: (id) => this.setMode(id),
       worlds: WORLDS,
       world: this.settings.world,
       onWorld: (id) => this.setWorld(id),
@@ -478,7 +531,8 @@ export class HostGame {
   }
 
   refreshLobby() {
-    this.hud.updateLobby(this.players, this.settings.rounds, this.settings.world, this.loadingWorld);
+    const modes = this.modeList();
+    this.hud.updateLobby(this.players, { modes, mode: this.settings.mode, rounds: this.settings.rounds }, this.settings.world, this.loadingWorld);
     const bots = this.players.filter((p) => p.bot).length;
     if (this.demo) this.hud.setDemoChip(`You vs ${bots} bot${bots === 1 ? '' : 's'}`, BOT_LEVELS[this.demo.level].name);
     for (const p of this.players) {
@@ -486,6 +540,8 @@ export class HostGame {
         screen: 'lobby',
         vip: this.isVip(p),
         rounds: this.settings.rounds,
+        mode: this.settings.mode,
+        modes,
         world: this.settings.world,
         worlds: WORLDS.map((w) => ({ id: w.id, name: w.name })),
         loading: !!this.loadingWorld,
@@ -567,6 +623,8 @@ export class HostGame {
     for (const p of this.players) {
       p.coins = START_COINS;
       p.trophies = 0;
+      p.item = null;
+      p.turbo = false;
       p.node = this.board.startNode;
     }
     // Drop players that left during the last game.
@@ -616,17 +674,23 @@ export class HostGame {
     for (const p of this.players) {
       p.coins = START_COINS;
       p.trophies = 0;
+      p.item = null;
+      p.turbo = false;
       p.node = board.startNode;
     }
+    this.resetStats();
+    this.awardResults = null;
     this.arrangeOnNode(board.startNode, true);
     this.refreshPlayers(null);
     this.sendAll(() => ({ screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
+    music.mood('board');
 
-    // Minigame rush (?rush): skip the board and play minigames back to back.
-    if (params.has('rush')) {
+    // Minigame rush: skip the board and play minigames back to back.
+    if (this.mode.rush) {
       for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
         hud.setRound(this.round, this.settings.rounds);
         await this.playMinigame();
+        this.noteStandings();
       }
       return this.finale();
     }
@@ -635,7 +699,7 @@ export class HostGame {
     board.lightsView();
     board.orbit = 0;
     this.placeAnna('lights');
-    hud.banner('Grand Prix', `${this.players.length} driver${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
+    hud.banner(this.mode.name, `${this.players.length} driver${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
     await engine.wait(0.5);
     const welcome = this.say('start', { rounds: this.settings.rounds }, { pinned: true, pose: 'present' });
     await engine.wait(Math.max(1.1, welcome - 0.6));
@@ -674,8 +738,14 @@ export class HostGame {
     await engine.wait(2.8);
     hud.hideBanner();
 
+    // Anna names all four awards, so everyone can chase them (two count).
+    hud.awardsIntro(AWARDS);
+    this.say('awardsIntro', {}, { pose: 'present' });
+    await this.waitOrSkip(5.5);
+    hud.hidePanel();
+
     for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
-      hud.setRound(this.round, this.settings.rounds);
+      hud.setRound(this.round, this.settings.rounds, this.twistOn);
       board.overview();
       const last = this.round === this.settings.rounds;
       hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${this.settings.rounds}`);
@@ -684,9 +754,11 @@ export class HostGame {
       sfx.go();
       await engine.wait(1.8);
       hud.hideBanner();
+      if (this.round === this.twistFrom) await this.finalLapTwist();
       for (const p of this.order) await this.takeTurn(p);
       this._activeId = null;
       await this.playMinigame();
+      this.noteStandings();
     }
     await this.finale();
   }
@@ -695,9 +767,14 @@ export class HostGame {
   async takeTurn(p) {
     const { engine, board, hud, dice } = this;
     this.phase = 'turn';
+    this.turnPlayer = p;
     this.refreshPlayers(p.id);
-    for (const o of this.players)
-      if (o !== p) this.sendView(o, { screen: 'wait', title: `${p.name}'s turn`, text: 'Watch the big screen!', color: p.color });
+    // Everyone else guesses the roll from the pit wall (C2); guesses lock when the dice stop.
+    const guess = this.openPrediction(p, `Will ${p.name} roll high or low?`, [
+      { value: 'high', label: 'High', sub: '6 to 10' },
+      { value: 'low', label: 'Low', sub: '1 to 5' },
+    ]);
+    if (!guess) this.sendSpectators();
 
     this.camFollow = p.mesh;
     board.follow(p.mesh.position);
@@ -711,60 +788,128 @@ export class HostGame {
     const head = () => dice.mesh.position.copy(p.mesh.position).add(new THREE.Vector3(0, 2.9, 0));
     const offDice = engine.onUpdate(head);
     head();
-    await this.ask(p, { screen: 'roll' }, { kinds: ['roll'], timeout: 40 });
+    // A team radio card can be played before rolling (B2).
+    let res = await this.ask(
+      p,
+      { screen: 'roll', item: this.itemCard(p) },
+      {
+        kinds: p.item ? ['roll', 'item'] : ['roll'],
+        timeout: 40,
+        bot: () => (p.item && botUsesItem(board, this.players, p) ? { kind: 'item' } : {}),
+        think: this.humanGuessing(guess) ? 2.6 : 0.7, // give the phones a moment to guess
+      },
+    );
+    if (res.kind === 'item') {
+      dice.mesh.visible = false;
+      await this.useItem(p);
+      this.camFollow = p.mesh;
+      board.follow(p.mesh.position);
+      dice.mesh.visible = true;
+      res = await this.ask(p, { screen: 'roll', item: null }, { kinds: ['roll'], timeout: 40 });
+    }
+    this.lockPrediction();
     const n = dice.stop();
     sfx.dice();
     p.mesh.userData.cheer(0.6);
     await engine.tween(0.25, (k) => dice.mesh.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.5));
     hud.banner(`${p.name} rolled ${n}!`);
-    if (n >= 8) this.say('rolledHigh', { n, name: p.name }, { pose: 'cheer' });
-    else if (n <= 2) this.say('rolledLow', { n, name: p.name }, { pose: 'shrug' });
+    if (n >= 8) {
+      this.say('rolledHigh', { n, name: p.name }, { pose: 'cheer' });
+      this.botsReact('good', p, 0.25);
+    } else if (n <= 2) {
+      this.say('rolledLow', { n, name: p.name }, { pose: 'shrug' });
+      this.botsReact('bad', p, 0.3);
+    }
+    this.resolvePrediction(n >= 6 ? 'high' : 'low');
     this.sendView(p, { screen: 'wait', title: `You rolled ${n}!`, text: 'Driving…', color: p.color });
     await engine.wait(0.8);
+    let total = n;
+    if (p.turbo) {
+      // Turbo: an extra die (from the card, or the final-lap wheel).
+      p.turbo = false;
+      hud.banner('Turbo!', 'Rolling the extra die…');
+      sfx.rev();
+      dice.start(10);
+      await engine.wait(0.8);
+      const n2 = dice.stop();
+      sfx.dice();
+      total += n2;
+      dice.draw(total);
+      hud.banner(`Turbo! +${n2}`, `${p.name} drives ${total} spaces`);
+      await engine.wait(1);
+    }
+    const slip = this.slipstreamFor(p);
+    if (slip) {
+      await this.slipstream(p, slip);
+      total += SLIPSTREAM;
+      dice.draw(total);
+    }
     hud.hideBanner();
+    if (total !== n) this.sendView(p, { screen: 'wait', title: `${total} to go!`, text: 'Driving…', color: p.color });
 
-    await this.movePlayer(p, n);
+    await this.movePlayer(p, total);
     offDice();
     dice.mesh.visible = false;
     await this.landOn(p);
     this.arrangeOnNode(p.node);
     await engine.wait(0.6);
     this.camFollow = null;
+    this.closePrediction();
+    this.turnPlayer = null;
   }
 
-  async movePlayer(p, steps) {
+  async movePlayer(p, steps, { dice: showDice = true } = {}) {
     const { board, dice } = this;
     let remaining = steps;
-    dice.mesh.scale.setScalar(0.7);
-    while (remaining > 0) {
-      const node = board.nodes[p.node];
-      let nextId = node.next[0];
-      if (node.next.length > 1) {
-        this.hud.banner('Which way?', `${p.name} is choosing…`);
-        this.say('choice', { name: p.name }, { pose: 'think' });
-        const res = await this.ask(
-          p,
-          {
-            screen: 'choice',
-            title: 'Which way?',
-            options: node.choices.map((label, i) => ({ label, value: i })),
-          },
-          {
-            kinds: ['choice'],
-            timeout: 30,
-            auto: { value: Math.floor(Math.random() * node.next.length) },
-            bot: () => ({ value: botChoice(this.board, node, p) }),
-          },
-        );
-        nextId = node.next[res.value] ?? node.next[0];
-        this.hud.hideBanner();
-        this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+    if (showDice) dice.mesh.scale.setScalar(0.7);
+    this._hum = sfx.engine();
+    try {
+      while (remaining > 0) {
+        const node = board.nodes[p.node];
+        let nextId = node.next[0];
+        if (node.next.length > 1) {
+          this._hum.rev(0);
+          this.hud.banner('Which way?', `${p.name} is choosing…`);
+          this.say('choice', { name: p.name }, { pose: 'think' });
+          const res = await this.ask(
+            p,
+            {
+              screen: 'choice',
+              title: 'Which way?',
+              text: p.item ? '' : 'The pit lane has a shop: team radio cards for sale.',
+              options: node.choices.map((label, i) => ({ label, value: i })),
+            },
+            {
+              kinds: ['choice'],
+              timeout: 30,
+              auto: { value: Math.floor(Math.random() * node.next.length) },
+              bot: () => ({ value: botChoice(this.board, node, p) }),
+            },
+          );
+          nextId = node.next[res.value] ?? node.next[0];
+          this.hud.hideBanner();
+          this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+        }
+        await this.drive(p, nextId, remaining === steps, remaining === 1);
+        if (p.stats) p.stats.distance++;
+        remaining--;
+        if (showDice) {
+          dice.draw(remaining);
+          if (remaining === 0) dice.mesh.visible = false;
+        }
+        if (isPitEntry(board, nextId)) {
+          this._hum.rev(0);
+          await this.pitShop(p);
+          if (remaining > 0) this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+        }
+        if (nextId === board.trophyNode) {
+          this._hum.rev(0);
+          await this.trophyOffer(p, remaining);
+        }
       }
-      await this.drive(p, nextId, remaining === steps, remaining === 1);
-      remaining--;
-      dice.draw(remaining);
-      if (remaining === 0) dice.mesh.visible = false;
-      if (nextId === board.trophyNode) await this.trophyOffer(p, remaining);
+    } finally {
+      this._hum.stop();
+      this._hum = null;
     }
   }
 
@@ -798,6 +943,7 @@ export class HostGame {
         if (ahead.distanceToSquared(p.mesh.position) > 1e-4) faceTowards(p.mesh, ahead.x - p.mesh.position.x, ahead.z - p.mesh.position.z, 0.25);
         else faceTowards(p.mesh, to.x - from.x, to.z - from.z, 0.25);
         st.moving = Math.min(1, Math.max(0.3, (k - prevK) * 30));
+        this._hum?.rev(st.moving);
         prevK = k;
       }, ease)
       .then(() => {
@@ -829,7 +975,7 @@ export class HostGame {
   }
 
   async trophyOffer(p, remaining) {
-    const { engine, hud, board, dice } = this;
+    const { engine, board, dice } = this;
     this.camFollow = null;
     board.follow(p.mesh.position, true);
     const diceWasVisible = dice.mesh.visible;
@@ -850,12 +996,17 @@ export class HostGame {
       this.say('trophyPoor', { name: p.name, cost: TROPHY_COST }, { pose: 'shrug' });
       p.mesh.userData.sad(1.5);
       sfx.lose();
+      this.botsReact('bad', p, 0.2);
       await engine.wait(1.8);
       hud.hideBanner();
       this.camFollow = p.mesh;
       return;
     }
     hud.banner('The trophy!', `Will ${p.name} buy it for ${TROPHY_COST} coins?`);
+    const guess = this.openPrediction(p, `Will ${p.name} buy the trophy?`, [
+      { value: 'yes', label: 'Buy it' },
+      { value: 'no', label: 'Pass' },
+    ]);
     const res = await this.ask(
       p,
       {
@@ -865,8 +1016,9 @@ export class HostGame {
         yes: 'Buy it!',
         no: 'No thanks',
       },
-      { kinds: ['confirm'], timeout: 30, auto: { value: true } },
+      { kinds: ['confirm'], timeout: 30, auto: { value: true }, think: this.humanGuessing(guess) ? 2.6 : 0.7 },
     );
+    this.resolvePrediction(res.value ? 'yes' : 'no');
     if (res.value) {
       this.addCoins(p, -TROPHY_COST, false);
       p.trophies++;
@@ -877,14 +1029,18 @@ export class HostGame {
       this.say('trophyBuy', { name: p.name }, { pose: 'cheer' });
       this.refreshPlayers();
       this.floatAt(p.mesh.position, '+1 trophy', '#F6D88E');
+      this.crowdReacts(true, p.mesh.position);
+      this.botsReact('good', p, 0.35);
       await engine.wait(2.2);
       board.cheering = false;
-      await this.moveTrophy();
+      // Anna's trophy tow (A5): the next trophy waits just ahead of whoever is last.
+      await this.towTrophy();
       board.follow(p.mesh.position, true);
       await engine.wait(0.6);
     } else {
       hud.banner(`${p.name} passes on the trophy`, '');
       this.say('trophyPass', { name: p.name }, { pose: 'shrug' });
+      this.crowdReacts(false, p.mesh.position);
       await engine.wait(1.2);
     }
     hud.hideBanner();
@@ -892,55 +1048,51 @@ export class HostGame {
     this.camFollow = p.mesh;
   }
 
-  async moveTrophy() {
-    const { board, engine, hud } = this;
-    const choices = board.trophyCandidates.filter((n) => n !== board.trophyNode);
-    const next = choices[Math.floor(Math.random() * choices.length)];
-    const from = board.trophy.position.clone();
-    const to = board.nodes[next].pos.clone();
-    hud.banner('The trophy is moving!', '');
-    this.say('trophyMove', {}, { pose: 'point' });
-    this.camFollow = board.trophy;
-    board.camOffset.set(0, 20, 22);
-    await engine.tween(2.2, (k) => {
-      board.trophy.position.lerpVectors(from, to, k);
-      board.trophy.position.y = Math.sin(k * Math.PI) * 8;
-    });
-    board.placeTrophy(next);
-    sfx.thud();
-    await engine.wait(1);
-    this.camFollow = null;
-  }
-
   // --- spaces & events -------------------------------------------------------
-  async landOn(p) {
+  async landOn(p, { drs = true } = {}) {
     const { board, hud, engine } = this;
     const node = board.nodes[p.node];
     if (p.node === board.trophyNode) return;
     switch (node.type) {
       case 'start':
-      case 'boost':
-        hud.banner('Boost!', `${p.name} +3 coins`);
+      case 'boost': {
+        // The final-lap twist (A6) doubles boosts.
+        const coins = this.twistOn ? 6 : 3;
+        hud.banner(this.twistOn ? 'Double boost!' : 'Boost!', `${p.name} +${coins} coins`);
         if (Math.random() < 0.5) this.say('boost', { name: p.name }, { pose: 'cheer' });
-        this.addCoins(p, 3);
+        this.addCoins(p, coins);
         sfx.coin();
         p.mesh.userData.cheer(0.8);
         await engine.wait(1.2);
         break;
+      }
       case 'penalty':
         hud.banner('Penalty!', `${p.name} −3 coins`);
         if (Math.random() < 0.6) this.say('penalty', { name: p.name }, { pose: 'shrug' });
-        this.addCoins(p, -3);
+        this.addCoins(p, -3, true, 'a penalty space');
+        if (p.stats) p.stats.hazards++;
         sfx.lose();
         p.mesh.userData.sad(1.2);
+        this.botsReact('bad', p, 0.25);
         await engine.wait(1.2);
         break;
       case 'radio':
         await this.radioEvent(p);
         break;
       case 'hazard':
+        if (p.stats) p.stats.hazards++;
         await this.hazardEvent(p);
+        this.botsReact('bad', p, 0.3);
         break;
+      case 'drs':
+        if (drs) {
+          hud.hideBanner();
+          return this.drsZone(p);
+        }
+        break;
+      case 'quiz':
+        hud.hideBanner();
+        return this.quiz(p);
     }
     hud.hideBanner();
   }
@@ -966,7 +1118,14 @@ export class HostGame {
     if (others.length)
       events.push(() => {
         hud.banner('The undercut!', `${p.name} takes 3 coins from every rival`);
-        for (const o of others) this.addCoins(p, -this.addCoins(o, -3));
+        for (const o of others) this.addCoins(p, -this.addCoins(o, -3, true, `${p.name}’s undercut`));
+      });
+    // A team radio card from the garage (B2), when the driver holds none.
+    if (!p.item)
+      events.push(() => {
+        const it = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+        hud.banner('A present from the garage!', `${p.name} gets a ${it.name}: ${it.text.toLowerCase()}`);
+        this.giveItem(p, it.id);
       });
     events[Math.floor(Math.random() * events.length)]();
     this.sendView(p, { screen: 'wait', title: 'Team radio', text: hud.el.bannerSub.textContent, color: p.color });
@@ -984,7 +1143,7 @@ export class HostGame {
       async () => {
         hud.banner('Puncture!', `${p.name} pays 6 coins for new tyres`);
         p.mesh.userData.sad(2.2);
-        this.addCoins(p, -6);
+        this.addCoins(p, -6, true, 'a puncture');
         await engine.wait(2.2);
       },
       async () => {
@@ -1011,14 +1170,14 @@ export class HostGame {
         const o = others[Math.floor(Math.random() * others.length)];
         hud.banner('Team orders!', `${p.name} swaps coins with ${o.name}`);
         const a = p.coins;
-        this.addCoins(p, o.coins - a);
-        this.addCoins(o, a - o.coins);
+        this.addCoins(p, o.coins - a, true, 'team orders');
+        this.addCoins(o, a - o.coins, true, 'team orders');
         await engine.wait(2.4);
       });
       events.push(async () => {
         hud.banner('Pit stop fee!', `${p.name} pays 2 coins to every rival`);
         p.mesh.userData.sad(1.5);
-        for (const o of others) this.addCoins(o, -this.addCoins(p, -2));
+        for (const o of others) this.addCoins(o, -this.addCoins(p, -2, true, 'pit stop fees'));
         await engine.wait(2.4);
       });
     }
@@ -1027,11 +1186,15 @@ export class HostGame {
     await ev();
   }
 
-  /** Change coins (never below 0). Returns the actual change. */
-  addCoins(p, delta, float = true) {
+  /**
+   * Change coins (never below 0). Returns the actual change. `why` names a loss (not a
+   * purchase) for the Unlucky star award and the race report.
+   */
+  addCoins(p, delta, float = true, why = null) {
     const before = p.coins;
     p.coins = Math.max(0, p.coins + delta);
     const d = p.coins - before;
+    if (d < 0 && why) this.noteLoss(p, -d, why);
     if (float && d !== 0 && this.engine.scene === this.board.scene)
       this.floatAt(p.mesh.position, (d > 0 ? '+' : '') + d + ' ' + icons.coin, d > 0 ? palette.gold[300] : palette.brand[300]);
     this.refreshPlayers();
@@ -1039,36 +1202,64 @@ export class HostGame {
   }
 
   floatAt(pos, text, color) {
-    const v = pos.clone().add(new THREE.Vector3(0, 1.8, 0)).project(this.engine.camera);
-    const r = this.engine.renderer.domElement.getBoundingClientRect();
-    this.hud.floatText(text, (v.x * 0.5 + 0.5) * r.width, (-v.y * 0.5 + 0.5) * r.height, color);
+    const pt = this.screenPoint(pos);
+    if (pt) this.hud.floatText(text, pt.x, pt.y, color);
   }
 
   // =========================================================================
   // Minigames
 
-  nextMinigame() {
-    // ?mg=id (or a comma list, played in turn) forces the minigame
+  /** ?mg=id (or a comma list, played in turn) forces the minigame. */
+  forcedMinigame() {
     const ids = (params.get('mg') || '').split(',').filter((id) => MINIGAMES.some((m) => m.id === id));
-    if (ids.length) {
-      this.mgForced = (this.mgForced ?? -1) + 1;
-      return MINIGAMES.find((m) => m.id === ids[this.mgForced % ids.length]);
-    }
+    if (!ids.length) return null;
+    this.mgForced = (this.mgForced ?? -1) + 1;
+    return MINIGAMES.find((m) => m.id === ids[this.mgForced % ids.length]);
+  }
+
+  nextMinigame(not = null) {
     if (!this.mgQueue.length) this.mgQueue = shuffle(MINIGAMES);
-    return this.mgQueue.pop();
+    let def = this.mgQueue.pop();
+    if (def === not) {
+      // Don't offer the same one twice in a vote.
+      if (!this.mgQueue.length) this.mgQueue = shuffle(MINIGAMES.filter((m) => m !== not));
+      const again = this.mgQueue.pop();
+      this.mgQueue.unshift(def);
+      def = again;
+    }
+    return def;
+  }
+
+  /** The room votes between two minigames (D1); the one that loses comes back next time. */
+  async pickMinigame() {
+    const forced = this.forcedMinigame();
+    if (forced) return forced;
+    const a = this.nextMinigame();
+    const b = this.nextMinigame(a);
+    const { def, other } = await this.voteMinigame(a, b);
+    this.mgQueue.push(other);
+    this.hud.hidePanel();
+    return def;
+  }
+
+  /** The last minigame of the final-lap twist pays double (A6). */
+  get doublePrizes() {
+    return !this.mode.rush && this.round === this.settings.rounds && this.twistOn;
   }
 
   async playMinigame() {
     const { engine, hud } = this;
-    const def = this.nextMinigame();
+    this.phase = 'mgVote';
     this.camFollow = null;
     this.board.overview();
-    hud.banner('Minigame time!', '');
-    this.say('minigame', {}, { pose: 'cheer' });
+    hud.banner('Minigame time!', this.doublePrizes ? 'Double prizes!' : 'Vote on your phone');
+    this.say(this.doublePrizes ? 'minigame' : 'vote', {}, { pose: 'cheer' });
     sfx.fanfare();
     await engine.wait(1.8);
     hud.hideBanner();
     hud.hush();
+    const def = await this.pickMinigame();
+    music.mood('minigame');
 
     const ctx = {
       engine,
@@ -1141,8 +1332,9 @@ export class HostGame {
       .map((r) => ({ ...r, player: this.players.find((p) => p.id === r.id) }))
       .filter((r) => r.player)
       .sort((a, b) => a.place - b.place);
+    const mult = this.doublePrizes ? 2 : 1;
     for (const r of rows) {
-      r.prize = MINIGAME_PRIZES[r.place] ?? 0;
+      r.prize = (MINIGAME_PRIZES[r.place] ?? 0) * mult;
       this.addCoins(r.player, r.prize, false);
       this.sendView(r.player, {
         screen: 'results',
@@ -1152,13 +1344,15 @@ export class HostGame {
         anna: r.place === 0 ? 'Grattis! That was a great drive.' : r.place === rows.length - 1 && rows.length > 2 ? 'Shake it off. Next one is yours!' : '',
       });
     }
+    this.noteMinigame(rows);
     const top = rows.filter((r) => r.place === 0).map((r) => r.player.name);
-    hud.minigameResults(def.name, rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: top.join(' & ') }));
+    hud.minigameResults(def.name + (mult > 1 ? ' · double prizes' : ''), rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: top.join(' & ') }));
     await this.waitOrSkip(6);
     hud.hidePanel();
     hud.mg('');
     mg.dispose?.();
     engine.setView(this.board.scene, this.board.camera);
+    music.mood('board');
     this.refreshPlayers(null);
   }
 
@@ -1211,6 +1405,8 @@ export class HostGame {
     this.say('gameOver', {}, { pose: 'think' });
     await engine.wait(3);
     hud.hush();
+    hud.hideBanner();
+    if (!this.mode.rush) await this.presentAwards();
 
     const ranked = [...this.players].sort((a, b) => b.trophies - a.trophies || b.coins - a.coins);
     const rows = [];
@@ -1222,6 +1418,7 @@ export class HostGame {
     const winners = rows.filter((r) => r.place === 0).map((r) => r.player);
 
     // Victory stage
+    music.mood('podium');
     this.podium = createPodium(engine, rows, { anna: this.anna });
     engine.setView(this.podium.scene, this.podium.camera);
     hud.renderPlayers(this.players, null, { hidden: true });
@@ -1229,6 +1426,7 @@ export class HostGame {
     sfx.fanfare();
     await engine.wait(0.6);
     const crown = this.say(winners.length > 1 ? 'champions' : 'champion', { name: winners.map((p) => p.name).join(' & ') }, { pinned: true, pose: 'present', ms: 4200 });
+    const report = this.raceReport(rows);
     for (const r of rows)
       this.sendView(r.player, {
         screen: 'gameover',
@@ -1236,6 +1434,7 @@ export class HostGame {
         title: r.place === 0 ? 'Champion!' : `${ordinal(r.place + 1)} place`,
         text: `${r.player.trophies} trophies · ${r.player.coins} coins`,
         vip: this.isVip(r.player),
+        report,
       });
     await engine.wait(Math.max(2.4, crown - 0.4));
     hud.hideBanner();
@@ -1243,10 +1442,33 @@ export class HostGame {
     this.phase = 'gameover';
     hud.finalResults(rows, {
       onAgain: () => this.backToLobby(),
-      quote: line('thanks'),
+      quote: line('report'),
+      report,
     });
   }
+
+  /** Anna's awards (A3): two of the four named at the start, a trophy each. */
+  async presentAwards() {
+    const { hud } = this;
+    this.awardResults = this.decideAwards();
+    if (!this.awardResults.length) return;
+    this.say('awardsTime', {}, { pose: 'present' });
+    for (const r of this.awardResults) {
+      for (const w of r.winners) w.trophies++;
+      const names = r.winners.map((w) => w.name).join(' & ');
+      hud.awardCard(r);
+      sfx.trophy();
+      this.say(r.winners.length > 1 ? 'awardTie' : r.winners.length ? 'award' : 'awardNone', { award: r.award.name, name: names }, { pose: 'cheer' });
+      for (const w of r.winners) w.mesh?.userData.cheer(1.5);
+      this.refreshPlayers(null);
+      await this.waitOrSkip(4.2);
+    }
+    hud.hidePanel();
+  }
 }
+
+// The rule modules add their methods and getters to the game (see turnRules.js, crowd.js, raceStats.js).
+for (const part of [turnRules, crowd, raceStats]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
 
 function loadDemoSettings() {
   let saved = {};
@@ -1255,16 +1477,16 @@ function loadDemoSettings() {
   } catch {}
   const bots = Math.round(Number(params.get('bots')) || saved.bots || 3);
   return {
-    // A demo is a taster: 5 rounds (about 10 minutes) unless the player picked another length.
-    rounds: ROUND_OPTIONS.includes(saved.rounds) ? saved.rounds : 5,
+    // A demo is a taster: a Quick race (about 10 minutes) unless the player picked another mode.
+    mode: MODES.some((m) => m.id === saved.mode) ? saved.mode : 'quick',
     bots: Math.min(MAX_PLAYERS - 1, Math.max(1, bots)),
     level: BOT_LEVELS[params.get('level')] ? params.get('level') : BOT_LEVELS[saved.level] ? saved.level : 'normal',
   };
 }
 
-function saveDemoSettings({ bots, level, rounds }) {
+function saveDemoSettings({ bots, level, mode }) {
   try {
-    localStorage.setItem('rallyparty-demo', JSON.stringify({ bots, level, rounds }));
+    localStorage.setItem('rallyparty-demo', JSON.stringify({ bots, level, mode }));
   } catch {}
 }
 

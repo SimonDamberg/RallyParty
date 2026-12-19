@@ -187,5 +187,9 @@ function scooterSvg(car, { width = 120, number = true } = {}) {
 export const icons = {
   trophy: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 3h10v2h3v3a5 5 0 0 1-4.6 5A5 5 0 0 1 13 15.9V18h3v3H8v-3h3v-2.1A5 5 0 0 1 8.6 13 5 5 0 0 1 4 8V5h3V3Zm-1 4v1a3 3 0 0 0 1.8 2.7A7 7 0 0 1 7 7H6Zm11 0a7 7 0 0 1-.8 3.7A3 3 0 0 0 18 8V7h-1Z"/></svg>`,
   coin: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="1.6"/><path d="M12 8.5v7" stroke="rgba(0,0,0,.35)" stroke-width="2" stroke-linecap="round"/></svg>`,
+  // Team radio cards
+  turbo: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 2 4.5 13.5h6L9.5 22l9-11.5h-6L13.5 2Z"/></svg>`,
+  tow: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M12 9a5.5 5.5 0 1 0 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="m15 12.5 2.5 2 2-2.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  magnet: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4.5v9a2.5 2.5 0 0 0 5 0V3H19v9a7 7 0 0 1-14 0V3Z" fill="currentColor"/><path d="M5 3h4.5v3.5H5zM14.5 3H19v3.5h-4.5z" fill="#ECECEC"/></svg>`,
   flag: `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18" stroke="currentColor" stroke-width="2"/><path d="M6 4h13v10H6z" fill="#fff"/><path d="M6 4h3.25v2.5H6zm6.5 0h3.25v2.5H12.5zM9.25 6.5h3.25V9H9.25zm6.5 0H19V9h-3.25zM6 9h3.25v2.5H6zm6.5 0h3.25v2.5H12.5zM9.25 11.5h3.25V14H9.25zm6.5 0H19V14h-3.25z" fill="#150F11"/></svg>`,
 };

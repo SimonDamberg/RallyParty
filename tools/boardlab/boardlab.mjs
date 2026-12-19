@@ -4,8 +4,9 @@
 // variants against a fun score. Rule ideas can be switched on one at a time (--ablate) to
 // see what each would do before building it.
 //
-//   node tools/boardlab/boardlab.mjs                  report on the current rules
-//   node tools/boardlab/boardlab.mjs --ablate         each rule idea on its own vs the current rules
+//   node tools/boardlab/boardlab.mjs                  the game before the improvements vs as built
+//   node tools/boardlab/boardlab.mjs --package        what each built rule adds (as built, minus one rule)
+//   node tools/boardlab/boardlab.mjs --ablate         each rule idea on its own vs the game before the improvements
 //   node tools/boardlab/boardlab.mjs --climb 120      hill-climb rule parameters + ideas
 //   node tools/boardlab/boardlab.mjs --try '{"trophies":2}'   a rule set vs the current rules
 //   options: --players 4 --rounds 10 --games 3000 --seed 7
@@ -36,7 +37,7 @@ const grab = (re, src, what) => {
 const MAIN_TYPES = eval(grab(/const MAIN_TYPES = (\([^;]*\))\.slice/, boardSrc, 'MAIN_TYPES'));
 const PIT_TYPES = eval(grab(/const PIT_TYPES = ('[A-Z]+')/, boardSrc, 'PIT_TYPES'));
 const TROPHY_SPOTS = eval(grab(/\[([\d, ]+)\]\.map\(\(k\) => Math\.round\(\(k \/ 54\) \* N\)\)/, boardSrc, 'trophy spots').replace(/^/, '[') + ']');
-const CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard' };
+const CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard', D: 'drs', Q: 'quiz' };
 
 const circuit = buildCircuit();
 const N_MAIN = circuit.spaces.length;
@@ -48,7 +49,8 @@ for (let k = 0; k < circuit.pitSpaces.length; k++)
 nodes[circuit.fork].next = [circuit.fork + 1, firstPit];
 const TROPHY_CANDIDATES = TROPHY_SPOTS.map((k) => Math.round((k / 54) * N_MAIN)).concat([firstPit + 2]);
 
-const CURRENT = {
+// The game before the improvements (DRS and quiz spaces count as boosts here).
+const BASE = {
   trophyCost: Number(grab(/TROPHY_COST = (\d+)/, constSrc, 'TROPHY_COST')),
   startCoins: 10,
   prizes: eval(grab(/MINIGAME_PRIZES = (\[[^\]]+\])/, constSrc, 'MINIGAME_PRIZES')),
@@ -56,8 +58,9 @@ const CURRENT = {
   diceCount: 1, // dice rolled per turn (2 x d6 rolls 2-12, average 7)
   boost: 3,
   penalty: 3,
-  // rule ideas (all off = the game as it is)
+  // rule ideas (all off = the game as it was before the improvements)
   awards: 0, // bonus trophies handed out at the end (Anna's awards)
+  awardTies: 'none', // who gets a tied award: 'none' or 'all' of the tied drivers
   finalLap: 0, // coins Anna gives the last-placed driver when the final 3 rounds start
   overtake: 0, // coins taken from each car you drive past
   duel: 0, // coins at stake when you land on another driver's space (a 1-v-1 duel)
@@ -65,6 +68,7 @@ const CURRENT = {
   priceStep: 0, // trophy price rises by this for each trophy you already hold
   trailerDice: 0, // extra pips for the last-placed driver's roll
   draft: 0, // extra pips when you start your turn 1-3 spaces behind another car (slipstream)
+  slipstream: 0, // extra pips for last place OR starting 1-3 spaces behind a car (not both)
   orderByMinigame: false, // last minigame's placing sets the next round's turn order
   modifiers: false, // the race director's rule of the round
   shop: false, // pit-lane shop: Turbo (two dice) for 5 coins
@@ -72,6 +76,27 @@ const CURRENT = {
   multiBuy: 1, // trophies you may buy in one pass
   relocate: 'random', // where a bought trophy goes: 'random', 'ahead' (where the pack can reach it), 'trailing' (just ahead of last place)
   pitDealer: 0, // price of a trophy sold at the pit wall whenever you take the pit lane (0 = none)
+  drs: 0, // spaces a DRS space zooms you on (0 = DRS spaces are boosts)
+  quizPrize: 0, // coins for the fastest right answer on a quiz space (0 = quiz spaces are boosts)
+  items: null, // item prices {turbo, tow, magnet}: the pit-lane shop and items on team radio (null = none)
+  predict: 0, // coins for a right pit-wall prediction (high/low roll, trophy buy)
+  finalTwist: false, // final three rounds: bonus wheel for last place, double boosts, double last minigame
+  vote: false, // minigame vote (pacing only)
+};
+
+// The game as it is now: the improvements in docs/improvement-ideas.md that were built.
+const CURRENT = {
+  ...BASE,
+  relocate: 'trailing', // A5 Anna's trophy tow
+  slipstream: 2, // A2 Slipstream
+  awards: 2, // A3 Anna's awards
+  awardTies: 'all',
+  drs: 3, // B1 DRS zones
+  quizPrize: 5, // B1 Anna's quiz
+  items: { turbo: 6, tow: 8, magnet: 10 }, // B2 Team radio cards
+  predict: 1, // C2 Pit-wall predictions
+  finalTwist: true, // A6 Final-lap twist
+  vote: true, // D1 Minigame vote
 };
 
 // --- a tiny seeded RNG so runs are repeatable ------------------------------------------------
@@ -119,6 +144,14 @@ const T = {
   mgPlay: 42, // average measured by the fun lab
   mgResults: 7.6,
   finale: 14,
+  drs: 2,
+  quiz: 16,
+  shop: 4.5,
+  item: 4,
+  wheel: 9,
+  vote: 8,
+  awardsIntro: 6,
+  awards: 12,
 };
 
 // --- one game --------------------------------------------------------------------------------
@@ -133,6 +166,32 @@ function distanceTo(from, to, viaPit) {
   return 99;
 }
 
+// Steps back along the track (the racing line at the pit merge).
+function stepBack(n, k) {
+  for (let s = 0; s < k; s++) {
+    if (n === 0) n = N_MAIN - 1;
+    else if (n === firstPit) n = circuit.fork;
+    else if (n > firstPit) n--;
+    else n--;
+  }
+  return n;
+}
+
+// The route from one space to another (fewest steps, either way at the fork).
+function route(from, to) {
+  const a = distanceTo(from, to, false);
+  const b = distanceTo(from, to, true);
+  const viaPit = b < a;
+  const out = [];
+  let n = from;
+  for (let s = 0; s < Math.min(a, b) && s < 80; s++) {
+    const node = nodes[n];
+    n = node.next.length > 1 ? node.next[viaPit ? 1 : 0] : node.next[0];
+    out.push(n);
+  }
+  return out;
+}
+
 function playGame(R, nPlayers, rounds) {
   const players = Array.from({ length: nPlayers }, (_, i) => ({
     i,
@@ -141,13 +200,25 @@ function playGame(R, nPlayers, rounds) {
     trophies: 0,
     node: 0,
     turbo: 0,
+    item: null,
     stats: { mgCoins: 0, mgWins: 0, spaceCoins: 0, eventCoins: 0, hazards: 0, lost: 0, poorPasses: 0, buys: 0, overtakes: 0, duelsWon: 0, distance: 0 },
   }));
-  const S = { time: T.raceStart, turns: 0, eventful: 0, trophyMoves: 0, ledger: { mg: 0, space: 0, event: 0, final: 0, duel: 0, overtake: 0 } };
+  const S = { time: T.raceStart, turns: 0, eventful: 0, trophyMoves: 0, quizzes: 0, itemsUsed: 0, ledger: { mg: 0, space: 0, event: 0, final: 0, duel: 0, overtake: 0, quiz: 0, predict: 0, shop: 0, spend: 0 } };
+  if (R.awards) S.time += T.awardsIntro;
   const standings = () => [...players].sort((a, b) => b.trophies - a.trophies || b.coins - a.coins);
   const place = (p) => standings().indexOf(p);
   const active = new Array(nPlayers).fill(0);
   const trophyNodes = shuffle(TROPHY_CANDIDATES.filter((n) => n !== 4)).slice(0, R.trophies);
+  const nearestTrophy = (from) => Math.min(...trophyNodes.map((t) => Math.min(distanceTo(from, t, false), distanceTo(from, t, true))));
+  const towToLast = (k) => {
+    const free = TROPHY_CANDIDATES.filter((n) => !trophyNodes.includes(n));
+    const last = standings()[nPlayers - 1];
+    const near = free.filter((c) => {
+      const d = distanceTo(last.node, c, false);
+      return d >= 4 && d <= 16;
+    });
+    trophyNodes[k] = pick(near.length ? near : free);
+  };
   const relocate = (k) => {
     const free = TROPHY_CANDIDATES.filter((n) => !trophyNodes.includes(n));
     let pool = free;
@@ -158,14 +229,7 @@ function playGame(R, nPlayers, rounds) {
       }).length);
       const top = Math.max(...reach);
       pool = free.filter((_, i) => reach[i] === top);
-    } else if (R.relocate === 'trailing') {
-      const last = standings()[nPlayers - 1];
-      const near = free.filter((c) => {
-        const d = distanceTo(last.node, c, false);
-        return d >= 4 && d <= 16;
-      });
-      if (near.length) pool = near;
-    }
+    } else if (R.relocate === 'trailing') return towToLast(k);
     trophyNodes[k] = pick(pool);
   };
   let order = shuffle(players);
@@ -176,10 +240,18 @@ function playGame(R, nPlayers, rounds) {
     p.coins = Math.max(0, p.coins + d);
     const real = p.coins - before;
     if (kind) S.ledger[kind] += real;
-    if (real < 0) p.stats.lost -= real;
+    // Spending (trophies, the shop) isn't losing: only losses count for the Unlucky star.
+    if (real < 0 && kind !== 'spend' && kind !== 'shop') p.stats.lost -= real;
     return real;
   };
   const price = (p) => Math.max(5, R.trophyCost - (p.trophies === 0 ? R.rookiePrice : 0) + p.trophies * R.priceStep - (S.sale ? 5 : 0));
+  const twistFrom = Math.max(2, rounds - 2);
+  const itemIds = R.items ? Object.keys(R.items) : [];
+  // Everyone else guesses; a right guess earns R.predict. `pYes` is how often a guess says yes.
+  const predict = (p, truth, pYes = 0.5) => {
+    if (!R.predict) return;
+    for (const o of players) if (o !== p && (rand() < pYes) === truth) add(o, R.predict, 'predict');
+  };
 
   for (let round = 1; round <= rounds; round++) {
     S.time += T.roundBanner;
@@ -189,74 +261,129 @@ function playGame(R, nPlayers, rounds) {
       add(last, R.finalLap, 'final');
       S.time += 4;
     }
+    const twist = R.finalTwist && round >= twistFrom;
+    if (R.finalTwist && round === twistFrom) {
+      // Anna's bonus wheel for last place: coins, a trophy tow or a Turbo
+      const last = standings()[nPlayers - 1];
+      const spin = pick(['coins', 'tow', 'turbo']);
+      if (spin === 'coins') add(last, 10, 'final');
+      if (spin === 'tow') towToLast(0);
+      if (spin === 'turbo') last.turbo = 1;
+      S.time += T.wheel;
+    }
     // Race director's rule of the round
     S.mod = R.modifiers ? pick(['double', 'sale', 'calm', 'none']) : 'none';
     S.sale = S.mod === 'sale';
     if (R.modifiers) S.time += 3;
-    const mult = S.mod === 'double' ? 2 : 1;
+    const mult = (S.mod === 'double' ? 2 : 1) * (twist ? 2 : 1);
 
     for (const p of order) {
       S.turns++;
       const t0 = S.time;
       S.time += T.turnIntro + T.rollDecision + T.rollShow;
+      let eventful = false;
+      // Play a held item before rolling
+      if (p.item) {
+        const rivalsAhead = players.filter((o) => o !== p).map((o) => ({ o, d: Math.min(distanceTo(p.node, o.node, false), distanceTo(p.node, o.node, true)) })).filter((x) => x.d >= 1 && x.d <= 8).sort((a, b) => a.d - b.d);
+        let use = false;
+        if (p.item === 'turbo') use = (p.coins >= price(p) && nearestTrophy(p.node) <= 20) || rand() < 0.4;
+        if (p.item === 'tow') use = rivalsAhead.length > 0;
+        if (p.item === 'magnet') use = p.coins >= price(p) && nearestTrophy(p.node) > 3;
+        if (use) {
+          S.itemsUsed++;
+          S.time += T.item;
+          eventful = true;
+          if (p.item === 'turbo') p.turbo = 1;
+          if (p.item === 'tow') {
+            const o = rivalsAhead[0].o;
+            o.node = stepBack(o.node, 3);
+          }
+          if (p.item === 'magnet') {
+            const k = trophyNodes.map((t) => Math.min(distanceTo(p.node, t, false), distanceTo(p.node, t, true))).reduce((bi, d, i, a) => (d < a[bi] ? i : bi), 0);
+            const path = route(p.node, trophyNodes[k]);
+            trophyNodes[k] = path[Math.max(0, path.length - 1 - 4)];
+          }
+          p.item = null;
+        }
+      }
       let roll = 0;
       for (let d = 0; d < R.diceCount; d++) roll += 1 + Math.floor(rand() * R.dice);
+      predict(p, roll > R.dice / 2);
       if (p.turbo) {
         roll += 1 + Math.floor(rand() * R.dice);
         p.turbo = 0;
       }
+      const behind = () => players.some((o) => o !== p && o.node !== p.node && Math.min(distanceTo(p.node, o.node, false), distanceTo(p.node, o.node, true)) <= 3);
       if (R.trailerDice && place(p) === nPlayers - 1 && round > 1) roll += R.trailerDice;
-      if (R.draft && players.some((o) => o !== p && o.node !== p.node && Math.min(distanceTo(p.node, o.node, false), distanceTo(p.node, o.node, true)) <= 3)) {
+      if (R.draft && behind()) {
         roll += R.draft;
         S.drafts = (S.drafts || 0) + 1;
       }
-      let eventful = false;
-      const passed = new Set();
-      for (let step = 0; step < roll; step++) {
-        const node = nodes[p.node];
-        let next = node.next[0];
-        if (node.next.length > 1) {
-          S.time += T.choice;
-          // Head for the trophy if you can afford it; otherwise the shortcut about 40% of the time
-          const dist = (viaPit) => Math.min(...trophyNodes.map((t) => distanceTo(p.node, t, viaPit)));
-          if (R.pitDealer && p.coins >= R.pitDealer) next = node.next[1];
-          else if (p.coins >= price(p)) next = dist(true) < dist(false) ? node.next[1] : node.next[0];
-          else next = rand() < 0.4 ? node.next[1] : node.next[0];
-          if (R.shop && next === node.next[1] && p.coins >= 5 && !p.turbo && p.coins < price(p)) {
-            // in the pit lane shop, buy a Turbo if it can't afford the trophy anyway
-            add(p, -5, 'event');
-            p.turbo = 1;
-          }
-        }
-        p.node = next;
-        p.stats.distance++;
-        S.time += T.step;
-        if (R.pitDealer && next === firstPit && p.coins >= R.pitDealer) {
-          add(p, -R.pitDealer);
-          p.trophies++;
-          p.stats.buys++;
-          S.time += T.trophyBuy - 3;
-          eventful = true;
-        }
-        for (const o of players) if (o !== p && o.node === next) passed.add(o);
-        const tk = trophyNodes.indexOf(next);
-        if (tk >= 0) {
-          eventful = true;
-          if (p.coins >= price(p)) {
-            for (let b = 0; b < R.multiBuy && p.coins >= price(p); b++) {
-              add(p, -price(p));
-              p.trophies++;
-              p.stats.buys++;
-              S.time += b ? 3 : T.trophyBuy;
-            }
-            relocate(tk);
-            S.trophyMoves++;
-          } else {
-            p.stats.poorPasses++;
-            S.time += T.trophyPoor;
-          }
-        }
+      if (R.slipstream && ((place(p) === nPlayers - 1 && round > 1) || behind())) {
+        roll += R.slipstream;
+        S.slips = (S.slips || 0) + 1;
       }
+      const passed = new Set();
+      const drive = (steps) => {
+        for (let step = 0; step < steps; step++) {
+          const node = nodes[p.node];
+          let next = node.next[0];
+          if (node.next.length > 1) {
+            S.time += T.choice;
+            // Head for the trophy if you can afford it; otherwise the shortcut about 40% of the time
+            const dist = (viaPit) => Math.min(...trophyNodes.map((t) => distanceTo(p.node, t, viaPit)));
+            if (R.pitDealer && p.coins >= R.pitDealer) next = node.next[1];
+            else if (p.coins >= price(p)) next = dist(true) < dist(false) ? node.next[1] : node.next[0];
+            else next = rand() < (R.items && !p.item ? 0.55 : 0.4) ? node.next[1] : node.next[0];
+            if (R.shop && next === node.next[1] && p.coins >= 5 && !p.turbo && p.coins < price(p)) {
+              // in the pit lane shop, buy a Turbo if it can't afford the trophy anyway
+              add(p, -5, 'event');
+              p.turbo = 1;
+            }
+          }
+          p.node = next;
+          p.stats.distance++;
+          S.time += T.step;
+          if (R.items && next === firstPit && !p.item) {
+            // The pit-lane shop: buy when it leaves enough for the trophy, or the trophy is out of reach anyway
+            S.time += T.shop;
+            const spare = p.coins - price(p);
+            const ahead = players.some((o) => o !== p && distanceTo(p.node, o.node, false) <= 8);
+            const want = spare >= R.items.magnet ? 'magnet' : ahead && (spare >= R.items.tow || p.coins < price(p)) ? 'tow' : 'turbo';
+            if (rand() < 0.6 && p.coins >= R.items[want] && (spare >= R.items[want] || p.coins < price(p))) {
+              add(p, -R.items[want], 'shop');
+              p.item = want;
+            }
+          }
+          if (R.pitDealer && next === firstPit && p.coins >= R.pitDealer) {
+            add(p, -R.pitDealer, 'spend');
+            p.trophies++;
+            p.stats.buys++;
+            S.time += T.trophyBuy - 3;
+            eventful = true;
+          }
+          for (const o of players) if (o !== p && o.node === next) passed.add(o);
+          const tk = trophyNodes.indexOf(next);
+          if (tk >= 0) {
+            eventful = true;
+            if (p.coins >= price(p)) {
+              predict(p, true, 0.85);
+              for (let b = 0; b < R.multiBuy && p.coins >= price(p); b++) {
+                add(p, -price(p), 'spend');
+                p.trophies++;
+                p.stats.buys++;
+                S.time += b ? 3 : T.trophyBuy;
+              }
+              relocate(tk);
+              S.trophyMoves++;
+            } else {
+              p.stats.poorPasses++;
+              S.time += T.trophyPoor;
+            }
+          }
+        }
+      };
+      drive(roll);
       S.time += T.stepEnds;
       // Overtakes: take coins from each car you drove past (not the ones you stop next to)
       if (R.overtake)
@@ -267,80 +394,112 @@ function playGame(R, nPlayers, rounds) {
             p.stats.overtakes++;
           }
       // Landing
-      const node = nodes[p.node];
-      const rivals = players.filter((o) => o !== p);
-      const sharing = rivals.filter((o) => o.node === p.node);
-      const onTrophy = trophyNodes.includes(p.node);
-      if (R.duel && sharing.length && !onTrophy) {
-        const o = pick(sharing);
-        const pWins = p.skill * 0.6 + gauss() * 0.8 > o.skill * 0.6 + gauss() * 0.8;
-        const [w, l] = pWins ? [p, o] : [o, p];
-        const got = -add(l, -R.duel, 'duel');
-        add(w, got, 'duel');
-        w.stats.duelsWon++;
-        S.time += T.duel;
-        active[p.i] += T.duel;
-        active[o.i] += T.duel;
-        eventful = true;
-      } else if (!onTrophy) {
-        switch (node.type) {
-          case 'start':
-          case 'boost':
-            p.stats.spaceCoins += add(p, R.boost * mult, 'space');
-            S.time += T.boost;
-            break;
-          case 'penalty':
-            p.stats.spaceCoins += add(p, -(S.mod === 'calm' ? 0 : R.penalty * mult), 'space');
-            p.stats.hazards++;
-            S.time += T.penalty;
-            eventful = true;
-            break;
-          case 'radio': {
-            eventful = true;
-            S.time += T.radio;
-            const evs = ['sponsor', 'fanzone'];
-            if (rivals.length) evs.push('undercut');
-            const ev = pick(evs);
-            if (ev === 'sponsor') p.stats.eventCoins += add(p, 8, 'event');
-            if (ev === 'fanzone') for (const o of players) add(o, o === p ? 6 : 3, 'event');
-            if (ev === 'undercut') for (const o of rivals) add(p, -add(o, -3, 'event'), 'event');
-            break;
-          }
-          case 'hazard': {
-            eventful = true;
-            p.stats.hazards++;
-            S.time += T.hazard;
-            const evs = ['puncture', 'spin'];
-            if (rivals.length) evs.push('orders', 'fee');
-            const ev = pick(evs);
-            if (ev === 'puncture') add(p, -6, 'event');
-            if (ev === 'spin') {
-              const choices = nodes.filter((n) => !trophyNodes.includes(n.id) && n.id !== p.node);
-              p.node = pick(choices).id;
-              S.time += 1.5;
+      const land = (canDrs) => {
+        const node = nodes[p.node];
+        const rivals = players.filter((o) => o !== p);
+        const sharing = rivals.filter((o) => o.node === p.node);
+        const onTrophy = trophyNodes.includes(p.node);
+        let type = node.type;
+        if ((type === 'drs' && !R.drs) || (type === 'quiz' && !R.quizPrize)) type = 'boost';
+        if (R.duel && sharing.length && !onTrophy) {
+          const o = pick(sharing);
+          const pWins = p.skill * 0.6 + gauss() * 0.8 > o.skill * 0.6 + gauss() * 0.8;
+          const [w, l] = pWins ? [p, o] : [o, p];
+          const got = -add(l, -R.duel, 'duel');
+          add(w, got, 'duel');
+          w.stats.duelsWon++;
+          S.time += T.duel;
+          active[p.i] += T.duel;
+          active[o.i] += T.duel;
+          eventful = true;
+        } else if (!onTrophy) {
+          switch (type) {
+            case 'start':
+            case 'boost':
+              p.stats.spaceCoins += add(p, R.boost * mult, 'space');
+              S.time += T.boost;
+              break;
+            case 'penalty':
+              // The final-lap twist doubles boosts only (as the game does), not penalties.
+              p.stats.spaceCoins += add(p, -(S.mod === 'calm' ? 0 : R.penalty * (S.mod === 'double' ? 2 : 1)), 'space');
+              p.stats.hazards++;
+              S.time += T.penalty;
+              eventful = true;
+              break;
+            case 'drs':
+              eventful = true;
+              S.time += T.drs;
+              if (canDrs) {
+                drive(R.drs);
+                land(false);
+              }
+              break;
+            case 'quiz': {
+              // Everyone answers; the fastest right answer wins. Skill helps a little.
+              eventful = true;
+              S.quizzes++;
+              S.time += T.quiz;
+              for (const o of players) active[o.i] += T.quiz - 4;
+              const right = players.filter((o) => rand() < 0.55 + 0.08 * o.skill);
+              if (right.length) {
+                const w = right.map((o) => ({ o, v: o.skill * 0.3 + gauss() })).sort((a, b) => b.v - a.v)[0].o;
+                add(w, R.quizPrize, 'quiz');
+              }
+              break;
             }
-            if (ev === 'orders') {
-              const o = pick(rivals);
-              const a = p.coins;
-              add(p, o.coins - a, 'event');
-              add(o, a - o.coins, 'event');
+            case 'radio': {
+              eventful = true;
+              S.time += T.radio;
+              const evs = ['sponsor', 'fanzone'];
+              if (rivals.length) evs.push('undercut');
+              if (R.items && !p.item) evs.push('item');
+              const ev = pick(evs);
+              if (ev === 'sponsor') p.stats.eventCoins += add(p, 8, 'event');
+              if (ev === 'fanzone') for (const o of players) add(o, o === p ? 6 : 3, 'event');
+              if (ev === 'undercut') for (const o of rivals) add(p, -add(o, -3, 'event'), 'event');
+              if (ev === 'item') p.item = pick(itemIds);
+              break;
             }
-            if (ev === 'fee') for (const o of rivals) add(o, -add(p, -2, 'event'), 'event');
-            break;
+            case 'hazard': {
+              eventful = true;
+              p.stats.hazards++;
+              S.time += T.hazard;
+              const evs = ['puncture', 'spin'];
+              if (rivals.length) evs.push('orders', 'fee');
+              const ev = pick(evs);
+              if (ev === 'puncture') add(p, -6, 'event');
+              if (ev === 'spin') {
+                const choices = nodes.filter((n) => !trophyNodes.includes(n.id) && n.id !== p.node);
+                p.node = pick(choices).id;
+                S.time += 1.5;
+              }
+              if (ev === 'orders') {
+                const o = pick(rivals);
+                const a = p.coins;
+                add(p, o.coins - a, 'event');
+                add(o, a - o.coins, 'event');
+              }
+              if (ev === 'fee') for (const o of rivals) add(o, -add(p, -2, 'event'), 'event');
+              break;
+            }
           }
         }
-      }
+      };
+      land(true);
       if (eventful) S.eventful++;
       S.time += T.turnOutro;
       active[p.i] += S.time - t0;
+      // Others who are guessing are doing something too
+      if (R.predict) for (const o of players) if (o !== p) active[o.i] += 1.5;
     }
 
     // Minigame: skill matters about as much as the fun lab measured (rank correlation ~0.55)
-    S.time += T.mgBanner + T.mgReady + T.mgCountdown + T.mgPlay + T.mgResults;
-    for (const p of players) active[p.i] += T.mgPlay + T.mgReady * 0.5;
+    S.time += T.mgBanner + T.mgReady + T.mgCountdown + T.mgPlay + T.mgResults + (R.vote ? T.vote : 0);
+    for (const p of players) active[p.i] += T.mgPlay + T.mgReady * 0.5 + (R.vote ? T.vote * 0.5 : 0);
     const perf = players.map((p) => ({ p, v: p.skill * 0.6 + gauss() * 0.8 })).sort((a, b) => b.v - a.v);
+    const prizeMult = R.finalTwist && round === rounds ? 2 : 1;
     perf.forEach(({ p }, k) => {
-      const c = add(p, R.prizes[k] ?? 0, 'mg');
+      const c = add(p, (R.prizes[k] ?? 0) * prizeMult, 'mg');
       p.stats.mgCoins += c;
       if (k === 0) p.stats.mgWins++;
     });
@@ -362,9 +521,9 @@ function playGame(R, nPlayers, rounds) {
     for (const cat of shuffle(cats).slice(0, R.awards)) {
       const best = Math.max(...players.map(cat));
       const winners = players.filter((p) => cat(p) === best);
-      if (winners.length === 1) winners[0].trophies++;
+      if (winners.length === 1 || R.awardTies === 'all') for (const w of winners) w.trophies++;
     }
-    S.time += 12;
+    S.time += T.awards;
   }
   S.time += T.finale;
 
@@ -394,6 +553,7 @@ function playGame(R, nPlayers, rounds) {
     minutes: S.time / 60,
     activeShare: active.reduce((a, b) => a + b, 0) / nPlayers / S.time,
     eventful: S.eventful / S.turns,
+    slipRate: (S.slips || 0) / S.turns,
     ledger: S.ledger,
     endCoins: players.reduce((s, p) => s + p.coins, 0) / nPlayers,
   };
@@ -420,6 +580,7 @@ function evaluate(R, { players = 4, rounds = 10, games = 3000 } = {}) {
     minutes: mean((r) => r.minutes),
     activeShare: mean((r) => r.activeShare),
     eventful: mean((r) => r.eventful),
+    slipRate: mean((r) => r.slipRate),
     endCoins: mean((r) => r.endCoins),
     ledger,
   };
@@ -477,7 +638,7 @@ if (args.includes('--try')) {
     console.log(line(`**with these rules, ${players}p**`, evaluate({ ...CURRENT, ...d }, { ...cfg, players })));
   }
 } else if (args.includes('--ablate')) {
-  const base = evaluate(CURRENT, cfg);
+  const base = evaluate(BASE, cfg);
   const ideas = {
     'Anna awards: 2 bonus trophies': { awards: 2 },
     'Final-lap boost: +10 coins to last place': { finalLap: 10 },
@@ -502,13 +663,19 @@ if (args.includes('--try')) {
     'Two trophies + lands where the pack can reach': { trophies: 2, relocate: 'ahead' },
     'Dice 1-8': { dice: 8 },
     'Minigame prizes 10/7/4/2': { prizes: [10, 7, 4, 2, 1, 0] },
+    'DRS zones (+3 spaces)': { drs: 3 },
+    "Anna's quiz (5 coins)": { quizPrize: 5 },
+    'Items: shop and team radio': { items: CURRENT.items },
+    'Pit-wall predictions (1 coin)': { predict: 1 },
+    'Final-lap twist': { finalTwist: true },
+    'Slipstream +2 (last place or 1-3 behind a car)': { slipstream: 2 },
   };
   console.log(`\n${cfg.players} players, ${cfg.rounds} rounds, ${cfg.games} games each\n`);
   console.log(HEAD);
   console.log(line('current rules', base));
-  for (const [name, d] of Object.entries(ideas)) console.log(line(name, evaluate({ ...CURRENT, ...d }, cfg)));
-  console.log('\nCoin sources per game (current):', Object.entries(base.ledger).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
-  console.log('Fun terms (current):', Object.entries(base.terms).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
+  for (const [name, d] of Object.entries(ideas)) console.log(line(name, evaluate({ ...BASE, ...d }, cfg)));
+  console.log('\nCoin sources per game (before):', Object.entries(base.ledger).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
+  console.log('Fun terms (before):', Object.entries(base.terms).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
 } else if (args.includes('--climb')) {
   const steps = typeof opt('climb', 100) === 'number' ? opt('climb', 100) : 100;
   const space = {
@@ -562,13 +729,34 @@ if (args.includes('--try')) {
   console.log(line('climbed rules', final));
   console.log('\nclimbed:', JSON.stringify(Object.fromEntries(Object.keys(space).map((k) => [k, best[k]]))));
   console.log('terms:', Object.entries(final.terms).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
-} else {
-  console.log(`\nCurrent rules: ${cfg.players} players, ${cfg.rounds} rounds, ${cfg.games} games\n`);
+} else if (args.includes('--package')) {
+  // What each built rule adds: the game as it is, then without one rule at a time
+  const drop = {
+    'without the trophy tow (A5)': { relocate: 'random' },
+    'without Slipstream (A2)': { slipstream: 0 },
+    "without Anna's awards (A3)": { awards: 0 },
+    'without DRS zones (B1)': { drs: 0 },
+    "without Anna's quiz (B1)": { quizPrize: 0 },
+    'without items (B2)': { items: null },
+    'without predictions (C2)': { predict: 0 },
+    'without the final-lap twist (A6)': { finalTwist: false },
+  };
+  console.log(`\n${cfg.players} players, ${cfg.rounds} rounds, ${cfg.games} games each\n`);
   console.log(HEAD);
-  for (const players of [2, 3, 4, 6]) console.log(line(`${players} players`, evaluate(CURRENT, { ...cfg, players })));
+  console.log(line('before the improvements', evaluate(BASE, cfg)));
+  console.log(line('**as built**', evaluate(CURRENT, cfg)));
+  for (const [name, d] of Object.entries(drop)) console.log(line(name, evaluate({ ...CURRENT, ...d }, cfg)));
+} else {
+  console.log(`\nBefore the improvements and as built: ${cfg.rounds} rounds, ${cfg.games} games\n`);
+  console.log(HEAD);
+  for (const players of [2, 3, 4, 6]) {
+    console.log(line(`before, ${players} players`, evaluate(BASE, { ...cfg, players })));
+    console.log(line(`**as built, ${players} players**`, evaluate(CURRENT, { ...cfg, players })));
+  }
   const m = evaluate(CURRENT, cfg);
-  console.log('\nCoin sources per game:', Object.entries(m.ledger).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
+  console.log('\nCoin sources per game (as built):', Object.entries(m.ledger).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(', '));
   console.log(`Turns with something happening: ${pct(m.eventful)}; coins left at the end: ${m.endCoins.toFixed(0)} each`);
+  if (m.slipRate) console.log(`Turns with a Slipstream: ${pct(m.slipRate)}`);
   console.log('Fun terms:', Object.entries(m.terms).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '));
   console.log('Layout:', MAIN_TYPES.split('').reduce((a, c) => ((a[CODES[c]] = (a[CODES[c]] || 0) + 1), a), {}), 'trophy spots', TROPHY_CANDIDATES.join(','));
 }

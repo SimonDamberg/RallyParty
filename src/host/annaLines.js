@@ -53,12 +53,70 @@ const LINES = {
     '{name} is the champion! I am so proud. Beep.',
   ],
   champions: ['A shared title! Grattis {name}!'],
+  // --- comeback rules, spaces and items
+  slipLast: ['Slipstream for {name}! Last place gets a tow from the air.', 'Hang in there, {name}. Two extra spaces!'],
+  slipBehind: ['{name} tucks in behind {other}. Slipstream!', 'Right on the gearbox of {other}, {name}!'],
+  trophyTow: ['{name}, this one is for you!', 'I am towing the trophy to {name}. Race director’s decision!', 'Special delivery for {name}!'],
+  drs: ['DRS open! Whoosh!', 'Wing open, {name}. Fly!', 'DRS zone! See you later, {name}.'],
+  shop: ['Welcome to my shop, {name}. Everything must go!', 'Something for the road, {name}?'],
+  itemTurbo: ['Turbo! {name} means business.', 'Extra die for {name}. Vroom!'],
+  itemTow: ['A tow rope! Sorry, {other}.', '{name} reels in {other}. Ruthless!'],
+  itemMagnet: ['Magnet on! The trophy cannot resist {name}.', 'Here, trophy trophy… {name} is calling!'],
+  itemWon: ['A present from the team: {item} for {name}!', 'The garage sends {name} a {item}!'],
+  twist: [
+    'Final-lap twist! Boosts pay double, and so does the last minigame.',
+    'Three rounds to go. Time for a twist! Double boosts and a double minigame.',
+  ],
+  wheel: ['{name}, you are last. Spin the bonus wheel!', 'Bonus wheel for {name}! Round and round…'],
+  awardsIntro: [
+    'At the end I hand out two awards, a trophy each. Which two? A secret. Beep.',
+    'Two of these four awards come with a trophy at the end. Chase them all!',
+  ],
+  awardsTime: ['Before the podium: my awards!', 'Wait! First, my two awards.'],
+  award: ['The {award} goes to {name}!', '{award}: {name}! Have a trophy.'],
+  awardTie: ['The {award} is shared: {name}!'],
+  awardNone: ['Nobody earned the {award}. Strange race!'],
+  // --- everyone plays
+  quiz: ['Quiz time! Everyone answers on their phone.', 'Pop quiz, courtesy of {name}! Phones out.', 'Anna’s quiz! Fastest right answer wins.'],
+  quizWin: ['{name} was fastest! {prize} coins.', 'Correct, {name}! Quick fingers.'],
+  quizNobody: ['Nobody? It was {answer}. I am disappointed. Beep.', 'Wrong, all of you! It was {answer}.'],
+  predictRight: ['{name} called it!', 'The pit wall was right: {name}!', 'Good call, {name}.'],
+  reactSpam: ['Calm down, {name}!', 'I hear you, {name}. Everybody hears you.', '{name}, the button is not a drum.'],
+  reactBoo: ['Boo? I heard that, {name}.', 'No booing my drivers, {name}!'],
+  reactLaugh: ['{name} thinks this is funny.', 'Ha. Ha. Ha. Robot laughter for {name}.'],
+  reactCheer: ['Thank you for the cheer, {name}!', 'Yes, {name}! Make some noise!'],
+  vote: ['Your choice! Vote on your phone.', 'Which minigame next? You decide.'],
+  voteWin: ['{name} it is!', 'The people have spoken: {name}!'],
+  voteTie: ['A tie! {who} breaks it: {name}!'],
+  modePick: ['{count} drivers? I recommend a {mode}. About {min} minutes.', 'With {count} drivers, a {mode} takes about {min} minutes. My favourite!'],
+  report: ['Your race report is ready. Save it for the group chat!', 'I wrote a race report. Share it with your friends!'],
   thanks: [
     'Thanks for racing! Same time next week?',
     'What a Grand Prix. Press Race again for another one!',
     'Tack för idag! That means thanks for today.',
   ],
 };
+
+// Anna's one-line pitch for each minigame in the vote.
+const TEASES = {
+  'coin-scramble': 'Coins rain from the sky. Bring elbows.',
+  'grid-collapse': 'The grid falls into lava. Do not fall with it.',
+  'drag-race': 'Tap tap tap tap. Your thumbs will thank me.',
+  'lights-out': 'Five red lights. Who blinks first?',
+  'marshal-says': 'Do what the marshal says. Not what he does.',
+  'hill-climb': 'Up the hill, light on the throttle. Mostly.',
+  'turntable-tumble': 'A spinning ferry deck. Shove everyone into the sea.',
+  'livery-code': 'Crack the secret livery code. Big brain time.',
+  'pit-stop': 'Four new tyres, as fast as you can.',
+  'pace-notes': 'Listen to the notes, then tap them back in order.',
+  'photo-finish': 'Quick-fire guessing. Closest guess wins.',
+  'tow-tug': 'Tow truck against the crew. Heave!',
+  'racing-line': 'Draw the perfect racing line.',
+};
+
+export function teaseFor(id) {
+  return TEASES[id] || 'A classic. You will love it.';
+}
 
 const last = {};
 

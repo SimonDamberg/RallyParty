@@ -1,7 +1,24 @@
 # Improvement ideas
 
-A ranked list of ways to make RallyParty better, for picking what to build next. Nothing here is
-built yet.
+A ranked list of ways to make RallyParty better, for picking what to build next.
+
+**Built:** C1, A2, B1, A5, F1, D1, A3, A6, B2, C2 and E2 (marked *built* below; the rules as built
+are in the README under [Party rules](../README.md#party-rules)). In the board lab, as built,
+with 4 drivers and 10 rounds:
+
+| | Before | As built |
+| --- | --- | --- |
+| Fun score | 75.9 | 99.1 |
+| Driver last at halfway wins | 8% | 17% |
+| Drivers with no trophy | 45% | 5% |
+| Titles decided on coins | 38% | 31% |
+| Winner locked in from | 56% of the way | 77% |
+| Minutes (model) | 19 | 24 |
+
+With 2, 3 and 6 drivers the score goes 74 → 93, 77 → 100 and 72 → 95; a 5-round Quick race
+goes 71 → 94 (drivers with no trophy 72% → 22%). Taking one rule out at a time (`--package`)
+costs the most for the trophy tow (99 → 94), then the awards (97) and predictions (98). Slipstream fires on about 46% of turns. Not built
+yet: G1 (networking), E1 (Anna's voice), A10 (two dice) and the rest of the list.
 
 The ideas come from two hill-climbs:
 
@@ -24,20 +41,20 @@ Effort: **S** is a small change to a few files, **M** is a new system across sev
 
 | # | ID | Idea | What it is | Why | Effort | Score |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **C1** | **Phone reactions** | Phone reactions (cheer, laugh, gasp, boo) that pop up over the driver's car on the big screen. Anna answers some ("Calm down, Bob!"), and the crowd cheers or boos each trophy decision. | With 4 drivers each one is active about half the game (43% with 6). The rest of the time their phone says "Watch the big screen!". | S | 85.7 |
+| 1 | **C1** | **Phone reactions** *(built)* | Phone reactions (cheer, laugh, gasp, boo) that pop up over the driver's car on the big screen. Anna answers some ("Calm down, Bob!"), and the crowd cheers or boos each trophy decision. | With 4 drivers each one is active about half the game (43% with 6). The rest of the time their phone says "Watch the big screen!". | S | 85.7 |
 | 2 | **G1** | **Deploy and harden networking** | Host it on Vercel with its own signalling server and a TURN relay, so phones on any network can join. | Everything else depends on phones joining reliably. The free PeerJS server has no uptime promise, and phones on mobile data or school and office Wi-Fi often need a TURN relay. The code already supports both (README, Deploying): this is accounts and set-up. Only if the game is not online yet. | S | 85.7 |
-| 3 | **A2** | **Slipstream** | Last place adds +2, and anyone starting 1-3 spaces behind a car gets "Slipstream! +2" too: a racing moment on top of the catch-up. | Board lab: the driver last at halfway wins 13% instead of 8%. With the tow and awards, 20%. | S | 82.9 |
+| 3 | **A2** | **Slipstream** *(built)* | Last place adds +2, and anyone starting 1-3 spaces behind a car gets "Slipstream! +2" too: a racing moment on top of the catch-up. | Board lab: the driver last at halfway wins 13% instead of 8%. With the tow and awards, 20%. | S | 82.9 |
 | 4 | **E1** | **Anna's voice** | Anna reads her lines aloud with the browser's speech engine, pitched like a robot; a mute key. | Anna already has lines for every moment and a talking mouth; hearing her makes her the host, not a caption. Free and offline (Web Speech API). | S | 82.9 |
-| 5 | **B1** | **Livelier spaces with Anna's quiz** | Swap about a third of the boost spaces for: DRS zone (zoom 3 spaces further) and Anna's quiz (a 10-second question everyone answers on their phone; the fastest correct answer wins 5 coins). Idle phones get something to do. | 32 of the 54 spaces are plain +3 boosts and only 49% of turns have anything happen. The quiz also gives the waiting phones a job. | M | 80.1 |
-| 6 | **A5** | **Anna's trophy tow** | Anna tows the trophy to just ahead of the last-placed driver and says so ("Cleo, this one is for you!"): the best single rule in the board lab, made visible and funny. | The best single rule in the board lab (fun score 76 → 89): drivers who finish without a trophy drop from 46% to 24%. | S | 77.1 |
-| 7 | **F1** | **Game modes in the lobby** | Pick a mode in the lobby: Quick race (5 rounds), Grand Prix (10), Endurance (15) or Minigame rush, each with its estimated length ("~20 min"). Anna recommends one for the number of drivers. | The minigame rush already exists behind a URL flag. Short games need the comeback package: today 72% of drivers end a 5-round game with no trophy. | S | 77.1 |
+| 5 | **B1** | **Livelier spaces with Anna's quiz** *(built)* | Swap about a third of the boost spaces for: DRS zone (zoom 3 spaces further) and Anna's quiz (a 10-second question everyone answers on their phone; the fastest correct answer wins 5 coins). Idle phones get something to do. | 32 of the 54 spaces are plain +3 boosts and only 49% of turns have anything happen. The quiz also gives the waiting phones a job. | M | 80.1 |
+| 6 | **A5** | **Anna's trophy tow** *(built)* | Anna tows the trophy to just ahead of the last-placed driver and says so ("Cleo, this one is for you!"): the best single rule in the board lab, made visible and funny. | The best single rule in the board lab (fun score 76 → 89): drivers who finish without a trophy drop from 46% to 24%. | S | 77.1 |
+| 7 | **F1** | **Game modes in the lobby** *(built)* | Pick a mode in the lobby: Quick race (5 rounds), Grand Prix (10), Endurance (15) or Minigame rush, each with its estimated length ("~20 min"). Anna recommends one for the number of drivers. | The minigame rush already exists behind a URL flag. Short games need the comeback package: today 72% of drivers end a 5-round game with no trophy. | S | 77.1 |
 | 8 | **A10** | **Two dice** | Two dice, doubles pay 5 coins and Anna shouts "Doubles!". More of the lap gets driven (+27%). | Drivers cover 27% more of the lap, so trophies get bought more (2.9 → 3.6 a game). Doubles add a moment. | S | 74.3 |
-| 9 | **D1** | **Minigame vote** | Vote between two, with Anna teasing each; the driver in last place breaks ties. | There are 13 minigames; letting the room choose means more of the ones they like. | S | 74.3 |
-| 10 | **A3** | **Anna's awards and race report** | Anna presents the two awards on the podium, then a race report (biggest comeback, best minigame streak, unluckiest moment) saved as a picture for the group chat. | Board lab: titles decided on coins drop from 39% to 21%. The report gives every game an ending to share. | M | 72.9 |
-| 11 | **A6** | **Final-lap twist** | Final three rounds: Anna spins a bonus wheel for last place (coins, a trophy tow or a Turbo), boost spaces pay double and the last minigame pays double. | A finale people remember, and a last chance for whoever is behind. | M | 72.9 |
-| 12 | **B2** | **Items: Team radio cards** | Three items sold at a pit-lane shop and won on radio spaces: Turbo (extra die), Tow rope (pull the car ahead back 3), Trophy magnet (trophy moves 4 spaces towards you). Hold one, play it from your phone before rolling. Gives the 67 unspent coins a use. | Drivers end with 67 unspent coins each. Items give coins a use and add choices; today the only ones are the fork and "buy the trophy?", which is nearly always yes. | M | 70.4 |
-| 13 | **C2** | **Pit-wall predictions** | While another driver rolls, everyone else taps a guess (high or low, will they buy the trophy?); right guesses earn 1 coin and Anna names who called it. | Other drivers' turns become something everyone plays, not just watches. | M | 70.4 |
-| 14 | **E2** | **Music and engine sounds** | Synthesised music with four moods (lobby, board, minigame, podium) and an engine hum when cars drive. | There is no music today, only sound effects, so the board phase is quiet. | M | 70.4 |
+| 9 | **D1** | **Minigame vote** *(built)* | Vote between two, with Anna teasing each; the driver in last place breaks ties. | There are 13 minigames; letting the room choose means more of the ones they like. | S | 74.3 |
+| 10 | **A3** | **Anna's awards and race report** *(built)* | Anna presents the two awards on the podium, then a race report (biggest comeback, best minigame streak, unluckiest moment) saved as a picture for the group chat. | Board lab: titles decided on coins drop from 39% to 21%. The report gives every game an ending to share. | M | 72.9 |
+| 11 | **A6** | **Final-lap twist** *(built)* | Final three rounds: Anna spins a bonus wheel for last place (coins, a trophy tow or a Turbo), boost spaces pay double and the last minigame pays double. | A finale people remember, and a last chance for whoever is behind. | M | 72.9 |
+| 12 | **B2** | **Items: Team radio cards** *(built)* | Three items sold at a pit-lane shop and won on radio spaces: Turbo (extra die), Tow rope (pull the car ahead back 3), Trophy magnet (trophy moves 4 spaces towards you). Hold one, play it from your phone before rolling. Gives the 67 unspent coins a use. | Drivers end with 67 unspent coins each. Items give coins a use and add choices; today the only ones are the fork and "buy the trophy?", which is nearly always yes. | M | 70.4 |
+| 13 | **C2** | **Pit-wall predictions** *(built)* | While another driver rolls, everyone else taps a guess (high or low, will they buy the trophy?); right guesses earn 1 coin and Anna names who called it. | Other drivers' turns become something everyone plays, not just watches. | M | 70.4 |
+| 14 | **E2** | **Music and engine sounds** *(built)* | Synthesised music with four moods (lobby, board, minigame, podium) and an engine hum when cars drive. | There is no music today, only sound effects, so the board phase is quiet. | M | 70.4 |
 
 The rest of the 35 are in [All ideas](#all-ideas).
 

@@ -1,8 +1,9 @@
 import QRCode from 'qrcode';
-import { ROUND_OPTIONS, TROPHY_COST } from '../shared/constants.js';
+import { TROPHY_COST, QUIZ_PRIZE } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { palette } from '../shared/palette.js';
 import { annaSvg } from '../shared/annaSvg.js';
+import { saveRaceReport } from '../shared/raceReport.js';
 
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -138,9 +139,13 @@ export class Hud {
     }, 260);
   }
 
-  setRound(round, total) {
+  /** The round counter; `twist` adds the final-lap ×2 chip (A6). */
+  setRound(round, total, twist = false) {
     this.el.round.hidden = !round;
-    this.el.round.innerHTML = round ? `<span>ROUND</span><b>${round}</b><small>/${total}</small>` : '';
+    this.el.round.classList.toggle('twist', !!twist);
+    this.el.round.innerHTML = round
+      ? `<span>ROUND</span><b>${round}</b><small>/${total}</small>${twist ? '<em title="Final-lap twist: boosts and the last minigame pay double">×2</em>' : ''}`
+      : '';
   }
 
   setRoomCode(code, joinUrl) {
@@ -168,6 +173,7 @@ export class Hud {
           <span class="tpos">${i + 1}</span>
           <span class="tbar"></span>
           <span class="tname">${esc(p.name)}${p.connected ? '' : ' <small>offline</small>'}</span>
+          ${p.item ? `<span class="titem" title="Holds a team radio card">${icons[p.item] || ''}</span>` : ''}
           <span class="tstat trophy">${icons.trophy}${p.trophies}</span>
           <span class="tstat coin">${icons.coin}${p.coins}</span>
         </div>`,
@@ -241,7 +247,7 @@ export class Hud {
 
   // --- Panels ---------------------------------------------------------------
 
-  async lobby({ code, joinUrl, players, rounds, onStart, onRounds, netMode, worlds = [], world, onWorld }) {
+  async lobby({ code, joinUrl, players, modes = [], mode, onStart, onMode, netMode, worlds = [], world, onWorld }) {
     const panel = this.showPanel(
       `
       <div class="lobby">
@@ -270,14 +276,12 @@ export class Hud {
         <div class="section-label">Drivers <span class="count"></span></div>
         <div class="lobby-players"></div>
         <div class="lobby-actions">
-          <label class="rounds-label">Rounds
-            <select class="rounds">${[...new Set([...ROUND_OPTIONS, rounds])]
-              .sort((a, b) => a - b)
-              .map((r) => `<option ${r === rounds ? 'selected' : ''}>${r}</option>`)
-              .join('')}</select>
+          <label class="rounds-label mode-label">Race
+            <select class="mode">${modeOptions(modes, mode)}</select>
           </label>
           <button class="btn gold big start" disabled>Start race</button>
         </div>
+        <p class="hint mode-note"></p>
         <p class="hint">Drive past the ${icons.trophy} trophy with ${TROPHY_COST} coins to buy it. Most trophies after the final round is champion.</p>
       </div>`,
       'lobby-panel',
@@ -288,12 +292,12 @@ export class Hud {
       color: { dark: palette.carbon[900], light: palette.ivory },
     }).catch(() => {});
     panel.querySelector('.start').onclick = onStart;
-    panel.querySelector('.rounds').onchange = (e) => onRounds(Number(e.target.value));
+    panel.querySelector('.mode').onchange = (e) => onMode?.(e.target.value);
     panel.querySelectorAll('.world-chip').forEach((b) => (b.onclick = () => onWorld?.(b.dataset.world)));
-    this.updateLobby(players, rounds, world);
+    this.updateLobby(players, { modes, mode }, world);
   }
 
-  updateLobby(players, rounds, world, loading) {
+  updateLobby(players, { modes = [], mode } = {}, world, loading) {
     const panel = this.el.panel;
     const list = panel.querySelector('.lobby-players');
     if (!list) return;
@@ -311,8 +315,14 @@ export class Hud {
       : '<div class="empty">Waiting for drivers…</div>';
     panel.querySelector('.count').textContent = players.length ? `${players.length}/6` : '';
     panel.querySelector('.start').disabled = players.filter((p) => p.connected).length < 1;
-    const sel = panel.querySelector('.rounds');
-    if (sel && rounds) sel.value = String(rounds);
+    // The estimates change with the number of drivers, and so does Anna's pick.
+    const sel = panel.querySelector('.mode');
+    if (sel && modes.length) {
+      const html = modeOptions(modes, mode);
+      if (html !== this._modeHtml) sel.innerHTML = this._modeHtml = html;
+      sel.value = mode;
+      panel.querySelector('.mode-note').textContent = modeNote(modes, mode, players.filter((p) => p.connected).length);
+    }
     panel.querySelectorAll('.world-chip').forEach((b) => {
       b.classList.toggle('on', b.dataset.world === world);
       b.classList.toggle('loading', b.dataset.world === loading);
@@ -392,7 +402,7 @@ export class Hud {
     this._talkFor(quote);
   }
 
-  finalResults(rows, { onAgain, quote = '' }) {
+  finalResults(rows, { onAgain, quote = '', report = null }) {
     const panel = this.showPanel(
       `
       <div class="results final">
@@ -416,11 +426,291 @@ export class Hud {
           </div>`,
           )
           .join('')}
-        <button class="btn gold big again">Race again</button>
+        ${report ? reportHighlights(report) : ''}
+        <div class="final-actions">
+          ${report ? `<button class="btn ghost big save-report">Save race report</button>` : ''}
+          <button class="btn gold big again">Race again</button>
+        </div>
       </div>`,
       'results-panel final-panel',
     );
     panel.querySelector('.again').onclick = onAgain;
+    const save = panel.querySelector('.save-report');
+    if (save)
+      save.onclick = async () => {
+        save.disabled = true;
+        save.textContent = 'Drawing…';
+        const how = await saveRaceReport(report).catch(() => 'failed');
+        save.textContent = { failed: 'Could not save', shared: 'Shared!', downloaded: 'Saved!' }[how] || 'Save race report';
+        setTimeout(() => {
+          save.disabled = false;
+          save.textContent = 'Save race report';
+        }, 2500);
+      };
     this._talkFor(quote);
   }
+
+  // --- Everyone's moments: reactions (C1), the pit wall (C2), the crowd ----------------------
+
+  /** A phone reaction pops up over the car whose turn it is (or along the bottom edge). */
+  reaction(emoji, name, color, pt) {
+    const d = document.createElement('div');
+    d.className = 'reaction';
+    d.style.setProperty('--c', color);
+    const x = pt ? pt.x + (Math.random() - 0.5) * 120 : innerWidth * (0.25 + Math.random() * 0.5);
+    const y = pt ? pt.y : innerHeight - 140;
+    d.style.left = Math.min(innerWidth - 60, Math.max(60, x)) + 'px';
+    d.style.top = Math.max(90, y) + 'px';
+    d.innerHTML = `<b>${emoji}</b><span>${esc(name)}</span>`;
+    this.el.floaters.appendChild(d);
+    setTimeout(() => d.remove(), 2400);
+  }
+
+  /** The crowd cheers or boos: a spray of emoji. */
+  crowdBurst(emojis, pt) {
+    const x0 = pt?.x ?? innerWidth / 2;
+    const y0 = pt?.y ?? innerHeight * 0.6;
+    for (let i = 0; i < 12; i++) {
+      const d = document.createElement('div');
+      d.className = 'crowd-emoji';
+      d.textContent = emojis[i % emojis.length];
+      d.style.left = x0 + 'px';
+      d.style.top = y0 + 'px';
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
+      const r = 120 + Math.random() * 160;
+      d.style.setProperty('--dx', Math.cos(a) * r + 'px');
+      d.style.setProperty('--dy', Math.sin(a) * r + 'px');
+      d.style.animationDelay = Math.random() * 0.25 + 's';
+      this.el.floaters.appendChild(d);
+      setTimeout(() => d.remove(), 1900);
+    }
+  }
+
+  /** Who called it on the pit wall (C2). */
+  pitWall(players, label) {
+    let el = this.root.querySelector('.pitwall');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'pitwall';
+      this.root.appendChild(el);
+    }
+    el.innerHTML = `
+      <div class="pw-head"><span>PIT WALL</span><b>${esc(label)}</b></div>
+      ${
+        players.length
+          ? `<div class="pw-who">${players.map((p) => `<span style="--c:${p.color}">${esc(p.name)}</span>`).join('')}</div><div class="pw-note">called it · +1 ${icons.coin}</div>`
+          : '<div class="pw-note">Nobody called it</div>'
+      }`;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(this._pwT);
+    this._pwT = setTimeout(() => el.classList.remove('show'), 3400);
+  }
+
+  // --- Anna's quiz (B1) -------------------------------------------------------------------------
+
+  quiz({ q, players, seconds }) {
+    this._quiz = { q, players };
+    this.showPanel(
+      `
+      <div class="quiz">
+        <div class="quiz-head">
+          <div class="anna-says-fig">${annaSvg({ pose: 'present', width: 84, talking: true })}</div>
+          <div>
+            <div class="kicker">Anna's quiz · ${esc(q.cat)} · fastest right answer wins ${QUIZ_PRIZE} ${icons.coin}</div>
+            <h1>${esc(q.text)}</h1>
+          </div>
+        </div>
+        <div class="quiz-options">${q.options
+          .map((o, i) => `<div class="qopt" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(o)}</span><i class="qwho"></i></div>`)
+          .join('')}</div>
+        <div class="timer"><i style="animation-duration:${seconds}s"></i></div>
+        <div class="quiz-players">${players
+          .map((p) => `<span class="qp" data-id="${p.id}" style="--c:${p.color}">${esc(p.name)}</span>`)
+          .join('')}</div>
+      </div>`,
+      'quiz-panel',
+    );
+    this._talkFor(q.text);
+  }
+
+  quizAnswered(answers) {
+    for (const el of this.el.panel.querySelectorAll('.qp')) el.classList.toggle('in', answers.has(el.dataset.id));
+  }
+
+  quizReveal(q, answers, winner) {
+    const panel = this.el.panel;
+    const players = this._quiz?.players || [];
+    panel.querySelector('.timer')?.classList.add('done');
+    panel.querySelectorAll('.qopt').forEach((el) => {
+      const i = Number(el.dataset.i);
+      el.classList.add(i === q.answer ? 'right' : 'wrong');
+      const who = players.filter((p) => answers.get(p.id)?.value === i);
+      el.querySelector('.qwho').innerHTML = who.map((p) => `<span style="--c:${p.color}">${esc(p.name)}</span>`).join('');
+    });
+    const foot = panel.querySelector('.quiz-players');
+    if (foot)
+      foot.innerHTML = winner
+        ? `<span class="quiz-win" style="--c:${winner.color}">${esc(winner.name)} was fastest · +${QUIZ_PRIZE} ${icons.coin}</span>`
+        : '<span class="quiz-win none">Nobody got it right</span>';
+  }
+
+  // --- Minigame vote (D1) -----------------------------------------------------------------------
+
+  vote({ options, seconds }) {
+    this.showPanel(
+      `
+      <div class="vote">
+        <div class="kicker">Next minigame · vote on your phone</div>
+        <div class="vote-cards">${options
+          .map(
+            (o, i) => `
+          <div class="vcard" data-i="${i}">
+            <div class="vletter">${'AB'[i]}</div>
+            <h2>${esc(o.name)}</h2>
+            <div class="anna-says compact">
+              <div class="anna-says-fig">${annaSvg({ pose: i ? 'point' : 'present', width: 60, head: true })}</div>
+              <p class="anna-says-text">${esc(o.tease)}</p>
+            </div>
+            <div class="vwho"></div>
+          </div>`,
+          )
+          .join('<div class="vs">VS</div>')}</div>
+        <div class="timer"><i style="animation-duration:${seconds}s"></i></div>
+        <p class="hint">A tie? The driver in last place decides.</p>
+      </div>`,
+      'vote-panel',
+    );
+  }
+
+  updateVote(counts) {
+    this.el.panel.querySelectorAll('.vcard').forEach((el, i) => {
+      el.querySelector('.vwho').innerHTML = (counts[i] || []).map((p) => `<span style="--c:${p.color}">${esc(p.name)}</span>`).join('');
+    });
+  }
+
+  voteResult(pick, tieText) {
+    const panel = this.el.panel;
+    panel.querySelector('.timer')?.classList.add('done');
+    panel.querySelectorAll('.vcard').forEach((el, i) => el.classList.add(i === pick ? 'won' : 'lost'));
+    const hint = panel.querySelector('.hint');
+    if (hint) hint.textContent = tieText || '';
+  }
+
+  // --- Final-lap twist wheel (A6) ---------------------------------------------------------------
+
+  /** Spin the bonus wheel and land on segment `result`. Resolves once the result has shown. */
+  async wheel({ name, color, segments, result, engine }) {
+    const n = segments.length;
+    const fills = [palette.gold[400], palette.brand[500], palette.space.drs, palette.flag.blue, palette.space.quiz];
+    const R = 150;
+    // Where the wheel stops: the result under the pin at the top, a little off-centre.
+    const target = 360 * 5 - ((result + 0.5) / n) * 360 + (Math.random() - 0.5) * (300 / n);
+    const arc = (k) => {
+      const a0 = (k / n) * 2 * Math.PI - Math.PI / 2;
+      const a1 = ((k + 1) / n) * 2 * Math.PI - Math.PI / 2;
+      const p = (a) => `${(R * Math.cos(a)).toFixed(1)} ${(R * Math.sin(a)).toFixed(1)}`;
+      const mid = (a0 + a1) / 2;
+      const deg = (mid * 180) / Math.PI;
+      // Labels run across the segment; the ones that end up in the lower half are flipped
+      // so they read the right way up once the wheel stops.
+      const below = Math.sin(((deg + target) * Math.PI) / 180) > 0.05;
+      return `<path d="M0 0 L${p(a0)} A${R} ${R} 0 0 1 ${p(a1)} Z" fill="${fills[k % fills.length]}" stroke="#150F11" stroke-width="4"/>
+        <text transform="rotate(${deg.toFixed(1)}) translate(${R * 0.58} 0) rotate(${below ? -90 : 90})" text-anchor="middle" dominant-baseline="middle" class="wl">${esc(segments[k])}</text>`;
+    };
+    const panel = this.showPanel(
+      `
+      <div class="wheel-box">
+        <div class="kicker">Final-lap twist · bonus wheel</div>
+        <h1 style="--c:${color}">${esc(name)} spins!</h1>
+        <div class="wheel-wrap">
+          <svg class="wheel" viewBox="-160 -160 320 320">${segments.map((_, k) => arc(k)).join('')}<circle r="22" fill="#150F11"/><circle r="12" fill="${palette.gold[400]}"/></svg>
+          <div class="wheel-pin"></div>
+        </div>
+        <div class="wheel-result"></div>
+      </div>`,
+      'wheel-panel',
+    );
+    const wheel = panel.querySelector('.wheel');
+    const spin = 3.4;
+    let ticks = 0;
+    await engine.wait(0.3);
+    wheel.style.transition = `transform ${spin / engine.timeScale}s cubic-bezier(.12,.7,.18,1)`;
+    wheel.style.transform = `rotate(${target}deg)`;
+    const tick = setInterval(() => ticks++ < 30 && this.onWheelTick?.(), 110);
+    await engine.wait(spin);
+    clearInterval(tick);
+    const res = panel.querySelector('.wheel-result');
+    res.textContent = segments[result];
+    res.classList.add('show');
+    await engine.wait(1.4);
+    this.hidePanel();
+  }
+
+  // --- Anna's awards (A3) -----------------------------------------------------------------------
+
+  awardsIntro(awards) {
+    this.showPanel(
+      `
+      <div class="awards-intro">
+        <div class="kicker">Anna's awards</div>
+        <h1>Two of these are worth a trophy at the flag</h1>
+        <div class="award-grid">${awards
+          .map((a) => `<div class="award"><span class="award-ico">${icons.trophy}</span><b>${esc(a.name)}</b><small>${esc(a.text)}</small></div>`)
+          .join('')}</div>
+        <p class="hint">Which two? Anna isn't telling until the end.</p>
+      </div>`,
+      'awards-panel',
+    );
+  }
+
+  awardCard({ award, winners, value }) {
+    this.showPanel(
+      `
+      <div class="award-card">
+        <div class="kicker">Anna's award</div>
+        <div class="award-ico big">${icons.trophy}</div>
+        <h1>${esc(award.name)}</h1>
+        <p class="award-text">For the ${esc(award.text)}</p>
+        ${
+          winners.length
+            ? `<div class="award-winners">${winners
+                .map((p) => `<div class="aw" style="--c:${p.color}">${avatar(p, 96)}<b>${esc(p.name)}</b></div>`)
+                .join('')}</div>
+               <div class="award-value">${value} ${esc(award.unit)} · +1 ${icons.trophy}${winners.length > 1 ? ' each' : ''}</div>`
+            : '<div class="award-value">Nobody qualified this time</div>'
+        }
+      </div>`,
+      'awards-panel award-card-panel',
+    );
+  }
 }
+
+function modeOptions(modes, mode) {
+  return modes
+    .map((m) => `<option value="${m.id}" ${m.id === mode ? 'selected' : ''}>${esc(m.name)}${m.pick ? ' ★' : ''}</option>`)
+    .join('');
+}
+
+/** "Grand Prix: 10 rounds, about 25 minutes. ★ Anna's pick for 4 drivers." */
+function modeNote(modes, mode, drivers) {
+  const m = modes.find((x) => x.id === mode);
+  const pick = modes.find((x) => x.pick);
+  if (!m) return '';
+  const who = drivers ? ` for ${drivers} driver${drivers === 1 ? '' : 's'}` : '';
+  return `${m.name}: ${m.blurb}, about ${m.minutes} minutes. ★ ${pick?.id === m.id ? `Anna's pick${who}` : `Anna recommends ${pick?.name}${who}`}.`;
+}
+
+function reportHighlights(report) {
+  if (!report.highlights.length && !report.awards.length) return '';
+  return `<div class="report-bits">
+    ${report.highlights
+      .map((h) => `<div class="rb" style="--c:${h.color}"><small>${esc(h.title)}</small><span>${esc(h.text)}</span></div>`)
+      .join('')}
+    ${report.awards
+      .map((a) => `<div class="rb award-bit"><small>Anna's award · ${esc(a.name)}</small><span>${a.winners.length ? esc(a.winners.join(' & ')) : 'Nobody'}</span></div>`)
+      .join('')}
+  </div>`;
+}
+

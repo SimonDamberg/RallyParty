@@ -210,6 +210,44 @@ export function padTexture(kind, style) {
     g.beginPath();
     g.arc(c, c, 108, 0, Math.PI * 2);
     g.stroke();
+    g.lineJoin = g.lineCap = 'round';
+    if (kind === 'drs') {
+      // Two chevrons: the rear wing opens and you fly.
+      g.strokeStyle = 'rgba(0,0,0,.28)';
+      for (const [col, lw, dy] of [['rgba(0,0,0,.28)', 34, 8], ['#fff', 22, 0]]) {
+        g.strokeStyle = col;
+        g.lineWidth = lw;
+        for (const x of [-34, 30]) {
+          g.beginPath();
+          g.moveTo(c + x - 22, c - 52 + dy);
+          g.lineTo(c + x + 24, c + dy);
+          g.lineTo(c + x - 22, c + 52 + dy);
+          g.stroke();
+        }
+      }
+    } else if (kind === 'quiz') {
+      // Boten Anna's head: a robot face with an antenna.
+      const face = (dy, col, eyes) => {
+        g.fillStyle = col;
+        g.beginPath();
+        g.roundRect(c - 62, c - 40 + dy, 124, 96, 26);
+        g.fill();
+        g.fillRect(c - 5, c - 74 + dy, 10, 36);
+        g.beginPath();
+        g.arc(c, c - 78 + dy, 13, 0, Math.PI * 2);
+        g.fill();
+        if (!eyes) return;
+        g.fillStyle = palette.space.quiz;
+        for (const x of [-28, 28]) {
+          g.beginPath();
+          g.arc(c + x, c + 2 + dy, 15, 0, Math.PI * 2);
+          g.fill();
+        }
+        g.fillRect(c - 22, c + 32 + dy, 44, 8);
+      };
+      face(8, 'rgba(0,0,0,.28)', false);
+      face(0, '#fff', true);
+    }
     if (style.icon) {
       g.fillStyle = kind === 'hazard' ? palette.flag.yellow : '#fff';
       g.font = `800 ${style.icon.length > 1 ? 80 : 150}px Saira, system-ui, sans-serif`;

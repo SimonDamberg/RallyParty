@@ -6,6 +6,7 @@
 //  gold    – championship accent: trophies, coins, the main call-to-action.
 //  flags   – semantic colors borrowed from race flags (green = good, red = bad,
 //            blue = information / team radio, yellow = hazard).
+//  space   – the two board spaces that aren't flags: DRS zones (teal) and Anna's quiz (violet).
 //
 // The same values are exposed to CSS as custom properties (see styles.css).
 
@@ -45,6 +46,10 @@ export const palette = {
     red: '#E5333F',
     blue: '#3B82F6',
     yellow: '#FFC21A',
+  },
+  space: {
+    drs: '#12B5A6',
+    quiz: '#8B5CF6',
   },
 };
 
