@@ -29,6 +29,8 @@ everyone else drives from their **phone**. No app install, no accounts.
   from beside the gantry, comments on rolls, trophies and hazards, explains every minigame,
   congratulates the winners and presents the champion on the podium (see [Boten Anna](#boten-anna))
 - Phone-to-host multiplayer over WebRTC with [PeerJS](https://peerjs.com/); no game server needed
+- A **single-device demo** against bot drivers, for trying it out alone or showing it on one phone
+  (see [Demo](#demo))
 - 2–6 drivers, 3–15 rounds, 13 minigames, each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
@@ -63,6 +65,31 @@ everyone else drives from their **phone**. No app install, no accounts.
 
 Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
 <kbd>M</kbd> mutes.
+
+## Demo
+
+**Try the demo** on the landing page (or open `/?demo`) plays a whole Grand Prix on one device:
+you against 1–5 bot drivers, with the big screen and your controller on the same screen. On a
+phone held upright the screen sits on top and the controller below, and the controller grows
+when it needs room (the garage, minigames) and shrinks to a strip while you watch. On a laptop,
+a tablet or a phone on its side, the controller is a column on the right.
+
+- The garage gets a **Race** tab: your name, number of bots, their level (Easy, Normal, Hard),
+  the world and the number of rounds (5 by default, about ten minutes). The device remembers
+  them. Press **Start race** and the bots roll, pick their way at the fork, buy trophies and
+  play every minigame.
+- Bots are ordinary players with `bot: true` and a skill from 0 to 1, spread over the level's
+  range. The host answers their board decisions itself (`ask()` in `host/game.js`, with
+  `host/bots.js`), and in minigames it steps each minigame's own `bot()`: the same bots the
+  [fun lab](#fun-lab) uses, with human-like reaction times and mistakes.
+- The demo page (`src/demo/demo.js`) is a frame around two frames: the host page
+  (`?host&net=local&demo`) and the controller page (`?room=…&net=local&demo`). They talk over
+  the same-browser local transport, so each half is the real page and lays out as it would on a
+  TV and on a phone. On narrow screens the host frame is drawn at least 640 px wide and scaled
+  down to fit. Sound plays from the host frame, which the player never taps, so the controller
+  frame starts the audio on the first tap and hands it over.
+- `?demo` takes the host's URL options too (`&world=`, `&rounds=`, `&speed=`, `&mg=`, `&rush`,
+  `&fx=low`), plus `&bots=N` and `&level=easy|normal|hard`.
 
 ### Minigames
 
@@ -149,6 +176,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | --- | --- |
 | `?host` | Open the host screen |
 | `?room=ABCD` | Open the phone controller for room ABCD |
+| `?demo` | The single-device demo against bots (see [Demo](#demo)); `&bots=1-5`, `&level=easy\|normal\|hard` |
 | `&net=local` | Use a **local** transport (BroadcastChannel) instead of PeerJS: host and "phones" are tabs of the same browser. Great for testing without devices. |
 | `&rounds=N` | Number of rounds (host) |
 | `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line` |
@@ -168,7 +196,8 @@ Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
 
 ```
 src/
-  main.js                 routing: landing / host / controller
+  main.js                 routing: landing / host / controller / demo
+  demo/demo.js            the single-device demo page: host and controller frames side by side
   styles.css              all UI styles + CSS palette tokens
   net/transport.js        PeerJS + local transports, heartbeats, room codes
   shared/
@@ -183,6 +212,7 @@ src/
     annaLines.js          what Boten Anna says, per moment
     annaViewer.js         the ?anna viewer page
     sfx.js                tiny synthesized sound effects
+    bots.js               demo bot drivers: names, cars, skill levels, which way at the fork
     world/circuit.js      the circuit layout: control points, spline, space positions, pit-lane shortcut
     world/board.js        the board: space graph, track, pit lane, grandstands, fan zone, trophy, dice block
     world/worlds/         the worlds around the circuit, one file each, picked in the lobby:

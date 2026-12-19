@@ -9,7 +9,7 @@ const app = document.getElementById('app');
 const keepNet = netMode() === 'local' ? '&net=local' : '';
 
 async function startHost() {
-  document.body.className = 'host-mode';
+  document.body.className = params.has('demo') ? 'host-mode demo-host' : 'host-mode';
   const [{ HostGame }, { preloadVehicles }, { loadWorld }] = await Promise.all([
     import('./host/game.js'),
     import('./host/world/vehicles.js'),
@@ -30,9 +30,15 @@ async function startHost() {
 }
 
 async function startController(code = '') {
-  document.body.className = 'pad-mode';
+  const demo = params.has('demo');
+  document.body.className = demo ? 'pad-mode demo-pad' : 'pad-mode';
   const { Controller } = await import('./controller/controller.js');
-  new Controller(app, code);
+  new Controller(app, code, { demo });
+}
+
+async function startDemoPage() {
+  const { startDemo } = await import('./demo/demo.js');
+  startDemo(app, params);
 }
 
 function landing() {
@@ -52,6 +58,7 @@ function landing() {
           Join a race <small>on your phone</small>
         </a>
       </div>
+      <a class="btn ghost demo-btn" href="?demo">Try the demo <small>race against bots on this device</small></a>
       <p class="muted small">2–6 drivers · build your car, roll the dice, win minigames, collect trophies</p>
     </div>`;
 }
@@ -77,4 +84,5 @@ else if (params.has('anna')) startAnna();
 else if (params.has('room')) startController(params.get('room'));
 else if (params.has('join')) startController('');
 else if (params.has('host')) startHost();
+else if (params.has('demo')) startDemoPage();
 else landing();

@@ -1,0 +1,110 @@
+// The single-device demo (?demo): the big screen and your controller side by side on one
+// phone or laptop, against bot drivers. Each half is the real page in its own frame (so
+// both lay out exactly as they would on a TV and on a phone) and they talk over the
+// same-browser "local" transport. The host frame is drawn at a virtual size and scaled
+// down to fit, so its HUD keeps a big-screen layout even on a small phone.
+import { randomRoomCode } from '../net/transport.js';
+import { annaSvg } from '../shared/annaSvg.js';
+
+/** The host frame is never laid out narrower than this; smaller screens scale it down. */
+const HOST_MIN_WIDTH = 640;
+const PASS = ['world', 'rounds', 'speed', 'mg', 'rush', 'fx', 'bots', 'level'];
+
+export function startDemo(app, params) {
+  document.body.className = 'demo-mode';
+  document.title = 'RallyParty demo';
+  document.documentElement.style.overscrollBehavior = 'none';
+  const code = randomRoomCode();
+  const pass = PASS.filter((k) => params.has(k))
+    .map((k) => `&${k}=${encodeURIComponent(params.get(k))}`)
+    .join('');
+  const canFullscreen = !!document.documentElement.requestFullscreen;
+  app.innerHTML = `
+    <div class="demo" data-size="garage">
+      <div class="demo-screen">
+        <iframe class="demo-host" title="The big screen" allow="autoplay; fullscreen; screen-wake-lock" src="?host&net=local&demo&code=${code}${pass}"></iframe>
+        <div class="demo-tools">
+          <button class="demo-tool sound" aria-label="Sound off" title="Sound on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+          ${canFullscreen ? '<button class="demo-tool fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>' : ''}
+          <a class="demo-tool" href="./" aria-label="Leave the demo" title="Leave the demo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+        </div>
+      </div>
+      <div class="demo-pad">
+        <iframe class="demo-phone" title="Your controller" allow="autoplay; screen-wake-lock"></iframe>
+      </div>
+      <div class="demo-loading">
+        <div class="demo-loading-card">
+          ${annaSvg({ pose: 'wave', width: 120, talking: true })}
+          <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
+          <p>Boten Anna is setting up the grid…</p>
+          <div class="demo-dots"><i></i><i></i><i></i></div>
+          <p class="muted small">Demo: race against bots on this device</p>
+        </div>
+      </div>
+    </div>`;
+  const root = app.querySelector('.demo');
+  const screen = root.querySelector('.demo-screen');
+  const host = root.querySelector('.demo-host');
+  const pad = root.querySelector('.demo-phone');
+  const loading = root.querySelector('.demo-loading');
+
+  // Draw the host frame at a virtual size no narrower than HOST_MIN_WIDTH, scaled to fit.
+  const fit = () => {
+    const w = screen.clientWidth;
+    const h = screen.clientHeight;
+    if (!w || !h) return;
+    const s = Math.min(1, w / HOST_MIN_WIDTH);
+    host.style.width = `${Math.round(w / s)}px`;
+    host.style.height = `${Math.round(h / s)}px`;
+    host.style.transform = s < 1 ? `scale(${s})` : '';
+  };
+  new ResizeObserver(fit).observe(screen);
+  fit();
+
+  let padLoaded = false;
+  const hideLoading = () => {
+    loading.classList.add('gone');
+    setTimeout(() => loading.remove(), 400);
+  };
+  addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data?.rally) return;
+    const m = e.data;
+    if (m.rally === 'host-ready' && !padLoaded) {
+      padLoaded = true;
+      pad.src = `?room=${code}&net=local&demo`;
+      setTimeout(hideLoading, 6000); // in case the controller never reports in
+    } else if (m.rally === 'pad') {
+      if (root.dataset.size !== m.size) root.dataset.size = m.size;
+      if (loading.isConnected) hideLoading();
+    }
+  });
+
+  // Sound plays through one AudioContext the controller frame starts (see controller.js):
+  // muting suspends it. The choice is remembered.
+  const soundBtn = root.querySelector('.demo-tool.sound');
+  const setMuted = (muted) => {
+    window.__rallyMuted = muted;
+    soundBtn.classList.toggle('off', muted);
+    soundBtn.setAttribute('aria-label', muted ? 'Sound on' : 'Sound off');
+    const ctx = window.__rallyAudio;
+    if (ctx) muted ? ctx.suspend() : ctx.resume();
+    try {
+      localStorage.setItem('rallyparty-muted', muted ? '1' : '');
+    } catch {}
+  };
+  let startMuted = false;
+  try {
+    startMuted = !!localStorage.getItem('rallyparty-muted');
+  } catch {}
+  setMuted(startMuted);
+  soundBtn.addEventListener('click', () => setMuted(!window.__rallyMuted));
+
+  root.querySelector('.demo-tool.fs')?.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  });
+  // Keep the phone awake while racing, where the browser allows it.
+  const wake = () => navigator.wakeLock?.request('screen').catch(() => {});
+  wake();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake());
+}

@@ -29,10 +29,21 @@ const GARAGE_TABS = [
 
 const vibrate = (p) => navigator.vibrate?.(p);
 
+/** Minigame pads that need more height than a joystick or a big button. */
+const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate'];
+
+/** Which part of the demo page a screen needs: the garage, a minigame pad, or a slim strip. */
+function demoSize(view) {
+  if (view.screen === 'lobby') return 'garage';
+  if (view.screen === 'mg' || view.screen === 'mgIntro') return TALL_PADS.includes(view.controls || view.pad) ? 'tall' : 'play';
+  return view.screen === 'gameover' ? 'play' : 'strip';
+}
+
 /** The phone: a thin client that shows whatever screen the host tells it to. */
 export class Controller {
-  constructor(root, initialCode = '') {
+  constructor(root, initialCode = '', { demo = false } = {}) {
     this.root = root;
+    this.demo = demo;
     this.code = normalizeRoomCode(initialCode);
     this.ch = null;
     this.me = null;
@@ -51,7 +62,14 @@ export class Controller {
     this.head = root.querySelector('.pad-head');
     this.main = root.querySelector('.pad-main');
     this.status = root.querySelector('.pad-status');
-    if (this.code && this.name && sessionStorage.getItem(this.pidKey())) {
+    if (demo) {
+      // The demo page's controller: join the room next to it straight away.
+      this.name ||= 'Rookie';
+      this.joined = true;
+      this.unlockAudio();
+      this.requestWakeLock();
+      this.connect();
+    } else if (this.code && this.name && sessionStorage.getItem(this.pidKey())) {
       // We were already in this room (page reload / phone woke up): rejoin straight away.
       this.joined = true;
       this.requestWakeLock();
@@ -65,6 +83,24 @@ export class Controller {
         if (this.joined && (!this.ch || this.ch.closed)) this.connect();
       }
     });
+  }
+
+  /**
+   * Demo: sound plays in the screen's frame, which the player never touches, so this frame
+   * starts the audio on the first tap and hands it to the page (see host/sfx.js).
+   */
+  unlockAudio() {
+    const unlock = () => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        const ctx = (window.parent.__rallyAudio ||= new AC());
+        // Muted from the demo page's sound button: keep it quiet (a context made during a tap starts running).
+        if (window.parent.__rallyMuted) return void (ctx.state === 'running' && ctx.suspend());
+        if (ctx.state !== 'running') ctx.resume();
+        if (ctx.state === 'running') for (const e of ['pointerdown', 'touchend', 'click']) removeEventListener(e, unlock, true);
+      } catch {}
+    };
+    for (const e of ['pointerdown', 'touchend', 'click']) addEventListener(e, unlock, true);
   }
 
   pidKey() {
@@ -199,6 +235,7 @@ export class Controller {
     this.viewKey = key;
     const prev = this.view;
     this.view = view;
+    if (this.demo) window.parent.postMessage({ rally: 'pad', size: demoSize(view), screen: view.screen }, location.origin);
     const fn = this['screen_' + view.screen];
     if (!fn) {
       this.main.innerHTML = `<div class="screen center"><p>…</p></div>`;
@@ -249,7 +286,8 @@ export class Controller {
     const nav = this.main.querySelector('.garage-tabs');
     if (!nav || !this.draft) return;
     const veh = vehicleOf(this.draft);
-    const tabs = GARAGE_TABS.filter((t) => t.id === 'type' || veh.tabs.includes(t.id)).map((t) => ({
+    const race = this.view?.demo && this.view.vip ? [{ id: 'race', name: 'Race' }] : [];
+    const tabs = [...race, ...GARAGE_TABS].filter((t) => t.id === 'type' || t.id === 'race' || veh.tabs.includes(t.id)).map((t) => ({
       ...t,
       name: t.id === 'accent' ? veh.accent : t.id === 'paint' && (veh.id === 'bike' || veh.id === 'scooter') ? 'Frame' : t.name,
     }));
@@ -275,6 +313,21 @@ export class Controller {
     this.renderGarageBody();
     const foot = this.main.querySelector('.garage-foot');
     const n = v.count;
+    if (v.demo && v.vip) {
+      // Demo: the race settings live in the Race tab, so the footer is just the start button.
+      const { bots, level, levels } = v.demo;
+      foot.innerHTML = `<div class="vip-row demo-start">
+          <button class="race-chip" type="button">${bots} bot${bots === 1 ? '' : 's'} · ${esc(levels.find((l) => l.id === level)?.name || '')}</button>
+          <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Start race</button>
+        </div>`;
+      foot.querySelector('.race-chip').onclick = () => {
+        this.garageTab = 'race';
+        this.renderGarageTabs();
+        this.renderGarageBody();
+      };
+      foot.querySelector('.start-btn').onclick = () => this.send({ t: 'start' });
+      return;
+    }
     foot.innerHTML = v.vip
       ? `<p class="muted small">${n} driver${n === 1 ? '' : 's'} on the grid · you're the VIP</p>
          ${
@@ -297,6 +350,7 @@ export class Controller {
     if (worldSel) worldSel.onchange = () => this.send({ t: 'world', value: worldSel.value });
     const rounds = foot.querySelector('.rounds');
     if (rounds) rounds.onchange = () => this.send({ t: 'rounds', value: Number(rounds.value) });
+
   }
 
   renderGaragePreview() {
@@ -320,6 +374,8 @@ export class Controller {
         .join('')}</div>`;
     const tab = this.garageTab;
     const veh = vehicleOf(car);
+    this.main.querySelector('.garage')?.classList.toggle('race-on', tab === 'race');
+    if (tab === 'race') return this.renderRaceTab(body);
     if (tab === 'type') {
       body.innerHTML = `<div class="option-list vehicles">${VEHICLES.map(
         (t) => `<button class="option ${veh.id === t.id ? 'on' : ''}" data-type="${t.id}">${carSvg({ ...car, type: t.id, livery: t.liveries.includes(car.livery) ? car.livery : t.liveries[0] }, { width: 120, number: false })}${esc(t.name)}</button>`,
@@ -369,6 +425,41 @@ export class Controller {
     });
   }
 
+  /** Demo: bots, their level, the world and the number of rounds. */
+  renderRaceTab(body) {
+    // Don't rebuild the form under someone typing their name.
+    if (body.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    const v = this.view;
+    const { bots, maxBots, level, levels } = v.demo;
+    const select = (cls, options, value) =>
+      `<select class="${cls}">${options.map((o) => `<option value="${esc(o.id)}" ${String(o.id) === String(value) ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
+    const worlds = v.worlds || [];
+    body.innerHTML = `
+      <div class="race-settings">
+        <label class="wide">Your name <input class="name-input" maxlength="12" autocomplete="nickname" enterkeyhint="done" value="${esc(this.me?.name || this.name)}"></label>
+        <label>Bots ${select('bots', Array.from({ length: maxBots }, (_, i) => ({ id: i + 1, name: String(i + 1) })), bots)}</label>
+        <label>Level ${select('level', levels, level)}</label>
+        ${worlds.length > 1 ? `<label>World ${select('world', worlds, v.world)}</label>` : ''}
+        <label>Rounds ${select('rounds', ROUND_OPTIONS.concat(ROUND_OPTIONS.includes(v.rounds) ? [] : [v.rounds]).map((r) => ({ id: r, name: String(r) })), v.rounds)}</label>
+      </div>
+      <p class="hint">${v.loading ? 'Loading the world…' : 'Most trophies after the last round wins. A 5-round race takes about 10 minutes.'}</p>`;
+    const name = body.querySelector('.name-input');
+    const rename = () => {
+      const value = name.value.trim().slice(0, 12);
+      if (!value || value === this.me?.name) return;
+      this.name = value;
+      localStorage.setItem('rallyparty-name', value);
+      this.send({ t: 'name', value });
+    };
+    name.onchange = rename;
+    name.onkeydown = (e) => e.key === 'Enter' && name.blur();
+    body.querySelector('.bots').onchange = (e) => this.send({ t: 'bots', value: Number(e.target.value) });
+    body.querySelector('.level').onchange = (e) => this.send({ t: 'level', value: e.target.value });
+    body.querySelector('.rounds').onchange = (e) => this.send({ t: 'rounds', value: Number(e.target.value) });
+    const world = body.querySelector('.world');
+    if (world) world.onchange = () => this.send({ t: 'world', value: world.value });
+  }
+
   editCar(change) {
     this.draft = { ...this.draft, ...change };
     vibrate(10);
@@ -385,7 +476,7 @@ export class Controller {
       <div class="screen center wait-screen" style="--accent:${v.color || 'var(--ivory)'}">
         ${avatar(this.me, 200)}
         <h2>${esc(v.title || 'Hang tight')}</h2>
-        ${annaSays(v.text || 'Watch the big screen!')}
+        ${annaSays(this.demo ? (v.text || '').replace(/the big screen/i, 'the race') || 'Watch the race!' : v.text || 'Watch the big screen!')}
       </div>`;
   }
 

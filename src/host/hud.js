@@ -148,6 +148,13 @@ export class Hud {
     this.el.chip.innerHTML = `<span>${esc(joinUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</span><b>${esc(code)}</b>`;
   }
 
+  /** The demo has no room code: the chip says who you race instead. */
+  setDemoChip(text, sub) {
+    this.el.chip.hidden = false;
+    this.el.chip.classList.add('demo-chip');
+    this.el.chip.innerHTML = `<span>Demo · ${esc(sub)}</span><b>${esc(text)}</b>`;
+  }
+
   /** Timing-tower standings on the left edge, sorted by trophies then coins. */
   renderPlayers(players, activeId = null, { hidden = false } = {}) {
     this.el.tower.hidden = hidden || !players.length;
@@ -314,7 +321,7 @@ export class Hud {
     if (loading) panel.querySelector('.start').disabled = true;
   }
 
-  minigameIntro(def, players) {
+  minigameIntro(def, players, hint = 'Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now') {
     this.showPanel(
       `
       <div class="mg-intro">
@@ -326,7 +333,7 @@ export class Hud {
         </div>
         <div class="mg-controls">${esc(def.controlsText)}</div>
         <div class="ready-list"></div>
-        <p class="hint">Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now</p>
+        <p class="hint">${hint}</p>
       </div>`,
       'mg-intro-panel',
     );

@@ -260,10 +260,57 @@ class GridCollapse {
   }
 }
 
+/**
+ * Stays on solid slots with solid neighbours, near the middle; steps off flashing slots
+ * (after a human-ish beat) and hops gaps on the way to a safer slot.
+ */
+function bot(game, p, skill, rng) {
+  let next = 0;
+  let target = null;
+  const center = (t) => ({ x: -HALF + SIZE / 2 + t.i * SIZE, z: -HALF + SIZE / 2 + t.j * SIZE });
+  const tile = (i, j) => (i < 0 || j < 0 || i >= N || j >= N ? null : game.tiles[i * N + j]);
+  const solid = (t) => t && t.state === 'solid';
+  const safety = (t) => {
+    let s = 0;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) if (di || dj) s += solid(tile(t.i + di, t.j + dj)) ? 1 : 0;
+    return s;
+  };
+  return {
+    step(dt, t, view, send) {
+      if (t < next) return;
+      next = t + 0.1 + (1 - skill) * 0.3 + rng() * 0.06;
+      const me = game.bodies.find((b) => b.p === p);
+      if (!me || !me.alive) return;
+      const here = game.tiles[Math.min(N - 1, Math.max(0, Math.floor((me.pos.x + HALF) / SIZE))) * N + Math.min(N - 1, Math.max(0, Math.floor((me.pos.z + HALF) / SIZE)))];
+      const score = (c) => {
+        const at = center(c);
+        const d = Math.hypot(at.x - me.pos.x, at.z - me.pos.z);
+        return safety(c) * 1.2 - d * 0.35 - Math.hypot(at.x, at.z) * 0.12 + (rng() - 0.5) * (1 - skill) * 2;
+      };
+      if (!solid(target) || rng() < 0.08 + (1 - skill) * 0.1) {
+        const options = game.tiles.filter(solid);
+        target = options.length ? options.reduce((a, b) => (score(b) > score(a) ? b : a)) : here;
+      } else if (solid(here) && here !== target && score(here) > score(target) + 1) target = here;
+      const at = center(target);
+      const dx = at.x - me.pos.x;
+      const dz = at.z - me.pos.z;
+      const d = Math.hypot(dx, dz);
+      const k = d < 0.35 ? 0 : Math.min(1, d / 1.2);
+      send({ t: 'joy', x: d ? +((dx / d) * k).toFixed(2) : 0, y: d ? +((-dz / d) * k).toFixed(2) : 0 });
+      // A hole between us and the target (or under our feet soon): hop it.
+      if (me.grounded && d > 1) {
+        const ahead = game.tileAt(me.pos.x + (dx / d) * 1.5, me.pos.z + (dz / d) * 1.5);
+        if (!ahead && rng() < 0.55 + skill * 0.45) send({ t: 'btn', b: 'a', down: true });
+      }
+    },
+  };
+}
+
 export default {
   id: 'grid-collapse',
   name: 'Grid Collapse',
   howTo: 'The starting grid is crumbling into a molten pit! Slots flash yellow, then drop away. Keep moving, hop the gaps and nudge rivals over the edge. Last car standing wins.',
   controlsText: 'Joystick to steer · A to hop',
   create: (ctx) => new GridCollapse(ctx),
+  bot,
 };

@@ -10,6 +10,13 @@ const LINES = {
     'I have checked the tyres twice. Who is racing today?',
     'Pick a world on the left. I like them all equally. Mostly.',
   ],
+  demoIdle: [
+    'Hej! I am Boten Anna. Build your car on the controller, then press Start race.',
+    'This is the demo: you against my robot friends. Do not let them win!',
+    'My bots practised all night. Beep boop.',
+    'Pick a vehicle, a paint job and a world. I will wait. I am very patient.',
+  ],
+  demoBots: ['{count} bots on the grid. Show them how a human drives!', 'Meet my robot friends. They never blink. Good luck!'],
   join: ['Welcome, {name}!', 'Hej {name}! Nice car.', '{name} is on the grid!', 'A new rival: {name}!', 'Välkommen, {name}!'],
   ready: ['{count} drivers on the grid. Press start when you are ready!', 'Looking good, {count} drivers. Start when ready!'],
   start: [

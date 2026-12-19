@@ -7,6 +7,7 @@ import { createPodium } from './world/podium.js';
 import { createAnna } from './world/anna.js';
 import { TRACK_W } from './world/circuit.js';
 import { line } from './annaLines.js';
+import { BOT_NAMES, BOT_LEVELS, botCar, botSkill, botChoice } from './bots.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal } from './hud.js';
 import { sfx, initAudio, toggleMute } from './sfx.js';
@@ -26,6 +27,10 @@ import {
 
 const params = new URLSearchParams(location.search);
 const START_COINS = 10;
+// Single-device demo (?demo, inside the demo page's frame): one human on the controller
+// next to the screen, against bot drivers the host plays itself.
+const DEMO = params.has('demo');
+const IN_FRAME = window.parent !== window;
 const ANNA_SCALE = 0.9;
 // Where Anna stands for each shot, from the start line: [along the straight, outwards],
 // and where that shot's camera roughly sits, so she can face it.
@@ -56,7 +61,8 @@ export class HostGame {
 
     this.players = [];
     this.phase = 'lobby';
-    this.settings = { rounds: Number(params.get('rounds')) || 10, world: world.info.id };
+    this.demo = DEMO ? loadDemoSettings() : null;
+    this.settings = { rounds: Number(params.get('rounds')) || this.demo?.rounds || 10, world: world.info.id };
     this.round = 0;
     this.camFollow = null;
     this.minigame = null;
@@ -107,13 +113,15 @@ export class HostGame {
     const base = location.origin + location.pathname;
     const extra = netMode() === 'local' ? '&net=local' : '';
     this.joinUrl = `${base}?room=${this.code}${extra}`;
-    this.hud.setRoomCode(this.code, base);
+    if (!this.demo) this.hud.setRoomCode(this.code, base);
     this.server.onConnection((ch) => {
       ch.on('data', (msg) => this.onMessage(ch, msg));
       ch.on('close', () => this.onDisconnect(ch));
     });
     window.__rally = this; // handy for debugging from the console
     this.showLobby();
+    // The demo page waits for the room before it connects the controller.
+    if (IN_FRAME) window.parent.postMessage({ rally: 'host-ready', code: this.code }, location.origin);
   }
 
   onMessage(ch, msg) {
@@ -127,11 +135,44 @@ export class HostGame {
       case 'rounds':
         if (this.phase === 'lobby' && this.isVip(p) && ROUND_OPTIONS.includes(msg.value)) {
           this.settings.rounds = msg.value;
+          if (this.demo) saveDemoSettings(Object.assign(this.demo, { rounds: msg.value }));
           this.refreshLobby();
         }
         break;
       case 'world':
         if (this.phase === 'lobby' && this.isVip(p)) this.setWorld(msg.value);
+        break;
+      case 'bots':
+        if (this.demo && this.phase === 'lobby' && this.isVip(p) && msg.value >= 1 && msg.value < MAX_PLAYERS) {
+          this.demo.bots = Math.round(msg.value);
+          saveDemoSettings(this.demo);
+          this.syncBots();
+        }
+        break;
+      case 'name': {
+        // Demo: the player names themselves in the Race tab (bots keep their names).
+        const name = String(msg.value || '').trim().slice(0, 12);
+        if (!this.demo || this.phase !== 'lobby' || p.bot || !name) break;
+        const clash = this.players.find((x) => x !== p && x.name.toLowerCase() === name.toLowerCase());
+        if (clash && !clash.bot) break;
+        p.name = name;
+        if (clash) {
+          // The player took a bot's name: the bot picks another one.
+          clash.name = BOT_NAMES.find((n) => !this.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) || `Bot ${this.players.indexOf(clash)}`;
+          this.makeMesh(clash);
+        }
+        this.makeMesh(p);
+        this.arrangeOnNode(p.node, true);
+        p.mesh.userData.cheer(0.6);
+        this.refreshLobby();
+        break;
+      }
+      case 'level':
+        if (this.demo && this.phase === 'lobby' && this.isVip(p) && BOT_LEVELS[msg.value]) {
+          this.demo.level = msg.value;
+          saveDemoSettings(this.demo);
+          this.syncBots();
+        }
         break;
       case 'start':
         if (this.phase === 'lobby' && this.isVip(p) && !this.loadingWorld) this.startGame();
@@ -204,10 +245,68 @@ export class HostGame {
     ch.send({ t: 'welcome', pid: p.id, code: this.code });
     sfx.join();
     p.mesh.userData.cheer(1);
-    this.say('join', { name }, { pinned: true, pose: 'wave' });
     this.anna.userData.look(p.mesh.position);
     setTimeout(() => this.anna.userData.look(null), 2500);
+    if (this.demo) this.syncBots(true);
+    else this.say('join', { name }, { pinned: true, pose: 'wave' });
     this.refreshLobby();
+  }
+
+  // =========================================================================
+  // Demo bots
+
+  /** Add or remove bots to match the demo settings; `entrance` rolls them in one by one. */
+  syncBots(entrance = false) {
+    if (!this.demo || this.phase !== 'lobby') return;
+    const want = Math.min(this.demo.bots, MAX_PLAYERS - this.players.filter((p) => !p.bot).length);
+    let bots = this.players.filter((p) => p.bot);
+    for (const b of bots.slice(want)) {
+      this.board.scene.remove(b.mesh);
+      this.players.splice(this.players.indexOf(b), 1);
+    }
+    const missing = want - Math.min(want, bots.length);
+    const reskill = () => {
+      bots = this.players.filter((p) => p.bot);
+      bots.forEach((b, i) => (b.skill = botSkill(this.demo.level, i, bots.length)));
+    };
+    const add = (k) => {
+      if (this.phase !== 'lobby' || this.players.filter((p) => p.bot).length >= want) return;
+      this.addBot();
+      reskill();
+      this.arrangeOnNode(this.board.startNode, true);
+      this.refreshLobby();
+      if (entrance && k === missing - 1) setTimeout(() => this.phase === 'lobby' && this.say('demoBots', { count: want }, { pinned: true, pose: 'present' }), 500);
+    };
+    for (let k = 0; k < missing; k++) entrance ? setTimeout(() => add(k), 450 + k * 380) : add(k);
+    reskill();
+    this.arrangeOnNode(this.board.startNode, true);
+    this.refreshLobby();
+  }
+
+  addBot() {
+    const taken = this.players.map((x) => x.car.primary);
+    const name = BOT_NAMES.find((n) => !this.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) || `Bot ${this.players.length}`;
+    const car = botCar(taken, this.players.length);
+    const p = {
+      id: 'b' + Math.random().toString(36).slice(2, 10),
+      name,
+      car,
+      color: car.primary,
+      coins: START_COINS,
+      trophies: 0,
+      node: this.board.startNode,
+      ch: { send() {}, close() {} },
+      connected: true,
+      view: null,
+      pending: null,
+      bot: true,
+      skill: 0.5,
+    };
+    this.players.push(p);
+    this.makeMesh(p);
+    sfx.join();
+    p.mesh.userData.cheer(0.8);
+    return p;
   }
 
   onDisconnect(ch) {
@@ -224,7 +323,7 @@ export class HostGame {
   }
 
   isVip(p) {
-    return this.players.find((x) => x.connected) === p;
+    return this.players.find((x) => x.connected && !x.bot) === p;
   }
 
   me(p) {
@@ -252,7 +351,7 @@ export class HostGame {
    * Ask player p for an action from their phone. Resolves with the action
    * message, or with `auto` if they time out or stay disconnected.
    */
-  ask(p, view, { kinds, timeout = 45, auto = {} }) {
+  ask(p, view, { kinds, timeout = 45, auto = {}, bot = null }) {
     return new Promise((resolve) => {
       const started = Date.now();
       const timer = setInterval(() => {
@@ -269,6 +368,13 @@ export class HostGame {
       };
       p.pending = { kinds, resolve, cancel };
       this.sendView(p, view);
+      // A bot thinks for a moment (in game time), then answers like a phone would.
+      if (p.bot)
+        this.engine.wait(0.7 + Math.random() * 0.9).then(() => {
+          if (p.pending?.resolve !== resolve) return;
+          cancel();
+          resolve({ t: 'act', kind: kinds[0], ...(bot ? bot() : auto) });
+        });
     });
   }
 
@@ -335,15 +441,21 @@ export class HostGame {
     this.phase = 'lobby';
     // Anna welcomes the room, then chats every so often while it's quiet.
     clearInterval(this._chat);
-    setTimeout(() => this.phase === 'lobby' && this.say('lobbyIdle', {}, { pinned: true, pose: 'wave' }), 900);
+    const idle = this.demo ? 'demoIdle' : 'lobbyIdle';
+    setTimeout(() => this.phase === 'lobby' && !this.players.length && this.say(idle, {}, { pinned: true, pose: 'wave' }), 900);
     this._chat = setInterval(() => {
       if (this.phase !== 'lobby') return clearInterval(this._chat);
       if (performance.now() - (this._saidAt || 0) < 9000) return;
       const count = this.players.filter((p) => p.connected).length;
-      this.say(count && Math.random() < 0.4 ? 'ready' : 'lobbyIdle', { count }, { pinned: true, pose: Math.random() < 0.5 ? 'wave' : 'present' });
+      this.say(count && Math.random() < 0.4 && !this.demo ? 'ready' : idle, { count }, { pinned: true, pose: Math.random() < 0.5 ? 'wave' : 'present' });
     }, 2500);
     this.hud.setRound(0);
     this.hud.renderPlayers(this.players, null, { hidden: true });
+    // The demo has no room to join: the controller next to the screen sets up the race.
+    if (this.demo) {
+      this.hud.hidePanel();
+      return this.refreshLobby();
+    }
     this.hud.lobby({
       code: this.code,
       joinUrl: this.joinUrl,
@@ -367,6 +479,8 @@ export class HostGame {
 
   refreshLobby() {
     this.hud.updateLobby(this.players, this.settings.rounds, this.settings.world, this.loadingWorld);
+    const bots = this.players.filter((p) => p.bot).length;
+    if (this.demo) this.hud.setDemoChip(`You vs ${bots} bot${bots === 1 ? '' : 's'}`, BOT_LEVELS[this.demo.level].name);
     for (const p of this.players) {
       this.sendView(p, {
         screen: 'lobby',
@@ -377,6 +491,12 @@ export class HostGame {
         loading: !!this.loadingWorld,
         count: this.players.filter((x) => x.connected).length,
         taken: this.players.filter((x) => x !== p).map((x) => x.car.primary),
+        demo: this.demo && {
+          bots,
+          maxBots: MAX_PLAYERS - 1,
+          level: this.demo.level,
+          levels: Object.entries(BOT_LEVELS).map(([id, l]) => ({ id, name: l.name })),
+        },
       });
     }
   }
@@ -477,6 +597,7 @@ export class HostGame {
     for (const p of this.players) if (!p.connected) this.board.scene.remove(p.mesh);
     this.players = active;
     this.phase = 'intro';
+    if (this.demo) this.hud.el.chip.hidden = true;
     clearInterval(this._chat);
     this.hud.hush();
     this.hud.hidePanel();
@@ -580,7 +701,10 @@ export class HostGame {
 
     this.camFollow = p.mesh;
     board.follow(p.mesh.position);
-    hud.banner(`${p.name}'s turn`, p.connected ? 'Roll the dice from your phone' : '(offline · rolling automatically)');
+    hud.banner(
+      `${p.name}'s turn`,
+      p.bot ? 'Bot driver' : !p.connected ? '(offline · rolling automatically)' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone',
+    );
     if (Math.random() < 0.45) this.say('roll', { name: p.name }, { pose: 'point' });
 
     dice.start(10);
@@ -625,7 +749,12 @@ export class HostGame {
             title: 'Which way?',
             options: node.choices.map((label, i) => ({ label, value: i })),
           },
-          { kinds: ['choice'], timeout: 30, auto: { value: Math.floor(Math.random() * node.next.length) } },
+          {
+            kinds: ['choice'],
+            timeout: 30,
+            auto: { value: Math.floor(Math.random() * node.next.length) },
+            bot: () => ({ value: botChoice(this.board, node, p) }),
+          },
         );
         nextId = node.next[res.value] ?? node.next[0];
         this.hud.hideBanner();
@@ -957,8 +1086,17 @@ export class HostGame {
     // Intro & ready-up
     this.phase = 'mgIntro';
     for (const p of this.players) p.ready = !p.connected;
-    hud.minigameIntro(def, this.players);
-    this.sendAll((p) => ({ screen: 'mgIntro', name: def.name, howTo: def.howTo, controls: def.controlsText, ready: p.ready }));
+    hud.minigameIntro(def, this.players, this.demo ? 'Tap <b>Ready</b> on your controller' : undefined);
+    // Bots read the rules for a moment too.
+    for (const p of this.players.filter((x) => x.bot))
+      engine.wait(0.8 + Math.random() * 2).then(() => {
+        if (this.phase !== 'mgIntro' || p.ready) return;
+        p.ready = true;
+        hud.updateReady(this.players);
+        this._checkReady?.();
+      });
+    const pad = mg.view(this.players[0])?.controls; // lets the demo page size the controller early
+    this.sendAll((p) => ({ screen: 'mgIntro', name: def.name, howTo: def.howTo, controls: def.controlsText, pad, ready: p.ready }));
     await new Promise((resolve) => {
       const done = () => {
         clearTimeout(timer);
@@ -974,6 +1112,7 @@ export class HostGame {
 
     // Countdown & play
     this.sendAll((p) => mg.view(p));
+    const offBots = this.runBots(def, mg);
     // Standard 3-2-1-GO, unless the minigame runs its own start (e.g. Lights Out).
     if (!def.ownStart) {
       for (const [i, n] of ['3', '2', '1'].entries()) {
@@ -989,7 +1128,7 @@ export class HostGame {
     }
     this.phase = 'minigame';
     this.minigame = mg;
-    const results = await mg.play();
+    const results = await mg.play().finally(offBots);
     this.minigame = null;
     this.phase = 'mgResults';
 
@@ -1021,6 +1160,27 @@ export class HostGame {
     mg.dispose?.();
     engine.setView(this.board.scene, this.board.camera);
     this.refreshPlayers(null);
+  }
+
+  /**
+   * Step each bot driver's minigame bot (from the minigame definition, the same ones the
+   * fun lab uses) every frame from the countdown on. Returns a function that stops them.
+   */
+  runBots(def, mg) {
+    const runs = def.bot ? this.players.filter((p) => p.bot && p.connected).map((p) => ({ p, b: def.bot(mg, p, p.skill ?? 0.5, Math.random) })) : [];
+    if (!runs.length) return () => {};
+    return this.engine.onUpdate((dt) => {
+      for (const r of runs) {
+        if (r.broken) continue;
+        try {
+          r.b.step(dt, this.engine.time, r.p.view, (msg) => mg.input(r.p, msg));
+        } catch (e) {
+          // A bot bug must never stop the game: that bot just stops driving.
+          r.broken = true;
+          console.warn(`${def.id} bot stopped`, e);
+        }
+      }
+    });
   }
 
   waitOrSkip(seconds) {
@@ -1086,6 +1246,26 @@ export class HostGame {
       quote: line('thanks'),
     });
   }
+}
+
+function loadDemoSettings() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem('rallyparty-demo') || '{}');
+  } catch {}
+  const bots = Math.round(Number(params.get('bots')) || saved.bots || 3);
+  return {
+    // A demo is a taster: 5 rounds (about 10 minutes) unless the player picked another length.
+    rounds: ROUND_OPTIONS.includes(saved.rounds) ? saved.rounds : 5,
+    bots: Math.min(MAX_PLAYERS - 1, Math.max(1, bots)),
+    level: BOT_LEVELS[params.get('level')] ? params.get('level') : BOT_LEVELS[saved.level] ? saved.level : 'normal',
+  };
+}
+
+function saveDemoSettings({ bots, level, rounds }) {
+  try {
+    localStorage.setItem('rallyparty-demo', JSON.stringify({ bots, level, rounds }));
+  } catch {}
 }
 
 /** Free the GPU memory of a scene we no longer show. Cached textures are re-uploaded if used again. */

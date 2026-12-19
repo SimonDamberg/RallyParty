@@ -141,10 +141,48 @@ class CoinScramble {
   }
 }
 
+/** Heads for the best coin nearby (value over distance), re-thinking a few times a second. */
+function bot(game, p, skill, rng) {
+  let next = 0;
+  let aimErr = 0;
+  return {
+    step(dt, t, view, send) {
+      if (t < next) return;
+      next = t + 0.12 + (1 - skill) * 0.25 + rng() * 0.08;
+      const me = game.bodies.find((b) => b.p === p);
+      if (!me) return;
+      let best = null;
+      let bestScore = -Infinity;
+      for (const c of game.coins) {
+        const m = c.mesh.position;
+        if (!c.landed && m.y > 9) continue; // still high up: not worth chasing yet
+        const d = Math.hypot(m.x - me.pos.x, m.z - me.pos.z);
+        if (c.landed && c.life < (d / 9) * 0.9) continue; // will vanish before we get there
+        const score = c.value / (1.5 + d) + (rng() - 0.5) * (1 - skill) * 0.25;
+        if (score > bestScore) {
+          bestScore = score;
+          best = m;
+        }
+      }
+      const tx = best ? best.x : 0;
+      const tz = best ? best.z : 0;
+      const dx = tx - me.pos.x;
+      const dz = tz - me.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.4) return send({ t: 'joy', x: 0, y: 0 });
+      aimErr = aimErr * 0.5 + (rng() - 0.5) * (1 - skill) * 0.7;
+      const a = Math.atan2(dz, dx) + aimErr;
+      const k = Math.min(1, d / 2) * (0.78 + skill * 0.22);
+      send({ t: 'joy', x: +(Math.cos(a) * k).toFixed(2), y: +(-Math.sin(a) * k).toFixed(2) });
+    },
+  };
+}
+
 export default {
   id: 'coin-scramble',
   name: 'Coin Scramble',
   howTo: 'Coins are raining onto the skidpad! Drive around and grab as many as you can in 30 seconds. Burgundy coins are worth 3. Ram your rivals to shove them off the line.',
   controlsText: 'Joystick to steer',
   create: (ctx) => new CoinScramble(ctx),
+  bot,
 };

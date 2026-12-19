@@ -245,10 +245,31 @@ class DragRace {
   }
 }
 
+/** Waits for green like a human (a reaction time), then taps at a steady, skill-based rate. */
+function bot(game, p, skill, rng) {
+  let go = null;
+  let acc = 0;
+  const rate = 4.8 + skill * 3.6 + (rng() - 0.5) * 0.6; // taps per second
+  return {
+    step(dt, t, view, send) {
+      if (!game.running) return;
+      go ??= t + 0.18 + (1 - skill) * 0.3 + rng() * 0.1;
+      if (t < go) return;
+      acc += rate * (0.85 + rng() * 0.3) * dt;
+      if (acc >= 1) {
+        const n = Math.min(5, Math.floor(acc));
+        acc -= n;
+        send({ t: 'tap', n });
+      }
+    },
+  };
+}
+
 export default {
   id: 'drag-race',
   name: 'Drag Race',
   howTo: 'A flat-out sprint down the drag strip. Wait for the green light, then tap your phone as fast as you can — every tap is a burst of throttle. First across the line wins!',
   controlsText: 'Tap the throttle like crazy',
   create: (ctx) => new DragRace(ctx),
+  bot,
 };

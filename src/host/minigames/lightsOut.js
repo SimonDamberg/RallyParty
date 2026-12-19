@@ -252,6 +252,36 @@ class LightsOut {
   }
 }
 
+/** Taps a human-ish reaction time after the lights go out; the odd nervous jump start. */
+function bot(game, p, skill, rng) {
+  let phase = null;
+  let goAt = 0;
+  let sent = false;
+  let reaction = 0.3;
+  let jumpAt = null;
+  return {
+    step(dt, t, view, send) {
+      if (!view || view.controls !== 'lights') return;
+      if (view.phase !== phase) {
+        phase = view.phase;
+        if (phase === 'wait') {
+          sent = false;
+          reaction = 0.19 + (1 - skill) * 0.22 + (rng() - 0.5) * 0.08;
+          jumpAt = rng() < (1 - skill) * 0.12 ? t + 3 + rng() * 2.5 : null;
+        } else if (phase === 'go') goAt = t;
+      }
+      if (sent) return;
+      if (phase === 'wait' && jumpAt != null && t >= jumpAt) {
+        sent = true;
+        send({ t: 'react', early: true });
+      } else if (phase === 'go' && t - goAt >= reaction) {
+        sent = true;
+        send({ t: 'react', ms: Math.round(reaction * 1000) });
+      }
+    },
+  };
+}
+
 export default {
   id: 'lights-out',
   name: 'Lights Out',
@@ -263,4 +293,5 @@ export default {
     g.offTick = ctx.engine.onUpdate((dt, t) => g.tick(dt, t));
     return g;
   },
+  bot,
 };

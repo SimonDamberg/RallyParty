@@ -3,8 +3,28 @@ let ctx = null;
 let master = null;
 let muted = false;
 
+// In the demo page the controller frame unlocks audio on the player's first tap (a frame
+// the player never touches can't), and leaves the context on the page for this frame.
+function sharedAudio() {
+  try {
+    return window.parent !== window ? window.parent.__rallyAudio || null : null;
+  } catch {
+    return null;
+  }
+}
+
+function adopt(shared) {
+  ctx = shared;
+  master = ctx.createGain();
+  master.gain.value = muted ? 0 : 0.35;
+  master.connect(ctx.destination);
+  return true;
+}
+
 export function initAudio() {
   if (ctx) return;
+  const shared = sharedAudio();
+  if (shared) return void adopt(shared);
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
@@ -22,7 +42,7 @@ export function toggleMute() {
 }
 
 function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = {}) {
-  if (!ctx) return;
+  if (!ctx && !(sharedAudio() && adopt(sharedAudio()))) return;
   const t0 = ctx.currentTime + delay;
   const o = ctx.createOscillator();
   const g = ctx.createGain();
@@ -39,7 +59,7 @@ function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = 
 let noiseBuf = null;
 /** A burst of filtered noise: splashes, crashes, gravel, air guns. */
 function noise(dur, { vol = 0.3, freq = 1200, q = 0.8, slide = 0, type = 'bandpass', delay = 0 } = {}) {
-  if (!ctx) return;
+  if (!ctx && !(sharedAudio() && adopt(sharedAudio()))) return;
   if (!noiseBuf) {
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
