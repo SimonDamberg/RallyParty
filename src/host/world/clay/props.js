@@ -26,20 +26,20 @@ export function M(x, y, z, { rx = 0, ry = 0, rz = 0, s = 1, sx = s, sy = s, sz =
 
 const geos = new Map();
 /** A cached geometry (built once, shared by every world). */
-function G(key, make) {
+export function G(key, make) {
   let g = geos.get(key);
   if (!g) geos.set(key, (g = make()));
   return g;
 }
 /** One of `n` lumpy variants of a shape, picked with r in [0, 1). */
-function V(key, n, r, make, amp, freq = 1.6) {
+export function V(key, n, r, make, amp, freq = 1.6) {
   const i = Math.min(n - 1, Math.floor(r * n));
   return G(`${key}#${i}`, () => squish(make(), amp, i * 7.3 + 1, freq));
 }
 export const roundBox = (w, h, d, r = 0.15) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
 
 /** A triangular prism with soft edges, ridge along x (roofs). */
-function prism(w, d, h, bevel = 0.08) {
+export function prism(w, d, h, bevel = 0.08) {
   const s = new THREE.Shape();
   s.moveTo(-d / 2, 0);
   s.lineTo(d / 2, 0);
@@ -52,7 +52,7 @@ function prism(w, d, h, bevel = 0.08) {
 }
 
 /** Merge geometry parts [geo, matrix] into one mesh. */
-function merged(parts, material) {
+export function merged(parts, material) {
   const list = parts.map(([g, m]) => {
     const c = g.clone();
     if (m) c.applyMatrix4(m);
@@ -82,7 +82,7 @@ function bands(colors, count) {
   return texCache.get(key);
 }
 /** Vertical bands, along u (awnings, umbrellas, balloons). */
-function stripes(colors, count) {
+export function stripes(colors, count) {
   const key = `stripes|${colors}|${count}`;
   if (!texCache.has(key)) {
     const t = canvasTexture(64 * colors.length, 8, (g, w, h) => {
@@ -100,7 +100,7 @@ function stripes(colors, count) {
 const striped = (colors, count, o = {}) => clay('#ffffff', { map: stripes(colors, count), ...o });
 const banded = (colors, count, o = {}) => clay('#ffffff', { map: bands(colors, count), ...o });
 
-const pick = (R, list) => list[Math.floor(R() * list.length)];
+export const pick = (R, list) => list[Math.floor(R() * list.length)];
 
 // --- plants ---------------------------------------------------------------------------------
 /**

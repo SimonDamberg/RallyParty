@@ -199,14 +199,17 @@ export function clayify(obj, { anna = false } = {}) {
   return obj;
 }
 
-/** Undo clayify(). */
+/** Undo clayify(), and take off anything a world added (userData.clayExtra). */
 export function unclay(obj) {
+  const extras = [];
   obj.traverse((o) => {
+    if (o.userData.clayExtra) extras.push(o);
     const pre = o.userData.preClay;
     if (!pre) return;
     if (pre.material) o.material = pre.material;
     if (pre.visible != null) o.visible = pre.visible;
     delete o.userData.preClay;
   });
+  for (const o of extras) o.removeFromParent();
   return obj;
 }

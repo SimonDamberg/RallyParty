@@ -204,6 +204,21 @@ function padTexture(kind, color) {
 export function claySpaces(board, T) {
   const batch = new Batch();
   const tex = new Map();
+  // the printed top of a space; on a night map (T.padGlow) it glows a little so it reads in the dark
+  const decals = new Map();
+  const decal = (type) => {
+    if (!decals.has(type)) {
+      let m = clay('#ffffff', { role: 'decal', map: tex.get(type) });
+      if (T.padGlow) {
+        m = m.clone();
+        m.emissive = new THREE.Color('#ffffff');
+        m.emissiveMap = tex.get(type);
+        m.emissiveIntensity = T.padGlow;
+      }
+      decals.set(type, m);
+    }
+    return decals.get(type);
+  };
   const o = new THREE.Object3D();
   for (const n of board.nodes) {
     const color = T.pads[n.type] || '#f4ede1';
@@ -217,7 +232,7 @@ export function claySpaces(board, T) {
     // along the track: local +x lands on (cos z, 0, -sin z) once the decal is laid flat
     o.rotation.set(-Math.PI / 2, 0, n.type === 'drs' ? Math.atan2(-n.dir.z, n.dir.x) : 0);
     o.updateMatrix();
-    batch.add(new THREE.CircleGeometry(1.16, 36), clay('#ffffff', { role: 'decal', map: tex.get(n.type) }), o.matrix);
+    batch.add(new THREE.CircleGeometry(1.16, 36), decal(n.type), o.matrix);
     n.surfaceY = 0.3;
   }
   batch.build(board.scene, { lab: 'space', castShadow: false });

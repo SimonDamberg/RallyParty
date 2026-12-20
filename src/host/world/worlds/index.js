@@ -24,6 +24,13 @@ export const WORLDS = [
     colors: ['#f3f6fa', '#4b86c7', '#2f7a55'],
     load: () => import('./frost.js'),
   },
+  {
+    id: 'nye',
+    name: 'Uppsala NYE',
+    blurb: "New Year's Eve in clay Uppsala: fireworks and a countdown to midnight",
+    colors: ['#1b2148', '#ffcf73', '#ff4f6d'],
+    load: () => import('./nye.js'),
+  },
   // the original worlds (classic circuit)
   {
     id: 'riviera',

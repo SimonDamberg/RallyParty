@@ -248,6 +248,8 @@ export function createAnna() {
   const cur = { R: [...POSES.idle.R], L: [...POSES.idle.L] };
   const tmp = V(0, 0, 0);
 
+  // worlds can dress her up (a party hat on New Year's Eve)
+  root.userData.head = head;
   root.userData.tick = (dt, t) => {
     st.t += dt;
     const time = t + st.phase;

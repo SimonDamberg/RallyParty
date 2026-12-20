@@ -650,6 +650,7 @@ export class HostGame {
     this.board.scene.add(this.anna);
     this.anna.scale.setScalar(ANNA_SCALE);
     this.placeAnna('lobby');
+    this.board.world.onRound?.(0, this.settings.rounds);
     this.engine.setView(this.board.scene, this.board.camera);
     this.board.orbit = 0.25;
     this.board.gridView();
@@ -696,6 +697,8 @@ export class HostGame {
     this.awardResults = null;
     this.arrangeOnNode(board.startNode, true);
     this.refreshPlayers(null);
+    // the world can follow the game (Uppsala NYE's clock counts down to midnight)
+    board.world.onRound?.(0, this.settings.rounds);
     this.sendAll(() => ({ screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
     music.mood('board');
 
@@ -703,6 +706,7 @@ export class HostGame {
     if (this.mode.rush) {
       for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
         hud.setRound(this.round, this.settings.rounds);
+        board.world.onRound?.(this.round, this.settings.rounds);
         await this.playMinigame();
         this.noteStandings();
       }
@@ -760,6 +764,7 @@ export class HostGame {
 
     for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
       hud.setRound(this.round, this.settings.rounds, this.twistOn);
+      board.world.onRound?.(this.round, this.settings.rounds);
       board.overview();
       const last = this.round === this.settings.rounds;
       hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${this.settings.rounds}`);
@@ -1413,6 +1418,7 @@ export class HostGame {
     this.phase = 'finale';
     this._activeId = null;
     hud.setRound(0);
+    board.world.onRound?.(this.settings.rounds + 1, this.settings.rounds);
     board.overview();
     this.sendAll(() => ({ screen: 'wait', title: 'Game over!', text: 'And the winner is…' }));
     hud.banner('Game over!', 'And the winner is…');

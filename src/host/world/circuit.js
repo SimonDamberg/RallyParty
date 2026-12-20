@@ -80,6 +80,17 @@ export const LAYOUTS = {
     ],
     startAt: [-6, -37], fork: [37, 23], merge: [-17, 26], pitGap: 7,
   },
+  // Uppsala NYE: a dog-bone, a loop on each side of the old town joined by a
+  // pinched waist. The start is at the front of the waist, and the pit lane
+  // runs straight across the back, past the other pinch.
+  nye: {
+    control: [
+      [12, 12], [0, 10], [-12, 13], [-24, 23], [-38, 26], [-50, 20], [-58, 8], [-60, -6],
+      [-57, -20], [-48, -31], [-35, -37], [-22, -35], [-12, -25], [0, -19], [12, -25], [22, -35],
+      [35, -37], [48, -31], [57, -20], [60, -6], [58, 8], [50, 20], [38, 26], [24, 23],
+    ],
+    startAt: [2, 10], fork: [-35, -37], merge: [35, -37], pitGap: 7,
+  },
 };
 
 export const TRACK_W = 5.2;

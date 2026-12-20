@@ -6,7 +6,7 @@ everyone else drives from their **phone**. No app install, no accounts.
 - A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with
   hairpins, esses and infield loops, plus a **pit-lane shortcut** you can choose at the fork.
   Grandstands, start lights, tyre smoke and real-time shadows
-- **Six worlds to race in**, picked in the lobby. The first three are **clay maps**: everything,
+- **Seven worlds to race in**, picked in the lobby. The first four are **clay maps**: everything,
   from the track and the spaces to the cars, Anna and the dice, looks hand-made from modelling
   clay, and each has its own circuit shape:
   - **Meadow** (the default): a farm island floating in the sky, with a red barn, a silo, a
@@ -18,6 +18,13 @@ everyone else drives from their **phone**. No app install, no accounts.
   - **Frost**: a snowy valley ringed by mountains, with a frozen lake full of penguins, log
     cabins with smoking chimneys, igloos, snowmen, sleds and pine woods. The start is on the back
     straight, there's a zigzag of switchbacks, and the pit lane runs along the front
+  - **Uppsala NYE**: New Year's Eve in Uppsala, at night. The cathedral and its twin spires, the
+    castle on its hill, Gunillaklockan, Fyrisån with stone quays and arched bridges, the Gamla
+    Uppsala mounds, and an old town of lit windows with advent stars and candlesticks. There's a
+    Christmas tree and market on the square, a skating rink with skaters, street lamps with pools
+    of light, and townsfolk with sparklers. A clock tower in the middle counts down to midnight as
+    the rounds go by and strikes twelve on the final round, when the sky fills with fireworks
+    (Anna wears a party hat). A dog-bone circuit: two loops joined by a pinched waist
 - The other three are the original worlds, which share the classic circuit and keep the glossier
   look with bloom:
   - **Riviera**: a harbour front with a marina of bobbing yachts, pastel houses climbing both
@@ -232,7 +239,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
-| `&world=bay` | Start in this world (`meadow`, `bay`, `frost`, `riviera`, `alpine`, `uppsala`); otherwise the last one picked (Meadow the first time) |
+| `&world=bay` | Start in this world (`meadow`, `bay`, `frost`, `nye`, `riviera`, `alpine`, `uppsala`); otherwise the last one picked (Meadow the first time) |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
 | `?anna` | Boten Anna viewer: the 3D model on a turntable with pose buttons, and her 2D poses |
@@ -272,7 +279,7 @@ src/
     sfx.js                tiny synthesized sound effects and the engine hum
     music.js              synthesised music: a step sequencer with four moods
     bots.js               demo bot drivers: names, cars, skill levels, and every decision they make
-    world/circuit.js      the circuit layouts (classic, meadow, bay, frost): control points, spline,
+    world/circuit.js      the circuit layouts (classic, meadow, bay, frost, nye): control points, spline,
                           space positions, start line, pit-lane shortcut on any side and at any angle
     world/board.js        the board: space graph, track, pit lane, grandstands, fan zone, trophy, dice block
     world/worlds/         the worlds around the circuit, one file each, picked in the lobby:
@@ -292,12 +299,19 @@ src/
       meadow.js           clay map: farm island in the sky (layout `meadow`)
       bay.js              clay map: island in the sea (layout `bay`)
       frost.js            clay map: snowy valley in the mountains (layout `frost`)
+      nye.js              clay map: Uppsala on New Year's Eve (layout `nye`): night look, the
+                          countdown clock and fireworks driven by the rounds (`onRound`), Anna's hat
     world/clay/           the clay look, shared by the clay maps:
       toolkit.js          lumpy geometry, rounded boxes, bump and stripe textures
       kit.js              the clay material (sheen, thumbprint bump), batching per material,
                           clayify()/unclay() to restyle cars, Anna and the dice and back again
       parts.js            clay track and kerbs, spaces, pit lane, start gantry, grandstands, trophy
       props.js            clay trees, houses, farm, seaside and winter props, clouds, mountains
+      uppsala.js          clay Uppsala for the NYE map: cathedral, castle, bell tower, mounds, river
+                          with quays and bridges, town houses with lit windows, Christmas tree,
+                          market stalls, skating rink, lamps and light pools, countdown clock
+      fireworks.js        clay fireworks: rockets, peonies, rings, willows and sparklers as beads in
+                          one instanced mesh, with a coloured flash; calm, party and finale modes
       world.js            `ClayWorld`: palette, light, island/sea/valley ground, grandstand spots,
                           and the scenery pass that keeps the track, cameras and Anna clear
     world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
@@ -341,8 +355,9 @@ tools/
 The host or the first player to join (from the phone garage) picks the world in the lobby.
 A new host starts in Meadow, then remembers the last choice. Switching rebuilds the board and the
 scenery. Each clay map has its own circuit shape, but every circuit has 54 spaces, a fork into a
-6-space pit lane and the same rules, so the game plays the same (the board lab scores all four
-layouts within about three points of each other, for 2 to 6 drivers).
+6-space pit lane and the same rules, so the game plays the same. The board lab scores all five
+layouts alike: about 91 for 2 drivers, 99 for 3 and 4, and 93 to 98 for 6, where two samples of
+the same layout differ about as much as the layouts do.
 
 ### Clay maps
 
@@ -357,6 +372,7 @@ switch to one of the other worlds.
 | Meadow | farm island floating in the sky | H shape, clockwise, 374 m; pit lane down the west side skips the west loop |
 | Bay | island in the sea | anticlockwise, 330 m; pier loop on the west, diagonal pit lane across the east |
 | Frost | snowy valley ringed by mountains | start on the back straight, clockwise, 354 m; a zigzag of switchbacks, pit lane along the front |
+| Uppsala NYE | Uppsala at night on New Year's Eve | dog-bone, clockwise, 339 m; two loops joined by a pinched waist, start on the front of the waist, pit lane straight across the back |
 
 **Meadow**
 
@@ -369,6 +385,16 @@ switch to one of the other worlds.
 **Frost**
 
 ![Frost: overview and lobby](docs/worlds/frost.jpg)
+
+**Uppsala NYE**
+
+The game drives the night: the clock tower shows a quarter to eleven in the lobby and eleven
+when the race starts, then moves on each round until it strikes midnight on the final round.
+Fireworks go up often in the lobby and now and then during the race, in quick volleys at the
+start lights, trophy buys and fan-zone parties, and fill the sky from midnight on. Lit windows, lamps and fireworks glow on their own, without bloom, so the
+map keeps the clay look.
+
+![Uppsala NYE: the midnight finale and the lobby](docs/worlds/nye.jpg)
 
 ### Riviera, Alpine and Uppsala
 
