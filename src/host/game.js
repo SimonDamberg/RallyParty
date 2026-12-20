@@ -5,6 +5,7 @@ import { createCar, faceTowards } from './world/car.js';
 import { BOARD_CAR_SCALE } from './world/board.js';
 import { createPodium } from './world/podium.js';
 import { createAnna } from './world/anna.js';
+import { unclay } from './world/clay/kit.js';
 import { TRACK_W } from './world/circuit.js';
 import { line } from './annaLines.js';
 import { BOT_NAMES, BOT_LEVELS, botCar, botSkill, botChoice, botUsesItem } from './bots.js';
@@ -72,6 +73,7 @@ export class HostGame {
     this.engine.setView(this.board.scene, this.board.camera);
 
     this.players = [];
+    this.styleBoardPieces();
     this.phase = 'lobby';
     this.demo = DEMO ? loadDemoSettings() : null;
     // A game mode (F1) sets the rounds: ?mode=quick|gp|endurance|rush picks one, ?rounds=N
@@ -569,6 +571,7 @@ export class HostGame {
       const old = this.board;
       this.board = new Board(world);
       this.board.scene.add(this.dice.mesh, this.anna);
+      this.styleBoardPieces();
       this.placeAnna('lobby');
       this.hud.hush();
       for (const p of this.players) {
@@ -582,7 +585,7 @@ export class HostGame {
       this.board.snapCamera();
       disposeScene(old.scene);
       try {
-        localStorage.setItem('rallyparty-world', id);
+        localStorage.setItem('rallyparty-map', id);
       } catch {}
     } catch (e) {
       console.error('Could not load world', id, e);
@@ -612,7 +615,18 @@ export class HostGame {
     if (p.mesh) this.board.scene.remove(p.mesh);
     p.mesh = createCar(p, { label: true, labelScale: 1.2 });
     p.mesh.scale.setScalar(BOARD_CAR_SCALE);
+    this.board.world.styleObject?.(p.mesh);
     this.board.scene.add(p.mesh);
+  }
+
+  /** Dress the dice, Anna and the cars in the world's style (the clay worlds restyle them), undoing the last world's. */
+  styleBoardPieces() {
+    const style = this.board.world.styleObject?.bind(this.board.world);
+    const pieces = [[this.dice.mesh], [this.anna, { anna: true }], ...this.players.filter((p) => p.mesh).map((p) => [p.mesh])];
+    for (const [obj, opts] of pieces) {
+      unclay(obj);
+      style?.(obj, opts);
+    }
   }
 
   backToLobby() {

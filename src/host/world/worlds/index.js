@@ -2,6 +2,29 @@
 // so only the chosen one is downloaded.
 
 export const WORLDS = [
+  // the clay maps, each with its own circuit
+  {
+    id: 'meadow',
+    name: 'Meadow',
+    blurb: 'Clay farm island floating in the sky',
+    colors: ['#74c24c', '#c9473d', '#f4e7d3'],
+    load: () => import('./meadow.js'),
+  },
+  {
+    id: 'bay',
+    name: 'Bay',
+    blurb: 'Clay island with beaches, a lighthouse and boats',
+    colors: ['#4fb3e3', '#efd29c', '#e0503f'],
+    load: () => import('./bay.js'),
+  },
+  {
+    id: 'frost',
+    name: 'Frost',
+    blurb: 'Clay snow valley with mountains and a frozen lake',
+    colors: ['#f3f6fa', '#4b86c7', '#2f7a55'],
+    load: () => import('./frost.js'),
+  },
+  // the original worlds (classic circuit)
   {
     id: 'riviera',
     name: 'Riviera',
@@ -25,7 +48,7 @@ export const WORLDS = [
   },
 ];
 
-export const DEFAULT_WORLD = 'alpine';
+export const DEFAULT_WORLD = 'meadow';
 
 export function worldInfo(id) {
   return WORLDS.find((w) => w.id === id) || WORLDS.find((w) => w.id === DEFAULT_WORLD);

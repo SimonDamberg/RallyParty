@@ -3,10 +3,23 @@
 **The Grand Prix party board game.** A laptop (or TV) hosts the race and shows the circuit;
 everyone else drives from their **phone**. No app install, no accounts.
 
-- A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with a
-  hairpin, esses and a deep infield loop, plus a **pit-lane shortcut** you can choose at the fork.
-  Grandstands, a fan zone with a Ferris wheel, start lights, tyre smoke, bloom and real-time shadows
-- **Three worlds to race in**, picked in the lobby:
+- A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with
+  hairpins, esses and infield loops, plus a **pit-lane shortcut** you can choose at the fork.
+  Grandstands, start lights, tyre smoke and real-time shadows
+- **Six worlds to race in**, picked in the lobby. The first three are **clay maps**: everything,
+  from the track and the spaces to the cars, Anna and the dice, looks hand-made from modelling
+  clay, and each has its own circuit shape:
+  - **Meadow** (the default): a farm island floating in the sky, with a red barn, a silo, a
+    windmill, haybales, a duck pond, a sheep paddock, orchards, hot-air balloons and little
+    islands drifting by. An H-shaped circuit with the pit lane down the west side
+  - **Bay**: an island in the sea, with a lighthouse, a harbour row, beach huts, parasols and
+    sandcastles, a pier, bobbing boats and palm islets. The only anticlockwise circuit, with a
+    pier loop and a diagonal pit lane
+  - **Frost**: a snowy valley ringed by mountains, with a frozen lake full of penguins, log
+    cabins with smoking chimneys, igloos, snowmen, sleds and pine woods. The start is on the back
+    straight, there's a zigzag of switchbacks, and the pit lane runs along the front
+- The other three are the original worlds, which share the classic circuit and keep the glossier
+  look with bloom:
   - **Riviera**: a harbour front with a marina of bobbing yachts, pastel houses climbing both
     hills, a striped lighthouse on its islet, speedboats with wakes, a liner on the horizon,
     palms, parasols and a sparkling sea
@@ -219,7 +232,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
-| `&world=riviera` | Start in this world (`riviera`, `alpine`, `uppsala`); otherwise the last one picked (Alpine the first time) |
+| `&world=bay` | Start in this world (`meadow`, `bay`, `frost`, `riviera`, `alpine`, `uppsala`); otherwise the last one picked (Meadow the first time) |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
 | `?anna` | Boten Anna viewer: the 3D model on a turntable with pose buttons, and her 2D poses |
@@ -259,7 +272,8 @@ src/
     sfx.js                tiny synthesized sound effects and the engine hum
     music.js              synthesised music: a step sequencer with four moods
     bots.js               demo bot drivers: names, cars, skill levels, and every decision they make
-    world/circuit.js      the circuit layout: control points, spline, space positions, pit-lane shortcut
+    world/circuit.js      the circuit layouts (classic, meadow, bay, frost): control points, spline,
+                          space positions, start line, pit-lane shortcut on any side and at any angle
     world/board.js        the board: space graph, track, pit lane, grandstands, fan zone, trophy, dice block
     world/worlds/         the worlds around the circuit, one file each, picked in the lobby:
       index.js            the list of worlds and their lazy loaders
@@ -275,6 +289,17 @@ src/
       flora.js            stylised low-poly ground cover: lawn shader, swaying grass tufts and
                           flowers, faceted bushes, edged flower beds, track verges (instanced)
       sky.js              shader sky dome: gradient, sun, drifting clouds (one draw call)
+      meadow.js           clay map: farm island in the sky (layout `meadow`)
+      bay.js              clay map: island in the sea (layout `bay`)
+      frost.js            clay map: snowy valley in the mountains (layout `frost`)
+    world/clay/           the clay look, shared by the clay maps:
+      toolkit.js          lumpy geometry, rounded boxes, bump and stripe textures
+      kit.js              the clay material (sheen, thumbprint bump), batching per material,
+                          clayify()/unclay() to restyle cars, Anna and the dice and back again
+      parts.js            clay track and kerbs, spaces, pit lane, start gantry, grandstands, trophy
+      props.js            clay trees, houses, farm, seaside and winter props, clouds, mountains
+      world.js            `ClayWorld`: palette, light, island/sea/valley ground, grandstand spots,
+                          and the scenery pass that keeps the track, cameras and Anna clear
     world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
     world/car.js          builds a player's vehicle (Formula car here, others in vehicles.js), smoke, name tags
     world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK
@@ -314,8 +339,40 @@ tools/
 ## Worlds
 
 The host or the first player to join (from the phone garage) picks the world in the lobby.
-A new host starts in Alpine, then remembers the last choice. Switching rebuilds the scenery around the same circuit;
-the board, spaces and rules don't change.
+A new host starts in Meadow, then remembers the last choice. Switching rebuilds the board and the
+scenery. Each clay map has its own circuit shape, but every circuit has 54 spaces, a fork into a
+6-space pit lane and the same rules, so the game plays the same (the board lab scores all four
+layouts within about three points of each other, for 2 to 6 drivers).
+
+### Clay maps
+
+Built in code with no model files. The clay look is matte, slightly lumpy shapes with a
+thumbprint bump texture and a soft sheen at the edges, with no bloom and neutral tone mapping so
+the colours stay as painted. Static scenery is merged per material to keep draw calls low.
+Cars, Anna and the dice are restyled in clay while a clay map is picked, and put back when you
+switch to one of the other worlds.
+
+| Map | Setting | Circuit (`LAYOUTS` in `circuit.js`) |
+| --- | --- | --- |
+| Meadow | farm island floating in the sky | H shape, clockwise, 374 m; pit lane down the west side skips the west loop |
+| Bay | island in the sea | anticlockwise, 330 m; pier loop on the west, diagonal pit lane across the east |
+| Frost | snowy valley ringed by mountains | start on the back straight, clockwise, 354 m; a zigzag of switchbacks, pit lane along the front |
+
+**Meadow**
+
+![Meadow: overview and lobby](docs/worlds/meadow.jpg)
+
+**Bay**
+
+![Bay: overview and lobby](docs/worlds/bay.jpg)
+
+**Frost**
+
+![Frost: overview and lobby](docs/worlds/frost.jpg)
+
+### Riviera, Alpine and Uppsala
+
+These three share the classic circuit.
 
 | World | Look | Models | Lab score |
 | --- | --- | --- | --- |
@@ -430,7 +487,8 @@ node tools/boardlab/boardlab.mjs --package                # as built, minus one 
 node tools/boardlab/boardlab.mjs --ablate                 # each rule idea on its own
 node tools/boardlab/boardlab.mjs --try '{"trophies":2}'   # a rule set against the current rules
 node tools/boardlab/boardlab.mjs --climb 200              # hill-climb rule sets
-# options (defaults): --players 4 --rounds 10 --games 3000 --seed 7
+node tools/boardlab/boardlab.mjs --layout bay             # the same on another circuit layout
+# options (defaults): --players 4 --rounds 10 --games 3000 --seed 7 --layout classic
 ```
 
 As built, with 4 drivers and 10 rounds, the fun score goes from 76 to 99: drivers who finish

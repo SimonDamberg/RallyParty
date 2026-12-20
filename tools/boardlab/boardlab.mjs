@@ -9,14 +9,14 @@
 //   node tools/boardlab/boardlab.mjs --ablate         each rule idea on its own vs the game before the improvements
 //   node tools/boardlab/boardlab.mjs --climb 120      hill-climb rule parameters + ideas
 //   node tools/boardlab/boardlab.mjs --try '{"trophies":2}'   a rule set vs the current rules
-//   options: --players 4 --rounds 10 --games 3000 --seed 7
+//   options: --players 4 --rounds 10 --games 3000 --seed 7 --layout meadow (a circuit from circuit.js LAYOUTS)
 //
 // The layout (space types, fork, trophy spots) is read from the game's own source.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildCircuit } from '../../src/host/world/circuit.js';
+import { buildCircuit, LAYOUTS } from '../../src/host/world/circuit.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -39,7 +39,9 @@ const PIT_TYPES = eval(grab(/const PIT_TYPES = ('[A-Z]+')/, boardSrc, 'PIT_TYPES
 const TROPHY_SPOTS = eval(grab(/\[([\d, ]+)\]\.map\(\(k\) => Math\.round\(\(k \/ 54\) \* N\)\)/, boardSrc, 'trophy spots').replace(/^/, '[') + ']');
 const CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard', D: 'drs', Q: 'quiz' };
 
-const circuit = buildCircuit();
+const layoutId = args.includes('--layout') ? args[args.indexOf('--layout') + 1] : 'classic';
+if (!LAYOUTS[layoutId]) throw new Error(`boardlab: no layout "${layoutId}" (have ${Object.keys(LAYOUTS).join(', ')})`);
+const circuit = buildCircuit(LAYOUTS[layoutId]);
 const N_MAIN = circuit.spaces.length;
 const nodes = [];
 for (let i = 0; i < N_MAIN; i++) nodes.push({ id: i, type: CODES[MAIN_TYPES[i]], next: [(i + 1) % N_MAIN] });

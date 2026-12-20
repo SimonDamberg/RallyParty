@@ -18,7 +18,9 @@ const DEFAULT_POST = {
   contrast: 1,
   vignette: 0,
   warmth: 0,
+  toneMapping: 'aces', // 'aces' (filmic) or 'neutral' (keeps bright cartoon colours as they are)
 };
+const TONE = { aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping };
 
 /** Final colour grade, applied to the display-ready image. */
 const GradeShader = {
@@ -144,7 +146,9 @@ export class Engine {
     if (version === this._postVersion) return;
     this._postVersion = version;
     this.renderer.toneMappingExposure = post.exposure;
+    this.renderer.toneMapping = TONE[post.toneMapping] ?? THREE.ACESFilmicToneMapping;
     if (this.bloom) {
+      this.bloom.enabled = post.bloom > 0;
       this.bloom.strength = post.bloom;
       this.bloom.radius = post.bloomRadius;
       this.bloom.threshold = post.bloomThreshold;

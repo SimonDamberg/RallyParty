@@ -17,7 +17,7 @@ async function startHost() {
   ]);
   let saved = null;
   try {
-    saved = localStorage.getItem('rallyparty-world');
+    saved = localStorage.getItem('rallyparty-map');
   } catch {}
   const [world] = await Promise.all([loadWorld(params.get('world') || saved), preloadVehicles()]);
   const game = new HostGame(app, world);

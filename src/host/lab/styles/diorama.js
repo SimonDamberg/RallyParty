@@ -5,7 +5,7 @@ import { createAnna } from '../../world/anna.js';
 import { BOARD_CAR_SCALE } from '../../world/board.js';
 import { defaultCar } from '../../../shared/constants.js';
 import { ANNA } from '../../../shared/annaSvg.js';
-import { addOutlines, canvasTexture, lumpy, noise3, rng, shadeHex, stripeTexture } from './toolkit.js';
+import { addOutlines, canvasTexture, lumpy, noise3, rng, shadeHex, stripeTexture } from '../../world/clay/toolkit.js';
 
 // One small floating island, the same layout for every style: a short loop of
 // board spaces, real cars and Boten Anna, a grandstand, houses, trees, a pond,

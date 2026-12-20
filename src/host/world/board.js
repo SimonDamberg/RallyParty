@@ -35,7 +35,7 @@ export const BOARD_CAR_SCALE = 0.8;
  * Flat strip following a path. `pts` are sample points, `a`/`b` lateral
  * offsets (negative = left of travel), v texture coordinate in meters / vScale.
  */
-function ribbon(pts, a, b, y, vScale, closed) {
+export function ribbon(pts, a, b, y, vScale, closed) {
   const pos = [];
   const uv = [];
   const idx = [];
@@ -110,18 +110,20 @@ export class Board {
     step('sky', () => world.setupEnvironment(this)); // sky, fog, sun → this.sun, this.hemi, this._sunOffset
     this._buildGraph();
     step('scenery', () => world.buildGround(this)); // → this.lawnBounds
-    step('track', () => this._buildTrack());
-    step('space', () => this._buildSpaces());
-    step('track', () => this._buildPitLane());
-    step('trackside', () => this._buildTrackside());
+    // A world can bring its own version of any game piece (the clay worlds do).
+    const piece = (name, own) => (world[name] ? world[name](this) : own.call(this));
+    step('track', () => piece('buildTrack', this._buildTrack));
+    step('space', () => piece('buildSpaces', this._buildSpaces));
+    step('track', () => piece('buildPitLane', this._buildPitLane));
+    step('trackside', () => piece('buildTrackside', this._buildTrackside));
     step('trackside', () => world.buildGrandstands(this)); // → this.grandstands
     step('scenery', () => world.buildScenery(this));
-    step('trophy', () => this._buildTrophy());
+    step('trophy', () => piece('buildTrophy', this._buildTrophy));
   }
 
   // --- graph -------------------------------------------------------------
   _buildGraph() {
-    const c = (this.circuit = buildCircuit());
+    const c = (this.circuit = buildCircuit(this.world.circuitLayout));
     c.spaces.forEach((p, i) => {
       this.nodes.push({ id: i, pos: p.clone(), type: TYPE_CODES[MAIN_TYPES[i]], next: [(i + 1) % c.spaces.length], u: c.spaceU[i] });
     });
@@ -183,7 +185,11 @@ export class Board {
   /** True when (x, z) is inside the circuit or within `margin` of any track surface. */
   isTrackArea(x, z, margin = 0) {
     if (insidePolygon(this.trackPts, x, z)) return true;
-    if (z < this.circuit.pitZ + 2 && z > this.circuit.pitZ - 16 && x > this.nodes[this.forkNode].pos.x - 6 && x < this.nodes[this.mergeNode].pos.x + 6) return true;
+    // the pit complex: the lane and the garages behind it
+    const pit = this.circuit.pit;
+    const along = x * pit.dir.x + z * pit.dir.z;
+    const out = x * pit.out.x + z * pit.out.z;
+    if (out > pit.offset - 2 && out < pit.offset + 16 && along > pit.from - 6 && along < pit.to + 6) return true;
     return this._clearance(x, z) < margin;
   }
 
@@ -308,15 +314,14 @@ export class Board {
     const yellow = new THREE.MeshStandardMaterial({ color: palette.flag.yellow, roughness: 0.6 });
     for (const sign of [-1, 1]) s.add(new THREE.Mesh(ribbon(pts, sign * (PIT_W / 2 - 0.2), sign * (PIT_W / 2 - 0.08), 0.022, 4, false), yellow));
 
-    // The pit building sits along the straight middle part of the lane, north of it.
-    const a = this.nodes[c.fork].pos;
-    const b = this.nodes[c.merge].pos;
-    const mid = new THREE.Vector3((a.x + b.x) / 2, 0, c.pitZ);
+    // The pit building sits along the straight middle part of the lane, on its
+    // outer side. The group's local x runs along the lane and local -z points away from the track.
     const group = new THREE.Group();
-    group.position.copy(mid);
+    group.position.copy(c.pit.mid);
+    group.rotation.y = c.pit.yaw;
     group.userData.lab = 'trackside';
     s.add(group);
-    const len = b.x - a.x - 26;
+    const len = c.pit.length - 26;
 
     // Pit wall on the +z side (towards the track) with banner
     const wallMat = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.6 });
@@ -555,7 +560,7 @@ export class Board {
 
   /** Light up `count` of the gantry start lights (0 = all off). */
   setStartLights(count) {
-    this.startLights?.forEach((l, i) => (l.material.emissiveIntensity = i < count ? 4 : 0));
+    this.startLights?.forEach((l, i) => (l.material.emissiveIntensity = i < count ? (this.startLightLevel ?? 4) : 0));
   }
 
   _buildTrophy() {
@@ -615,8 +620,10 @@ export class Board {
     // Whole circuit in frame, tilted enough to show the world beyond it. The
     // pitch is part of the world's look (the world lab tunes it).
     const pitch = THREE.MathUtils.degToRad(this.world.look?.camOverview ?? 32);
-    this.camTarget.set(0, 0, -8);
-    this.camOffset.set(0, Math.sin(pitch) * 113, Math.cos(pitch) * 113);
+    const view = this.circuit.view;
+    const dist = view?.dist ?? 113;
+    this.camTarget.set(view?.target?.[0] ?? 0, 0, view?.target?.[1] ?? -8);
+    this.camOffset.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist);
   }
 
   /** Unit vector pointing from the start line away from the infield. */

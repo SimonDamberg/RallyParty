@@ -3,7 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { preloadVehicles } from '../../world/vehicles.js';
 import { STYLES, styleById } from './kits.js';
 import { buildDiorama } from './diorama.js';
-import { skyTexture } from './toolkit.js';
+import { skyTexture } from '../../world/clay/toolkit.js';
 
 const VIEWS = ['world', 'board', 'close'];
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { addRim, canvasTexture, noiseTexture, rng, shadeHex, toonRamp } from './toolkit.js';
+import { addRim, canvasTexture, noiseTexture, rng, shadeHex, toonRamp } from '../../world/clay/toolkit.js';
 
 // Five original cartoon looks for the same little world. Each kit says how the
 // world is lit, which colours it uses, how materials are made and which prop
