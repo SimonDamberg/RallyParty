@@ -21,23 +21,66 @@ function adopt(shared) {
   return true;
 }
 
+const MUTE_KEY = 'rallyparty-muted';
+try {
+  muted = window.parent === window && !!localStorage.getItem(MUTE_KEY);
+} catch {}
+
 export function initAudio() {
-  if (ctx) return;
+  if (ctx) return void resume();
   const shared = sharedAudio();
   if (shared) return void adopt(shared);
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = 0.35;
+    master.gain.value = muted ? 0 : 0.35;
     master.connect(ctx.destination);
   } catch {
     ctx = null;
   }
 }
 
+/** Is sound playing? 'running', or why not: 'locked' (no click yet, or the browser paused it). */
+export function audioState() {
+  if (!ctx && !(sharedAudio() && adopt(sharedAudio()))) return 'locked';
+  return ctx.state === 'running' ? 'running' : 'locked';
+}
+
+function resume() {
+  if (!ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+  // the demo page's sound button mutes by suspending the shared context: leave it be
+  try {
+    if (window.parent !== window && window.parent.__rallyMuted) return;
+  } catch {}
+  ctx.resume?.().catch(() => {});
+}
+
+let alive = false;
+/**
+ * Keep sound going. Browsers pause audio on their own: until the first click or key, when a
+ * tab goes to the background, when the output device changes (a TV, headphones), when a
+ * phone locks. Every tap and key press, the page showing again and a slow watchdog all ask
+ * for it back, so sound never stays off while it's switched on.
+ */
+export function keepAudioAlive() {
+  if (alive) return;
+  alive = true;
+  const poke = () => initAudio();
+  for (const e of ['pointerdown', 'keydown', 'touchend']) addEventListener(e, poke, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && resume());
+  setInterval(() => document.visibilityState === 'visible' && resume(), 2000);
+}
+
+export function isMuted() {
+  return muted;
+}
+
 export function toggleMute() {
   muted = !muted;
   if (master) master.gain.value = muted ? 0 : 0.35;
+  try {
+    if (window.parent === window) localStorage.setItem(MUTE_KEY, muted ? '1' : '');
+  } catch {}
   return muted;
 }
 

@@ -16,7 +16,8 @@ export function freshStats() {
     worstLoss: null, // { coins, what, round }
     places: [], // standing after each round (0 = leader)
     quizWins: 0,
-    predictions: 0, // right pit-wall predictions
+    predictions: 0, // right pit-wall calls
+    betNet: 0, // coins won (or lost) betting on the pit wall
     itemsUsed: 0,
     reactions: 0,
     slipstreams: 0,
@@ -34,6 +35,7 @@ const AWARD_VALUE = {
 export const raceStats = {
   resetStats() {
     for (const p of this.players) p.stats = freshStats();
+    this.betRollover = 0;
     // Two of the four awards count this race; Anna names all four at the start.
     this.awardsInPlay = shuffleCopy(AWARDS).slice(0, 2);
   },
@@ -105,9 +107,14 @@ export const raceStats = {
       const w = unlucky.stats.worstLoss;
       highlights.push({ title: 'Unluckiest moment', who: unlucky, text: `${unlucky.name} lost ${w.coins} coins to ${w.what}${w.round ? ` in round ${w.round}` : ''}` });
     }
-    // Pit-wall oracle: the best guesser
-    const oracle = [...this.players].sort((a, b) => (b.stats?.predictions || 0) - (a.stats?.predictions || 0))[0];
-    if (highlights.length < 3 && oracle?.stats?.predictions) highlights.push({ title: 'Pit-wall oracle', who: oracle, text: `${oracle.name} called ${oracle.stats.predictions} thing${oracle.stats.predictions === 1 ? '' : 's'} right on the pit wall` });
+    // High roller: the best (or worst) gambler on the pit wall; else the best guesser
+    const roller = [...this.players].sort((a, b) => Math.abs(st(b, 'betNet')) - Math.abs(st(a, 'betNet')))[0];
+    const oracle = [...this.players].sort((a, b) => st(b, 'predictions') - st(a, 'predictions'))[0];
+    if (highlights.length < 3 && Math.abs(st(roller, 'betNet')) >= 10) {
+      const n = roller.stats.betNet;
+      highlights.push({ title: n > 0 ? 'High roller' : 'Feeding the pot', who: roller, text: `${roller.name} ${n > 0 ? 'won' : 'lost'} ${Math.abs(n)} coins betting on the pit wall` });
+    } else if (highlights.length < 3 && st(oracle, 'predictions'))
+      highlights.push({ title: 'Pit-wall oracle', who: oracle, text: `${oracle.name} called ${oracle.stats.predictions} thing${oracle.stats.predictions === 1 ? '' : 's'} right on the pit wall` });
     const world = WORLDS.find((w) => w.id === this.settings.world);
     return {
       date: new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }),

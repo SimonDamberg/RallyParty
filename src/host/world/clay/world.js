@@ -617,7 +617,8 @@ function islandXY(I, theta, wob = 1) {
   return [I.cx + I.a * Math.sign(c) * Math.abs(c) ** (2 / I.n) * w, I.cz + I.b * Math.sign(s) * Math.abs(s) ** (2 / I.n) * w];
 }
 
-function blobs(g, w, h, n, color, rMin, rMax, seed, soft = 0) {
+/** Soft (or hard-edged) blobs on a tiling canvas, for clay ground textures. */
+export function blobs(g, w, h, n, color, rMin, rMax, seed, soft = 0) {
   const R = rng(seed);
   for (let i = 0; i < n; i++) {
     const x = R() * w;

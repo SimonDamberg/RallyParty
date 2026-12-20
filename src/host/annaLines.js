@@ -81,6 +81,8 @@ const LINES = {
   quizWin: ['{name} was fastest! {prize} coins.', 'Correct, {name}! Quick fingers.'],
   quizNobody: ['Nobody? It was {answer}. I am disappointed. Beep.', 'Wrong, all of you! It was {answer}.'],
   predictRight: ['{name} called it!', 'The pit wall was right: {name}!', 'Good call, {name}.'],
+  betBig: ['{name} cashes in {n} coins!', 'Jackpot for {name}: {n} coins!', '{name} reads this race like a book. {n} coins!'],
+  betRollover: ['Nobody called it! {pot} coins roll over.', 'The pot grows: {pot} coins on the next bet!'],
   reactSpam: ['Calm down, {name}!', 'I hear you, {name}. Everybody hears you.', '{name}, the button is not a drum.'],
   reactBoo: ['Boo? I heard that, {name}.', 'No booing my drivers, {name}!'],
   reactLaugh: ['{name} thinks this is funny.', 'Ha. Ha. Ha. Robot laughter for {name}.'],

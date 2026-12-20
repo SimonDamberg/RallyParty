@@ -115,9 +115,9 @@ export const FLAGS = [
 
 /** `rounds` is the number of board rounds, or of minigames in a rush. */
 export const MODES = [
-  { id: 'quick', name: 'Quick race', rounds: 5, blurb: '5 rounds' },
-  { id: 'gp', name: 'Grand Prix', rounds: 10, blurb: '10 rounds' },
-  { id: 'endurance', name: 'Endurance', rounds: 15, blurb: '15 rounds' },
+  { id: 'quick', name: 'Quick race', rounds: 8, blurb: '8 rounds' },
+  { id: 'gp', name: 'Grand Prix', rounds: 15, blurb: '15 rounds' },
+  { id: 'endurance', name: 'Endurance', rounds: 20, blurb: '20 rounds' },
   { id: 'rush', name: 'Minigame rush', rounds: 8, rush: true, blurb: '8 minigames, no board' },
 ];
 
@@ -127,12 +127,13 @@ export function modeById(id) {
 
 /**
  * Roughly how long a game takes, in minutes. Fitted to the board lab's pacing model
- * (tools/boardlab): about 1.5 minutes a round plus a quarter of a minute per driver.
+ * (tools/boardlab): about 1.5 minutes a round plus a quarter of a minute per driver, and
+ * a few seconds more per driver for the pit-wall bets.
  */
 export function estimateMinutes(mode, drivers = 4) {
   const n = Math.max(1, drivers);
   if (mode.rush) return Math.round(mode.rounds * 1.25);
-  return Math.round(0.5 + mode.rounds * (1.45 + 0.24 * n));
+  return Math.round(0.5 + mode.rounds * (1.45 + 0.3 * n));
 }
 
 /** Anna's pick for the number of drivers: big groups get a shorter race. */
@@ -150,7 +151,15 @@ export const DRS_SPACES = 3;
 /** Anna's quiz: seconds to answer, and the fastest right answer's prize. */
 export const QUIZ_SECONDS = 10;
 export const QUIZ_PRIZE = 5;
-/** Coins for a right pit-wall prediction. */
+/**
+ * Pit-wall bets (C2): the others get BET_SECONDS to stake coins on what the driver does next.
+ * Everyone who called it right splits the pot (all stakes plus Anna's BET_SEED) in proportion
+ * to their stake; if nobody did, the pot rolls over to the next bet. A driver with no coins
+ * makes a free call and gets PREDICT_PRIZE if right.
+ */
+export const BET_SECONDS = 7;
+export const BET_STAKES = [1, 3, 5, 10];
+export const BET_SEED = 2;
 export const PREDICT_PRIZE = 1;
 /** Seconds to vote for the next minigame. */
 export const VOTE_SECONDS = 8;

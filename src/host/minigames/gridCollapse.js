@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { makeScene, createBodies, bodyInput, stepBodies, rankBy } from './common.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { checkerTexture, glowTexture, lavaTexture } from '../world/textures.js';
+import { checkerTexture, glowTexture } from '../world/textures.js';
+import { canvasTexture } from '../world/clay/toolkit.js';
+import { blobs } from '../world/clay/world.js';
 
 const N = 7;
 const SIZE = 2.6;
@@ -26,12 +28,20 @@ class GridCollapse {
     scene.fog = new THREE.Fog(palette.brand[900], 34, 80);
 
     // Molten pit below
-    const lavaTex = lavaTexture().clone();
-    lavaTex.wrapS = lavaTex.wrapT = THREE.RepeatWrapping;
-    lavaTex.repeat.set(4, 4);
-    lavaTex.needsUpdate = true;
+    // Clay lava: soft bright pools and dark crust, glowing a little.
+    const lavaTex = canvasTexture(
+      512,
+      512,
+      (g, w, h) => {
+        g.fillStyle = '#ec6a2c';
+        g.fillRect(0, 0, w, h);
+        blobs(g, w, h, 16, 'rgba(160,40,24,.85)', 40, 90, 5, 0.35);
+        blobs(g, w, h, 22, 'rgba(255,190,70,.75)', 14, 40, 9, 0.6);
+      },
+      { repeat: [3, 3] },
+    );
     this.lavaTex = lavaTex;
-    this.lavaMat = new THREE.MeshStandardMaterial({ color: '#2a0b08', emissive: '#ffffff', emissiveMap: lavaTex, emissiveIntensity: 1, roughness: 0.9 });
+    this.lavaMat = new THREE.MeshStandardMaterial({ color: '#7a2416', emissive: '#ffffff', emissiveMap: lavaTex, emissiveIntensity: 0.8, roughness: 0.9 });
     const lava = new THREE.Mesh(new THREE.PlaneGeometry(140, 140, 1, 1), this.lavaMat);
     lava.rotation.x = -Math.PI / 2;
     lava.position.y = -5;
@@ -150,7 +160,7 @@ class GridCollapse {
       this.off = engine.onUpdate((dt, t) => {
         this.time += dt;
         const left = DURATION - this.time;
-        this.lavaMat.emissiveIntensity = 0.9 + Math.sin(t * 2.4) * 0.12;
+        this.lavaMat.emissiveIntensity = 0.75 + Math.sin(t * 2.4) * 0.1;
         this.lavaTex.offset.set(t * 0.01, t * 0.006);
         for (const sp of this.sparks) {
           sp.position.y += sp.userData.v * dt;

@@ -1,4 +1,4 @@
-// A question everyone answers at once: Anna's quiz, the minigame vote, pit-wall predictions.
+// A question everyone answers at once: Anna's quiz, the minigame vote, pit-wall bets.
 // Phones answer with { t: 'poll', id, value }; bots answer through `bot(p)`, which returns
 // { value, delay } (delay in seconds of game time) or null to stay out of it.
 
@@ -10,7 +10,7 @@ export class Poll {
    * @param {object} o
    * @param {object[]} o.players who may answer
    * @param {number} [o.seconds] closes by itself after this long (0 = only by close())
-   * @param {(value: any) => boolean} [o.valid] which answers count
+   * @param {(value: any, p: object) => boolean} [o.valid] which answers count
    * @param {(p: object) => ({ value: any, delay: number } | null)} [o.bot] a bot's answer
    * @param {(p: object, value: any) => void} [o.onAnswer] called for each answer
    */
@@ -41,7 +41,7 @@ export class Poll {
 
   /** A player's answer (the first one counts). Returns true if it was taken. */
   answer(p, value) {
-    if (this.closed || this.answers.has(p.id) || !this.players.includes(p) || !this.valid(value)) return false;
+    if (this.closed || this.answers.has(p.id) || !this.players.includes(p) || !this.valid(value, p)) return false;
     this.answers.set(p.id, { value, t: this.elapsed });
     this.onAnswer?.(p, value);
     if (this.players.every((x) => this.answers.has(x.id) || !x.connected)) this.close();

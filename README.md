@@ -52,12 +52,13 @@ everyone else drives from their **phone**. No app install, no accounts.
 - A **single-device demo** against bot drivers, for trying it out alone or showing it on one phone
   (see [Demo](#demo))
 - **Something for everyone, every turn**: phone reactions that pop up over the car, pit-wall
-  predictions, Anna's quiz, a vote on the next minigame, team radio cards to buy and play,
+  bets with real coins, Anna's quiz, a vote on the next minigame, team radio cards to buy and play,
   Slipstream, DRS zones, a final-lap twist and Anna's awards, with rules tested in a headless
   [board lab](#board-lab) (see [Party rules](#party-rules))
-- Synthesised music with four moods and an engine hum while the cars drive
+- Synthesised music: an original main-menu theme in the lobby, moods for the board, the minigames
+  and the podium, and an engine hum while the cars drive
 - 2–6 drivers, four game modes (Quick race, Grand Prix, Endurance, Minigame rush), 13 minigames,
-  each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
+  all in the clay look and each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
 
@@ -74,14 +75,14 @@ everyone else drives from their **phone**. No app install, no accounts.
    | Tyres | Formula car only: Soft, Medium, Hard, Inter or Wet (coloured sidewalls) |
    | Helmet | Formula car, bicycle and e-scooter |
    The tabs change with the vehicle. Changes show up live on the big screen.
-3. The first driver to join is the **VIP**. They pick the game mode and start the race from their
-   phone (or pick and click **Start race** on the laptop). Five red lights come on… and it's
-   lights out!
+3. The big screen runs the race: pick the world and the game mode on the laptop and click
+   **Start race** (or press <kbd>Enter</kbd>). Phones only build cars and play; nobody has to be
+   the host. Five red lights come on… and it's lights out!
    | Mode | Rounds | About (4 drivers) |
    | --- | --- | --- |
-   | Quick race | 5 | 13 min |
-   | Grand Prix | 10 | 25 min |
-   | Endurance | 15 | 37 min |
+   | Quick race | 8 | 22 min |
+   | Grand Prix | 15 | 40 min |
+   | Endurance | 20 | 54 min |
    | Minigame rush | 8 minigames, no board | 10 min |
    The estimates change with the number of drivers, and Anna recommends a mode: a Grand Prix for
    up to four drivers, a Quick race for five or six.
@@ -102,8 +103,13 @@ everyone else drives from their **phone**. No app install, no accounts.
 6. After the final lap, Anna presents her two awards (a trophy each), then most trophies wins
    the championship (coins break ties). Save the race report as a picture for the group chat.
 
-Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
-<kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or off.
+Host keyboard: <kbd>Enter</kbd> starts the race from the lobby (and goes back to it after the
+podium), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
+<kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or off. The speaker and note
+buttons in the top corner do the same. Browsers hold sound back until you click the page: if
+they do (or pause it later, e.g. after the laptop sleeps or the audio output changes), a
+**Click for sound** button shows until a click brings it back, and the host keeps waking the
+audio up while the tab is visible.
 
 ### Party rules
 
@@ -112,7 +118,7 @@ Host keyboard: <kbd>Space</kbd> skips waits (e.g. starts a minigame before every
 | **Slipstream** | Last place (from round 2), or starting a turn 1–3 spaces behind another car, adds +2 to the roll. The two don't stack. |
 | **Anna's trophy tow** | After each purchase Anna tows the trophy to 4–16 spaces ahead of the driver in last place and says so. |
 | **Team radio cards** | Turbo (an extra die, 6 coins), Tow rope (pull the car ahead back 3 spaces, 8 coins), Trophy magnet (the trophy jumps 4 spaces towards you, 10 coins). Bought at the pit-lane shop on the way into the pit lane, or won on a radio space. Hold one at a time and play it from your phone before you roll. |
-| **Pit-wall predictions** | While someone else rolls, everyone else guesses on their phone: high (6–10) or low? Will they buy the trophy? A right guess pays 1 coin and Anna names who called it. Guesses lock when the dice roll. |
+| **Pit-wall bets** | Before a driver rolls (or decides on the trophy), everyone else gets 7 seconds to bet on their phone: high (6–10) or low? Will they buy the trophy? Pick a stake (1, 3, 5 or 10 coins, up to what you have) and an answer; the stake leaves your coins straight away. The driver rolls once everyone has bet or the time is up. Everyone who called it right splits the pot (all stakes plus 2 coins from Anna) by the size of their stake; if nobody did, the pot rolls over to the next bet. With no coins you get a free call worth 1 coin. The big screen shows who bet what, the pot and the payouts. |
 | **Phone reactions** | Cheer, laugh, gasp or boo from your phone during other turns, one every 3 seconds. They pop up over the driver's car; Anna answers some, and the crowd cheers or boos every trophy decision. |
 | **Minigame vote** | Two minigames, a teaser from Anna for each, 8 seconds to vote. A tie goes to the driver in last place. |
 | **Final-lap twist** | The last three rounds: Anna spins a bonus wheel for whoever is last (+10 coins, a trophy tow or a Turbo), boost spaces pay double and the last minigame pays double. |
@@ -130,8 +136,8 @@ a tablet or a phone on its side, the controller is a column on the right.
 - The garage gets a **Race** tab: your name, number of bots, their level (Easy, Normal, Hard),
   the world and the game mode (a Quick race by default). The device remembers them. Press
   **Start race** and the bots roll, pick their way at the fork, buy trophies, shop for and play
-  team radio cards, answer Anna's quiz, vote on minigames, guess on the pit wall, react to what
-  happens and play every minigame. When you are guessing, a bot waits a moment before it rolls.
+  team radio cards, answer Anna's quiz, vote on minigames, bet on the pit wall, react to what
+  happens and play every minigame.
 - Bots are ordinary players with `bot: true` and a skill from 0 to 1, spread over the level's
   range. The host answers their board decisions itself (`ask()` in `host/game.js`, with
   `host/bots.js`), and in minigames it steps each minigame's own `bot()`: the same bots the
@@ -147,6 +153,9 @@ a tablet or a phone on its side, the controller is a column on the right.
   `&rush`, `&fx=low`), plus `&bots=N` and `&level=easy|normal|hard`.
 
 ### Minigames
+
+Every minigame shares the clay look of the clay maps: `common.js` `makeScene()` sets up the
+clay light and sky, and `clayLook.js` restyles each minigame scene as it plays.
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
@@ -268,7 +277,7 @@ src/
     hud.js                2D overlay UI (lobby, timing tower, banners, results, Anna's speech bubble)
     turnRules.js          board rules: Slipstream, the trophy tow, DRS, team radio cards, the pit-lane
                           shop, the final-lap twist (mixed into the game)
-    crowd.js              everyone's moments: reactions, pit-wall predictions, Anna's quiz, the
+    crowd.js              everyone's moments: reactions, pit-wall bets, Anna's quiz, the
                           minigame vote (mixed into the game)
     raceStats.js          what each driver did, for Anna's awards and the race report (mixed in)
     poll.js               a question everyone answers at once, phones and bots
@@ -277,7 +286,8 @@ src/
     annaLines.js          what Boten Anna says, per moment, and her minigame teasers
     annaViewer.js         the ?anna viewer page
     sfx.js                tiny synthesized sound effects and the engine hum
-    music.js              synthesised music: a step sequencer with four moods
+    music.js              synthesised music: a step sequencer with four moods (the lobby one is
+                          the main-menu theme, with a lead melody)
     bots.js               demo bot drivers: names, cars, skill levels, and every decision they make
     world/circuit.js      the circuit layouts (classic, meadow, bay, frost, nye): control points, spline,
                           space positions, start line, pit-lane shortcut on any side and at any angle
@@ -322,6 +332,8 @@ src/
     world/anna.js         Boten Anna, the race director, in 3D
     minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
+    minigames/clayLook.js the clay look for every minigame: light, sky, post-processing, and a pass
+                          that turns each scene's materials (and cars) into clay
     lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)
   controller/
     controller.js         the phone UI (garage, roll, quiz, vote, shop, pit wall…): renders the host's "view"
@@ -556,7 +568,10 @@ export default {
 
 Then add it to `MINIGAMES` in `src/host/minigames/index.js`. Useful helpers in `common.js`:
 `createBodies`/`stepBodies` (joystick-driven cars with bumping), `addSkidpad`, `addGrass`,
-`addKerbRing`, `addTyreWall`, `addBoards`. Use `createCar(player)` from `world/car.js` for a
+`addKerbRing`, `addTyreWall`, `addBoards`. Build with ordinary `MeshStandardMaterial`s: the
+clay pass in `clayLook.js` gives them the clay finish in place (set
+`material.userData.noClay = true` to opt one out), and textures other than asphalt stay as they
+are. Use `createCar(player)` from `world/car.js` for a
 player's car. Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true`
 skips it. Phone control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a
 labelled button with a cooldown), `mash`, `lights`, and in `controller/pads.js` `flags`,

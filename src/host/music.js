@@ -1,5 +1,5 @@
-// Background music (E2): a small synthesised band with four moods (lobby, board, minigame,
-// podium). No audio files: a step sequencer schedules notes a little ahead on the same
+// Background music (E2): a small synthesised band with four moods (the lobby's main menu
+// theme, board, minigame, podium). No audio files: a step sequencer schedules notes a little ahead on the same
 // audio graph as the sound effects, so the M key mutes both. N toggles just the music;
 // the choice is remembered. Quiet by default: it sits under Anna and the effects.
 import { audioOut } from './sfx.js';
@@ -11,15 +11,36 @@ const midi = (m) => 440 * 2 ** ((m - 69) / 12);
 
 // Chords are MIDI notes (root first). Each mood plays one chord per bar of 8 steps.
 const MOODS = {
-  // Laid back while drivers join: soft pads and a slow arpeggio.
+  // The main menu theme while drivers join: a sunny tune over a bouncing bass. 8 bars, one
+  // chord each; the melody is MIDI notes per eighth (0 holds the note, null is a rest).
   lobby: {
-    bpm: 92,
-    chords: [[57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 65], [52, 55, 59, 64]],
-    bass: [0, null, null, 0, null, null, 0, null],
-    arp: [0, 2, 1, 3, 2, 1, 3, 2],
+    bpm: 124,
+    chords: [
+      [60, 64, 67, 72], // C
+      [57, 60, 64, 69], // Am
+      [53, 57, 60, 65], // F
+      [55, 59, 62, 67], // G
+      [52, 55, 59, 64], // Em
+      [53, 57, 60, 65], // F
+      [50, 53, 57, 62], // Dm
+      [55, 59, 62, 67], // G
+    ],
+    melody: [
+      [76, null, 79, 76, 72, null, 74, 76],
+      [76, null, 72, null, 69, 72, 74, null],
+      [77, null, 76, 74, 72, null, 69, 72],
+      [74, 0, 0, 71, 74, 79, 0, 0],
+      [79, null, 76, 79, 83, null, 79, 76],
+      [81, 0, 77, 0, 72, 74, 77, null],
+      [77, 76, 74, null, 72, 74, 77, 74],
+      [79, 0, 0, 0, 74, null, 71, 74],
+    ],
+    bass: [0, null, 12, 0, null, 0, 12, 7],
+    arp: [null, 2, null, 1, null, 2, null, 3],
     pad: true,
-    hat: [0, 0, 1, 0, 0, 0, 1, 0],
-    kick: [1, 0, 0, 0, 0, 0, 0, 0],
+    hat: [1, 0, 1, 1, 1, 0, 1, 1],
+    kick: [1, 0, 0, 0, 1, 0, 0, 0],
+    snare: [0, 0, 1, 0, 0, 0, 1, 0],
   },
   // Bouncy and bright while the dice roll.
   board: {
@@ -130,6 +151,38 @@ function hit(t, { freq, vol, dur, type = 'highpass' }) {
   src.stop(t + dur + 0.02);
 }
 
+/** The tune: a soft square and a triangle an octave down, with a little vibrato. */
+function lead(freq, t, dur) {
+  const { ctx } = out;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.11, t + 0.012);
+  g.gain.setValueAtTime(0.11, t + dur * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const vib = ctx.createOscillator();
+  const depth = ctx.createGain();
+  vib.frequency.value = 5.5;
+  depth.gain.value = freq * 0.006;
+  vib.connect(depth);
+  for (const [type, mul, vol] of [
+    ['square', 1, 0.32],
+    ['triangle', 0.5, 0.68],
+  ]) {
+    const o = ctx.createOscillator();
+    const v = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq * mul, t);
+    depth.connect(o.frequency);
+    v.gain.value = vol;
+    o.connect(v).connect(g);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+  g.connect(bus);
+  vib.start(t);
+  vib.stop(t + dur + 0.05);
+}
+
 function kick(t) {
   const { ctx } = out;
   const o = ctx.createOscillator();
@@ -157,6 +210,12 @@ function playStep(t, s) {
     for (const n of chord) voice(midi(n), t, len * 8, { type: 'sine', vol: 0.05, attack: len * 2, release: len * 8 });
   if (m.brass && (s === 0 || s === 4))
     for (const n of chord.slice(0, 3)) voice(midi(n), t, len * 3, { type: 'sawtooth', vol: 0.025, attack: 0.04, release: len * 3 });
+  const mel = m.melody?.[bar % m.melody.length];
+  if (mel?.[s]) {
+    let held = 1;
+    while (s + held < 8 && mel[s + held] === 0) held++;
+    lead(midi(mel[s]), t, len * held * 0.92);
+  }
   if (m.kick[s]) kick(t);
   if (m.snare?.[s]) hit(t, { freq: 1800, vol: 0.16, dur: 0.13, type: 'bandpass' });
   if (m.hat[s]) hit(t, { freq: 7000, vol: 0.06, dur: 0.035 });

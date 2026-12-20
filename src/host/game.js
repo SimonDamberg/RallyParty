@@ -16,8 +16,9 @@ import { isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal } from './hud.js';
-import { sfx, initAudio, toggleMute } from './sfx.js';
+import { sfx, initAudio, toggleMute, keepAudioAlive, audioState, isMuted } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
+import { clayMinigame } from './minigames/clayLook.js';
 import { hostRoom, randomRoomCode, netMode } from '../net/transport.js';
 import { palette } from '../shared/palette.js';
 import { icons } from '../shared/carSvg.js';
@@ -81,7 +82,7 @@ export class HostGame {
     const asked = MODES.find((m) => m.id === params.get('mode'))?.id;
     const mode = params.has('rush') ? 'rush' : asked || this.demo?.mode || 'gp';
     this.settings = { mode, rounds: Number(params.get('rounds')) || modeById(mode).rounds, world: world.info.id };
-    this.polls = new Map(); // open questions everyone answers (quiz, vote, predictions)
+    this.polls = new Map(); // open questions everyone answers (quiz, vote, pit-wall bets)
     this.round = 0;
     this.camFollow = null;
     this.minigame = null;
@@ -105,13 +106,36 @@ export class HostGame {
         e.preventDefault();
         this.skipWait();
       }
-      if (e.key === 'm' || e.key === 'M') this.hud.toast(toggleMute() ? 'Sound off' : 'Sound on', 1200);
-      if (e.key === 'n' || e.key === 'N') this.hud.toast(music.toggle() ? 'Music on' : 'Music off', 1200);
+      // Enter starts the race from the big screen (and goes back to the lobby after the podium)
+      if (e.key === 'Enter' && !DEMO && !e.target.closest?.('select, input, button')) {
+        if (this.phase === 'lobby' && !this.loadingWorld && this.players.some((p) => p.connected)) {
+          initAudio();
+          this.startGame();
+        } else if (this.phase === 'gameover') this.backToLobby();
+      }
+      if (e.key === 'm' || e.key === 'M') this.toggleSound();
+      if (e.key === 'n' || e.key === 'N') this.toggleMusic();
     });
-    window.addEventListener('pointerdown', () => {
-      initAudio();
-      music.start();
-    }, { once: true });
+    // Sound starts on the first click or key, and comes back whenever the browser pauses it.
+    keepAudioAlive();
+    music.start();
+    if (!DEMO) {
+      this.hud.audioTools({ onSound: () => this.toggleSound(), onMusic: () => this.toggleMusic() });
+      const show = () => this.hud.setAudio({ sound: !isMuted(), music: music.enabled, locked: audioState() !== 'running' });
+      show();
+      setInterval(show, 700);
+    }
+  }
+
+  toggleSound() {
+    initAudio();
+    const off = toggleMute();
+    this.hud.toast(off ? 'Sound off' : 'Sound on', 1200);
+  }
+
+  toggleMusic() {
+    initAudio();
+    this.hud.toast(music.toggle() ? 'Music on' : 'Music off', 1200);
   }
 
   // =========================================================================
@@ -347,8 +371,12 @@ export class HostGame {
     }
   }
 
+  /**
+   * Only the demo has a VIP: there the controller next to the screen is the only way to set up
+   * the race. In a real game the big screen starts it, so nobody's phone runs the show.
+   */
   isVip(p) {
-    return this.players.find((x) => x.connected && !x.bot) === p;
+    return !!this.demo && this.players.find((x) => x.connected && !x.bot) === p;
   }
 
   me(p) {
@@ -788,7 +816,7 @@ export class HostGame {
     this.phase = 'turn';
     this.turnPlayer = p;
     this.refreshPlayers(p.id);
-    // Everyone else guesses the roll from the pit wall (C2); guesses lock when the dice stop.
+    // Everyone else bets on the roll from the pit wall (C2) before the driver may roll.
     const guess = this.openPrediction(p, `Will ${p.name} roll high or low?`, [
       { value: 'high', label: 'High', sub: '6 to 10' },
       { value: 'low', label: 'Low', sub: '1 to 5' },
@@ -797,16 +825,19 @@ export class HostGame {
 
     this.camFollow = p.mesh;
     board.follow(p.mesh.position);
-    hud.banner(
-      `${p.name}'s turn`,
-      p.bot ? 'Bot driver' : !p.connected ? '(offline · rolling automatically)' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone',
-    );
+    const rollHint = p.bot ? 'Bot driver' : !p.connected ? '(offline · rolling automatically)' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone';
+    hud.banner(`${p.name}'s turn`, guess ? 'Place your bets on the pit wall!' : rollHint);
     if (Math.random() < 0.45) this.say('roll', { name: p.name }, { pose: 'point' });
 
     dice.start(10);
     const head = () => dice.mesh.position.copy(p.mesh.position).add(new THREE.Vector3(0, 2.9, 0));
     const offDice = engine.onUpdate(head);
     head();
+    if (guess) {
+      this.sendView(p, { screen: 'wait', title: 'Your turn!', text: 'The pit wall is betting on your roll. Get ready…', color: p.color, timer: this.betLeft(guess) });
+      await this.betWindow(guess);
+      hud.bannerSub(rollHint);
+    }
     // A team radio card can be played before rolling (B2).
     let res = await this.ask(
       p,
@@ -815,7 +846,6 @@ export class HostGame {
         kinds: p.item ? ['roll', 'item'] : ['roll'],
         timeout: 40,
         bot: () => (p.item && botUsesItem(board, this.players, p) ? { kind: 'item' } : {}),
-        think: this.humanGuessing(guess) ? 2.6 : 0.7, // give the phones a moment to guess
       },
     );
     if (res.kind === 'item') {
@@ -826,7 +856,6 @@ export class HostGame {
       dice.mesh.visible = true;
       res = await this.ask(p, { screen: 'roll', item: null }, { kinds: ['roll'], timeout: 40 });
     }
-    this.lockPrediction();
     const n = dice.stop();
     sfx.dice();
     p.mesh.userData.cheer(0.6);
@@ -1026,6 +1055,10 @@ export class HostGame {
       { value: 'yes', label: 'Buy it' },
       { value: 'no', label: 'Pass' },
     ]);
+    if (guess) {
+      this.sendView(p, { screen: 'wait', title: 'The trophy!', text: 'The pit wall is betting on what you do. Decide in a moment…', color: p.color, timer: this.betLeft(guess) });
+      await this.betWindow(guess);
+    }
     const res = await this.ask(
       p,
       {
@@ -1035,7 +1068,7 @@ export class HostGame {
         yes: 'Buy it!',
         no: 'No thanks',
       },
-      { kinds: ['confirm'], timeout: 30, auto: { value: true }, think: this.humanGuessing(guess) ? 2.6 : 0.7 },
+      { kinds: ['confirm'], timeout: 30, auto: { value: true } },
     );
     this.resolvePrediction(res.value ? 'yes' : 'no');
     if (res.value) {
@@ -1290,6 +1323,7 @@ export class HostGame {
       float: (pos, html, color) => this.floatAt(pos, html, color),
     };
     const mg = def.create(ctx);
+    const offClay = clayMinigame(mg.scene, engine); // the clay maps' look, in every minigame
     engine.setView(mg.scene, mg.camera);
     hud.renderPlayers(this.players, null, { hidden: true });
 
@@ -1370,6 +1404,7 @@ export class HostGame {
     hud.hidePanel();
     hud.mg('');
     mg.dispose?.();
+    offClay();
     engine.setView(this.board.scene, this.board.camera);
     music.mood('board');
     this.refreshPlayers(null);

@@ -1,7 +1,7 @@
 // Bot drivers for the single-device demo (?demo). A bot is an ordinary player with
 // `bot: true` and a skill from 0 to 1: the host answers its board decisions itself, and
 // in minigames it steps the minigame's own `bot()` (the same bots the fun lab uses).
-import { CAR_COLORS, ACCENT_COLORS, TYRES, VEHICLES, TROPHY_COST, ITEMS, REACTIONS, defaultCar, sanitizeCar } from '../shared/constants.js';
+import { CAR_COLORS, ACCENT_COLORS, TYRES, VEHICLES, TROPHY_COST, ITEMS, REACTIONS, BET_STAKES, defaultCar, sanitizeCar } from '../shared/constants.js';
 import { distance } from './route.js';
 
 export const BOT_NAMES = ['Sixten', 'Majken', 'Folke', 'Greta', 'Ture', 'Saga', 'Viggo', 'Elsa'];
@@ -95,10 +95,16 @@ export function botQuiz(p, q, seconds) {
   return { value: right ? q.answer : pick(wrong), delay };
 }
 
-/** A bot's pit-wall prediction: a coin toss, or a fair guess for "will they buy it?". */
-export function botPredict(options) {
+/**
+ * A bot's pit-wall bet: a coin toss, or a fair guess for "will they buy it?". It stakes
+ * small, and keeps most of its coins for the trophy.
+ */
+export function botPredict(options, p) {
   const yes = options.find((o) => o.value === 'yes');
-  return { value: yes && Math.random() < 0.8 ? 'yes' : pick(options).value, delay: 0.6 + Math.random() * 2.2 };
+  const value = yes && Math.random() < 0.8 ? 'yes' : pick(options).value;
+  const afford = BET_STAKES.filter((s) => s <= Math.max(1, p.coins * 0.4));
+  const stake = p.coins > 0 ? (Math.random() < 0.65 ? afford[0] : pick(afford)) : 0;
+  return { value: { pick: value, stake }, delay: 0.5 + Math.random() * 1.8 };
 }
 
 /** Now and then a bot reacts to what happens on the board. */

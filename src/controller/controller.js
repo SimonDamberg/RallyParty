@@ -103,11 +103,19 @@ export class Controller {
         const ctx = (window.parent.__rallyAudio ||= new AC());
         // Muted from the demo page's sound button: keep it quiet (a context made during a tap starts running).
         if (window.parent.__rallyMuted) return void (ctx.state === 'running' && ctx.suspend());
-        if (ctx.state !== 'running') ctx.resume();
-        if (ctx.state === 'running') for (const e of ['pointerdown', 'touchend', 'click']) removeEventListener(e, unlock, true);
+        if (ctx.state !== 'running') ctx.resume().catch(() => {});
       } catch {}
     };
+    // Keep listening: a phone pauses the audio when it locks or switches apps, and the next
+    // tap (or coming back to the page) has to start it again.
     for (const e of ['pointerdown', 'touchend', 'click']) addEventListener(e, unlock, true);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const ctx = window.parent.__rallyAudio;
+        if (ctx && ctx.state !== 'running' && !window.parent.__rallyMuted) ctx.resume().catch(() => {});
+      } catch {}
+    });
   }
 
   pidKey() {
@@ -335,27 +343,8 @@ export class Controller {
       foot.querySelector('.start-btn').onclick = () => this.send({ t: 'start' });
       return;
     }
-    foot.innerHTML = v.vip
-      ? `<p class="muted small">${n} driver${n === 1 ? '' : 's'} on the grid · you're the VIP<br>${esc(modeHint(v))}</p>
-         ${
-           (v.worlds || []).length > 1
-             ? `<label class="rounds-label world-label">World <select class="world">${v.worlds
-                 .map((w) => `<option value="${esc(w.id)}" ${w.id === v.world ? 'selected' : ''}>${esc(w.name)}</option>`)
-                 .join('')}</select>${v.loading ? ' <span class="muted small">loading…</span>' : ''}</label>`
-             : ''
-         }
-         <div class="vip-row">
-           <label class="rounds-label mode-label">Race <select class="mode">${modeOptions(v)}</select></label>
-           <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Start race</button>
-         </div>`
-      : `<p class="muted small">You're on the grid. Waiting for the VIP to start · ${n} driver${n === 1 ? '' : 's'}</p>`;
-    const start = foot.querySelector('.start-btn');
-    if (start) start.onclick = () => this.send({ t: 'start' });
-    const worldSel = foot.querySelector('.world');
-    if (worldSel) worldSel.onchange = () => this.send({ t: 'world', value: worldSel.value });
-    const mode = foot.querySelector('.mode');
-    if (mode) mode.onchange = () => this.send({ t: 'mode', value: mode.value });
-
+    // The big screen picks the world and the race and starts it: the phones just get ready.
+    foot.innerHTML = `<p class="muted small">You're on the grid · ${n} driver${n === 1 ? '' : 's'}<br>The race starts from the big screen</p>`;
   }
 
   renderGaragePreview() {
@@ -483,51 +472,116 @@ export class Controller {
         ${avatar(this.me, 200)}
         <h2>${esc(v.title || 'Hang tight')}</h2>
         ${annaSays(this.demo ? (v.text || '').replace(/the big screen/i, 'the race') || 'Watch the race!' : v.text || 'Watch the big screen!')}
+        ${v.timer ? `<div class="timer"><i style="animation-duration:${v.timer}s"></i></div>` : ''}
       </div>`;
   }
 
   /**
-   * Someone else's turn: guess on the pit wall (C2) and react (C1). Reactions go to the
+   * Someone else's turn: bet on the pit wall (C2) and react (C1). Reactions go to the
    * big screen, one every few seconds.
    */
   spectate(v) {
     const pr = v.predict;
-    let card = '';
+    // Other drivers' bets only move the numbers: patch them, so a tap in progress isn't lost.
+    const card = this.main.querySelector('.predict');
+    if (pr && card && card.dataset.key === this.predictKey(pr)) return this.paintPredict(pr);
+    let html = '';
     if (pr) {
-      const status =
-        pr.result === 'right' ? `<b class="pr-ok">You called it! +${pr.prize}</b>`
-        : pr.result === 'wrong' ? '<b class="pr-no">Not this time</b>'
-        : pr.result === 'none' ? '<b class="pr-no">No guess</b>'
-        : pr.locked ? (pr.pick != null ? '<b>Locked in</b>' : '<b class="pr-no">Too late!</b>')
-        : pr.pick != null ? '<b>Guess in</b>'
-        : `<small>Right guess: +${pr.prize} ${icons.coin} · locks when the dice roll</small>`;
-      card = `
-        <div class="predict ${pr.locked ? 'locked' : ''}">
-          <div class="predict-q"><span class="kicker">Pit wall</span>${esc(pr.q)}</div>
+      const free = pr.coins <= 0 && pr.pick == null;
+      const sel = this.stakeFor(pr);
+      const closed = pr.locked || pr.pick != null;
+      html = `
+        <div class="predict ${pr.locked ? 'locked' : ''}" data-key="${esc(this.predictKey(pr))}">
+          <div class="predict-q"><span class="kicker">Pit wall bets</span>${esc(pr.q)}</div>
+          ${
+            pr.pick != null || pr.locked
+              ? ''
+              : free
+                ? `<div class="stakes free">No coins to bet: a free call wins ${pr.prize} ${icons.coin}</div>`
+                : `<div class="stakes"><span>Bet</span>${pr.stakes
+                    .map((n) => `<button class="stake ${n === sel ? 'on' : ''}" data-s="${n}" ${n > pr.coins ? 'disabled' : ''}>${n}</button>`)
+                    .join('')}</div>`
+          }
           <div class="predict-opts">${pr.options
-            .map((o) => `<button class="popt ${pr.pick === o.value ? 'on' : ''}" data-v="${esc(o.value)}" ${pr.locked || pr.pick != null ? 'disabled' : ''}>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`)
+            .map(
+              (o) =>
+                `<button class="popt ${pr.pick === o.value ? 'on' : ''}" data-v="${esc(o.value)}" ${closed ? 'disabled' : ''}>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}<em>${o.pot} ${icons.coin}</em></button>`,
+            )
             .join('')}</div>
-          <div class="predict-status">${status}</div>
+          ${!pr.locked && pr.left > 0 ? `<div class="timer"><i style="animation-duration:${pr.seconds}s;animation-delay:-${Math.max(0, pr.seconds - pr.left).toFixed(2)}s"></i></div>` : ''}
+          <div class="predict-status"></div>
         </div>`;
     }
     this.main.innerHTML = `
       <div class="screen spectate" style="--accent:${v.color || 'var(--ivory)'}">
         <h2>${esc(v.title || 'Hang tight')}</h2>
-        ${card || annaSays(this.demo ? 'Watch the race!' : v.text || 'Watch the big screen!')}
+        ${html || annaSays(this.demo ? 'Watch the race!' : v.text || 'Watch the big screen!')}
         ${v.react ? `<div class="react-bar">${REACTIONS.map((r) => `<button class="react-btn" data-r="${r.id}" aria-label="${esc(r.name)}"><span>${r.emoji}</span></button>`).join('')}<i class="react-cool"></i></div>` : ''}
       </div>`;
+    if (pr) {
+      this.paintPredict(pr);
+      if (pr.result === 'right' && pr.won) vibrate([30, 40, 30, 40, 80]);
+    }
+    this.main.querySelectorAll('.stake').forEach((b) => {
+      b.onclick = () => {
+        if (b.disabled) return;
+        vibrate(10);
+        this.betStake = Number(b.dataset.s);
+        this.main.querySelectorAll('.stake').forEach((x) => x.classList.toggle('on', x === b));
+      };
+    });
     this.main.querySelectorAll('.popt').forEach((b) => {
       b.onclick = () => {
         if (b.disabled) return;
         vibrate(15);
-        this.main.querySelectorAll('.popt').forEach((x) => {
-          x.classList.toggle('on', x === b);
+        this.main.querySelectorAll('.popt, .stake').forEach((x) => {
+          x.classList.toggle('on', x === b || (x.classList.contains('stake') && x.classList.contains('on')));
           x.disabled = true;
         });
-        this.send({ t: 'poll', id: pr.id, value: b.dataset.v });
+        const now = this.view?.predict || pr;
+        const stake = now.coins <= 0 ? 0 : this.stakeFor(now);
+        this.send({ t: 'poll', id: pr.id, value: { pick: b.dataset.v, stake } });
       };
     });
     this.bindReactions();
+  }
+
+  /** What changes the bet card's layout (anything else is patched in place). */
+  predictKey(pr) {
+    return [pr.id, pr.locked, pr.result, pr.pick, pr.coins > 0].join('|');
+  }
+
+  /** The stake to bet: the last one picked, or the biggest you can afford below it. */
+  stakeFor(pr) {
+    const want = this.betStake ?? pr.stakes[1] ?? pr.stakes[0];
+    return pr.stakes.filter((n) => n <= Math.max(pr.coins, pr.stakes[0]) && n <= want).pop() ?? pr.stakes[0];
+  }
+
+  /** The live numbers on the bet card: the pot on each answer, and the status line. */
+  paintPredict(pr) {
+    const card = this.main.querySelector('.predict');
+    if (!card) return;
+    pr.options.forEach((o, i) => {
+      const em = card.querySelectorAll('.popt em')[i];
+      if (em) em.innerHTML = `${o.pot} ${icons.coin}`;
+    });
+    const label = pr.options.find((o) => o.value === pr.pick)?.label || '';
+    const bet = pr.stake ? `${pr.stake} ${icons.coin} on ${esc(label)}` : esc(label);
+    const pot = `Pot ${pr.pot} ${icons.coin}`;
+    card.querySelector('.predict-status').innerHTML =
+      pr.result === 'right'
+        ? `<b class="pr-ok">You called it! +${pr.won} ${icons.coin}</b>`
+        : pr.result === 'wrong'
+          ? `<b class="pr-no">${pr.stake ? `Lost ${pr.stake} ${icons.coin}` : 'Not this time'}</b>${pr.rolledOver ? `<small> · ${pr.rolledOver} roll over to the next bet</small>` : ''}`
+          : pr.result === 'none'
+            ? `<b class="pr-no">No bet</b>${pr.rolledOver ? `<small> · ${pr.rolledOver} roll over</small>` : ''}`
+            : pr.locked
+              ? pr.pick != null
+                ? `<b>Locked: ${bet}</b><small> · ${pot}</small>`
+                : `<b class="pr-no">Bets are closed</b><small> · ${pot}</small>`
+              : pr.pick != null
+                ? `<b>Bet in: ${bet}</b><small> · ${pot}</small>`
+                : `<small>${pot}${pr.rollover ? ` (${pr.rollover} rolled over)` : ''} · right calls split it</small>`;
   }
 
   bindReactions() {
@@ -857,7 +911,7 @@ export class Controller {
         <p class="muted">${esc(v.text)}</p>
         ${annaSays(v.place === 0 ? 'Grattis, champion! I knew you could do it.' : 'Good race! See you on the grid next time.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
         ${v.report ? '<button class="btn ghost big save-report">Save race report</button>' : ''}
-        ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">Waiting for the VIP…</p>'}
+        ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">The next race starts from the big screen</p>'}
       </div>`;
     const again = this.main.querySelector('.again');
     if (again) again.onclick = () => this.send({ t: 'start' });

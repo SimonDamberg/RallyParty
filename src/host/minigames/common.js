@@ -3,8 +3,10 @@ import { addSky, addSunLights, clamp } from '../engine.js';
 import { createCar, faceTowards } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { asphaltTexture, bannerTexture, glowTexture } from '../world/textures.js';
-import { lawnMaterial } from '../world/worlds/flora.js';
+import { bannerTexture, glowTexture } from '../world/textures.js';
+import { MG_LOOK, MG_POST, clayGround } from './clayLook.js';
+import { clay } from '../world/clay/kit.js';
+import { CLAY } from '../world/clay/world.js';
 
 /**
  * Turn scores into finishing places (ties share a place).
@@ -20,18 +22,28 @@ export function rankBy(entries, higherIsBetter = true) {
 }
 
 /**
- * A minigame scene. `sky` may be a flat colour, or `true` for the race-day gradient dome.
+ * A minigame scene in the clay look (see clayLook.js). `sky` may be a flat colour, or `true`
+ * for the clay maps' gradient dome.
  */
 export function makeScene({ sky = true, fog = true, shadowSize = 20 } = {}) {
   const scene = new THREE.Scene();
   if (sky === true) {
-    addSky(scene, { fog: fog ? [60, 260] : null });
+    addSky(scene, { top: MG_LOOK.skyTop, horizon: MG_LOOK.skyHorizon, bottom: MG_LOOK.skyBottom, fog: fog ? [80, 300] : null });
   } else {
     scene.background = new THREE.Color(sky);
     if (fog) scene.fog = new THREE.Fog(sky, 40, 110);
   }
   const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 400);
-  const lights = addSunLights(scene, { size: shadowSize });
+  const lights = addSunLights(scene, { size: shadowSize, warm: MG_LOOK.sun });
+  lights.sun.intensity = MG_LOOK.sunIntensity;
+  lights.hemi.color.set(MG_LOOK.hemiSky);
+  lights.hemi.groundColor.set(MG_LOOK.hemiGround);
+  lights.hemi.intensity = MG_LOOK.hemiIntensity;
+  // soft clay shadows
+  lights.sun.shadow.radius = 5;
+  lights.sun.shadow.intensity = 0.72;
+  scene.userData.post = { ...MG_POST, version: 1 };
+  scene.userData.envIntensity = MG_POST.envIntensity;
   return { scene, camera, lights };
 }
 
@@ -142,20 +154,9 @@ export function circleSpawns(n, r) {
 // ---------------------------------------------------------------------------
 // Shared race-themed set dressing.
 
-function texClone(tex, rx, ry) {
-  const t = tex.clone();
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(rx, ry);
-  t.needsUpdate = true;
-  return t;
-}
-
-/** Grass infield that stretches to the horizon. */
+/** Clay grass that stretches to the horizon. */
 export function addGrass(scene, size = 260) {
-  const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(size, size),
-    lawnMaterial({ light: '#6db54b', dark: '#4f9a3e', dry: '#a7b55f' }),
-  );
+  const grass = new THREE.Mesh(new THREE.PlaneGeometry(size, size), clayGround(size));
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = -0.02;
   grass.receiveShadow = true;
@@ -167,10 +168,7 @@ export function addGrass(scene, size = 260) {
 export function addKerbRing(scene, radius, { width = 0.7, segments = 64, y = 0.02 } = {}) {
   const seg = (Math.PI * 2 * radius) / segments;
   const geo = new THREE.BoxGeometry(width, 0.08, seg * 1.02);
-  const mats = [
-    new THREE.MeshStandardMaterial({ color: palette.brand[500], roughness: 0.6 }),
-    new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.6 }),
-  ];
+  const mats = CLAY.kerb.map((c) => clay(c));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
@@ -192,11 +190,7 @@ export function addKerbRing(scene, radius, { width = 0.7, segments = 64, y = 0.0
 /** Stacks of tyres in a ring (a crash barrier). */
 export function addTyreWall(scene, radius, { rows = 2 } = {}) {
   const geo = new THREE.TorusGeometry(0.34, 0.17, 8, 18);
-  const mats = [
-    new THREE.MeshStandardMaterial({ color: '#1b1a1d', roughness: 0.85 }),
-    new THREE.MeshStandardMaterial({ color: palette.brand[600], roughness: 0.7 }),
-    new THREE.MeshStandardMaterial({ color: palette.carbon[200], roughness: 0.8 }),
-  ];
+  const mats = [clay(CLAY.tyre), clay(CLAY.kerb[0]), clay(CLAY.tyreAlt)];
   const count = Math.floor((Math.PI * 2 * radius) / 0.7);
   const spots = [[], [], []];
   for (let i = 0; i < count; i++) {
@@ -221,15 +215,12 @@ export function addTyreWall(scene, radius, { rows = 2 } = {}) {
 /** Asphalt disc with a kerb ring and tyre wall — a skidpad arena. */
 export function addSkidpad(scene, radius) {
   addGrass(scene);
-  const pad = new THREE.Mesh(
-    new THREE.CircleGeometry(radius, 72),
-    new THREE.MeshStandardMaterial({ map: texClone(asphaltTexture(), radius / 4, radius / 4), roughness: 0.92 }),
-  );
+  const pad = new THREE.Mesh(new THREE.CircleGeometry(radius, 72), clay(CLAY.track, { role: 'ground' }));
   pad.rotation.x = -Math.PI / 2;
   pad.receiveShadow = true;
   scene.add(pad);
   // painted skidpad circles
-  const lineMat = new THREE.MeshStandardMaterial({ color: '#bdb6ae', roughness: 0.95 });
+  const lineMat = clay(CLAY.line, { role: 'ground' });
   for (const r of [radius * 0.35, radius * 0.7]) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.07, r + 0.07, 72), lineMat);
     ring.rotation.x = -Math.PI / 2;

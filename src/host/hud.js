@@ -21,6 +21,8 @@ export function ordinal(n) {
 }
 
 const wordmark = `<span class="wordmark"><i></i>RALLY<b>PARTY</b></span>`;
+const SPEAKER = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg>`;
+const NOTE_ICON = `<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg>`;
 
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
 export class Hud {
@@ -57,6 +59,31 @@ export class Hud {
       annaText: root.querySelector('.anna-host p'),
       annaFig: root.querySelector('.anna-fig'),
     };
+  }
+
+  // --- sound ----------------------------------------------------------------------
+
+  /** Sound and music switches in the top bar (the big screen; the demo page has its own). */
+  audioTools({ onSound, onMusic }) {
+    const box = document.createElement('div');
+    box.className = 'host-tools';
+    box.innerHTML = `
+      <button class="host-unlock" hidden title="Browsers keep a page quiet until you click it">${SPEAKER}<span>Click for sound</span></button>
+      <button class="host-tool music" title="Music on/off (N)" aria-label="Music">${NOTE_ICON}</button>
+      <button class="host-tool sound" title="Sound on/off (M)" aria-label="Sound">${SPEAKER}</button>`;
+    box.querySelector('.music').onclick = onMusic;
+    box.querySelector('.sound').onclick = onSound;
+    this.root.querySelector('.hud-top').append(box);
+    this.el.tools = box;
+  }
+
+  /** Show whether sound and music are on, and a hint while the browser holds the sound back. */
+  setAudio({ sound, music, locked }) {
+    const box = this.el.tools;
+    if (!box) return;
+    box.querySelector('.sound').classList.toggle('off', !sound);
+    box.querySelector('.music').classList.toggle('off', !music);
+    box.querySelector('.host-unlock').hidden = !(locked && sound);
   }
 
   // --- Boten Anna, the race director ------------------------------------------
@@ -191,6 +218,12 @@ export class Hud {
     this.el.banner.classList.add('pop');
   }
 
+  /** Change the banner's second line without popping it again. */
+  bannerSub(sub = '') {
+    this.el.bannerSub.textContent = sub;
+    this.el.bannerSub.hidden = !sub;
+  }
+
   hideBanner() {
     this.el.banner.hidden = true;
   }
@@ -304,11 +337,10 @@ export class Hud {
     list.innerHTML = players.length
       ? players
           .map(
-            (p, i) =>
+            (p) =>
               `<div class="lp ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
                  ${avatar(p, 70)}
                  <span class="lp-name">${esc(p.name)}</span>
-                 ${i === 0 ? '<span class="vip">VIP</span>' : ''}
                </div>`,
           )
           .join('')
@@ -487,25 +519,59 @@ export class Hud {
   }
 
   /** Who called it on the pit wall (C2). */
-  pitWall(players, label) {
+  /**
+   * The pit-wall bets (C2): who staked what on which answer, the pot and the time left; then
+   * who won what. `null` hides it.
+   */
+  bets(b) {
     let el = this.root.querySelector('.pitwall');
+    if (!b) {
+      if (el && !el.classList.contains('settled')) el.classList.remove('show');
+      return;
+    }
     if (!el) {
       el = document.createElement('div');
       el.className = 'pitwall';
       this.root.appendChild(el);
     }
+    const settled = b.truth != null;
+    const chip = (x) => {
+      const res = x.won == null ? '' : x.won ? `<em class="up">+${x.won}</em>` : x.stake ? `<em class="down">−${x.stake}</em>` : '';
+      return `<span style="--c:${x.color}">${esc(x.name)}${x.stake ? ` <b>${x.stake}</b>` : ''}${res}</span>`;
+    };
+    const note = settled
+      ? b.rolledOver
+        ? `Nobody called it · <b>${b.rolledOver}</b> ${icons.coin} roll over`
+        : b.options.some((o) => o.value === b.truth && o.bets.length)
+          ? `Pot <b>${b.pot}</b> ${icons.coin} split by the right calls`
+          : 'Nobody called it'
+      : `Pot <b>${b.pot}</b> ${icons.coin}${b.rollover ? ` · incl. ${b.rollover} rolled over` : ''}${b.locked ? ' · bets closed' : b.waiting.length ? ` · waiting for ${b.waiting.map((w) => esc(w.name)).join(', ')}` : ''}`;
     el.innerHTML = `
-      <div class="pw-head"><span>PIT WALL</span><b>${esc(label)}</b></div>
-      ${
-        players.length
-          ? `<div class="pw-who">${players.map((p) => `<span style="--c:${p.color}">${esc(p.name)}</span>`).join('')}</div><div class="pw-note">called it · +1 ${icons.coin}</div>`
-          : '<div class="pw-note">Nobody called it</div>'
-      }`;
-    el.classList.remove('show');
-    void el.offsetWidth;
+      <div class="pw-head"><span>PIT WALL BETS</span>${settled ? `<b>${esc(b.options.find((o) => o.value === b.truth)?.label || '')}!</b>` : b.locked ? '<b>Locked</b>' : `<b class="pw-left">${Math.ceil(b.left)}</b>`}</div>
+      <div class="pw-q">${esc(b.q)}</div>
+      <div class="pw-opts">${b.options
+        .map(
+          (o) => `<div class="pw-opt ${settled ? (o.value === b.truth ? 'win' : 'lose') : ''}">
+            <div class="pw-opt-h">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}<i>${o.bets.reduce((s, x) => s + x.stake, 0)} ${icons.coin}</i></div>
+            <div class="pw-who">${o.bets.map(chip).join('') || '<span class="none">no bets</span>'}</div>
+          </div>`,
+        )
+        .join('')}</div>
+      ${!b.locked && b.left > 0 ? `<div class="timer"><i style="animation-duration:${b.seconds}s;animation-delay:-${Math.max(0, b.seconds - b.left).toFixed(2)}s"></i></div>` : ''}
+      <div class="pw-note">${note}</div>`;
+    el.classList.toggle('settled', settled);
     el.classList.add('show');
+    clearInterval(this._pwTick);
     clearTimeout(this._pwT);
-    this._pwT = setTimeout(() => el.classList.remove('show'), 3400);
+    if (!b.locked && b.left > 0) {
+      const until = performance.now() + b.left * 1000;
+      this._pwTick = setInterval(() => {
+        const n = el.querySelector('.pw-left');
+        if (n) n.textContent = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+        else clearInterval(this._pwTick);
+      }, 200);
+    }
+    if (settled) this._pwT = setTimeout(() => el.classList.remove('show', 'settled'), 4200);
   }
 
   // --- Anna's quiz (B1) -------------------------------------------------------------------------

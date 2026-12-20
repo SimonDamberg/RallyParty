@@ -29,9 +29,45 @@ async function startHost() {
   }
 }
 
+/**
+ * Snap a zoomed-in phone back to 1:1. The controller takes every touch for the game, so a
+ * phone that got zoomed in (a double tap on the join page, an iPhone zooming to a text
+ * field) could never be pinched back out. Re-setting the viewport tag makes iOS reset it.
+ */
+function keepUnzoomed() {
+  const vv = window.visualViewport;
+  const tag = document.querySelector('meta[name=viewport]');
+  if (!vv || !tag) return;
+  const base = 'width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover';
+  let flip = false;
+  const reset = () => {
+    if (vv.scale <= 1.01 || document.activeElement?.matches?.('input, select, textarea')) return;
+    flip = !flip;
+    tag.setAttribute('content', `${base}, maximum-scale=${flip ? '1.0' : '1'}`);
+  };
+  vv.addEventListener('resize', reset);
+  document.addEventListener('focusout', () => setTimeout(reset, 50));
+  reset();
+  // The second tap of a quick double tap is what zooms: cancel it and replay it as a click,
+  // so fast taps on buttons still count (the game's own pads listen to pointerdown).
+  let last = 0;
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      const quick = e.timeStamp - last < 350;
+      last = e.timeStamp;
+      if (!quick || e.touches.length || e.target.closest?.('input, select, textarea, label')) return;
+      e.preventDefault();
+      e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+    },
+    { passive: false },
+  );
+}
+
 async function startController(code = '') {
   const demo = params.has('demo');
   document.body.className = demo ? 'pad-mode demo-pad' : 'pad-mode';
+  keepUnzoomed();
   const { Controller } = await import('./controller/controller.js');
   new Controller(app, code, { demo });
 }

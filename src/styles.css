@@ -71,6 +71,28 @@ body {
   background: var(--bg);
   -webkit-tap-highlight-color: transparent;
 }
+/* No double-tap zoom anywhere: on a phone it's easy to do by accident, and the controller
+   can't be pinched back out (it takes every touch for the game). */
+html,
+.landing,
+.join-form,
+.panel {
+  touch-action: manipulation;
+}
+.lv-board {
+  touch-action: pan-y;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+/* iPhones zoom in on any text field under 16px when it's tapped */
+@supports (-webkit-touch-callout: none) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}
 body.landing-mode,
 body.pad-mode {
   background:
@@ -373,6 +395,68 @@ body.host-mode {
   font-style: italic;
 }
 
+/* sound switches on the big screen */
+.host-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-chip[hidden] + .host-tools {
+  margin-left: auto;
+}
+.hud .host-tools button {
+  pointer-events: auto;
+}
+.host-tool,
+.host-unlock {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--glass);
+  color: var(--ivory);
+  cursor: pointer;
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 700;
+}
+.host-unlock {
+  background: var(--gold-400);
+  color: var(--carbon-900, #150f11);
+  padding: 0 14px;
+  animation: unlock-pulse 1.6s ease-in-out infinite;
+}
+.host-unlock[hidden] {
+  display: none;
+}
+@keyframes unlock-pulse {
+  50% {
+    transform: scale(1.06);
+  }
+}
+.host-tools svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.host-tools .cross,
+.host-tool.sound.off .wave,
+.host-unlock .cross {
+  display: none;
+}
+.host-tool.off .cross {
+  display: inline;
+}
+.host-tool.off {
+  color: var(--text-muted);
+}
+
 /* timing tower */
 .tower {
   position: absolute;
@@ -655,15 +739,6 @@ body.host-mode {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.vip {
-  font-size: 0.65em;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: var(--cta-ink);
-  background: var(--gold-400);
-  border-radius: 4px;
-  padding: 1px 6px;
 }
 @keyframes pop2 {
   from {
@@ -3506,8 +3581,8 @@ body.demo-pad .pad-head {
   position: absolute;
   top: 78px;
   right: 20px;
-  min-width: 15em;
-  max-width: 22em;
+  width: 24em;
+  max-width: calc(100vw - 40px);
   background: var(--glass);
   border-radius: 10px;
   border-left: 4px solid var(--flag-blue);
@@ -3520,6 +3595,16 @@ body.demo-pad .pad-head {
 .pitwall.show {
   opacity: 1;
   transform: none;
+}
+/* A narrow big screen (the demo): keep clear of the turn banner, bottom left. */
+@media (max-width: 1180px) {
+  .pitwall {
+    top: auto;
+    right: auto;
+    bottom: 14px;
+    left: 14px;
+    font-size: 14px;
+  }
 }
 .pw-head {
   display: flex;
@@ -3556,13 +3641,100 @@ body.demo-pad .pad-head {
   font-size: 0.9em;
 }
 .pw-note {
-  margin-top: 4px;
+  margin-top: 6px;
   font-weight: 600;
   color: var(--carbon-200);
   font-size: 0.9em;
 }
+.pw-note b {
+  color: var(--gold-300);
+}
 .pw-note .ico {
   color: var(--gold-400);
+}
+.pitwall .pw-left {
+  font-size: 1.5em;
+  line-height: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+.pw-q {
+  margin-top: 2px;
+  font-weight: 800;
+  font-size: 1.05em;
+}
+.pw-opts {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.pw-opt {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid transparent;
+  transition: opacity 0.3s, border-color 0.3s;
+}
+.pw-opt.win {
+  border-color: var(--gold-400);
+  background: rgba(238, 192, 100, 0.14);
+}
+.pw-opt.lose {
+  opacity: 0.55;
+}
+.pw-opt-h {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+}
+.pw-opt-h small {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 0.75em;
+  color: var(--text-muted);
+  text-transform: none;
+}
+.pw-opt-h i {
+  margin-left: auto;
+  font-style: normal;
+  color: var(--gold-300);
+  white-space: nowrap;
+}
+.pw-opt-h .ico,
+.pw-who .ico {
+  color: var(--gold-400);
+}
+.pw-opt .pw-who {
+  margin-top: 4px;
+  gap: 4px;
+}
+.pw-who span b {
+  color: var(--gold-300);
+}
+.pw-who span em {
+  font-style: normal;
+  font-weight: 800;
+  margin-left: 6px;
+}
+.pw-who span em.up {
+  color: var(--flag-green);
+}
+.pw-who span em.down {
+  color: var(--brand-300);
+}
+.pw-who span.none {
+  border-left-color: transparent;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.pitwall .timer {
+  margin-top: 8px;
+  height: 5px;
 }
 
 /* --- host: timer bar shared by the quiz and the vote --- */
@@ -4071,6 +4243,60 @@ body.demo-pad .pad-head {
   color: var(--text-muted);
   text-transform: none;
 }
+.popt em {
+  margin-top: 2px;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--gold-300);
+  text-transform: none;
+}
+.popt em .ico {
+  color: var(--gold-400);
+}
+.stakes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stakes > span {
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+.stakes.free {
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.stake {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  border-radius: 999px;
+  border: 2px solid var(--carbon-500);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 800;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.stake.on {
+  border-color: var(--gold-400);
+  background: var(--gold-400);
+  color: var(--carbon-900);
+}
+.stake:disabled:not(.on) {
+  opacity: 0.35;
+}
+.predict .timer {
+  margin-top: 0;
+  height: 6px;
+}
 .popt.on {
   border-color: var(--gold-400);
   background: rgba(238, 192, 100, 0.18);
@@ -4316,9 +4542,20 @@ body.demo-pad .pad-head {
     padding: 8px 10px;
     gap: 6px;
   }
+  /* the bet card names the driver; give it the room */
+  body.demo-pad .spectate:has(.predict:not(.locked)) > h2 {
+    display: none;
+  }
   body.demo-pad .popt {
     padding: 6px;
     font-size: 17px;
+  }
+  body.demo-pad .stake {
+    padding: 4px 0;
+    font-size: 14px;
+  }
+  body.demo-pad .predict-q {
+    font-size: 16px;
   }
   body.demo-pad .react-btn {
     width: 46px;
