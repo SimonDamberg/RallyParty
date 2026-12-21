@@ -3,6 +3,7 @@ import { makeScene, createBodies, bodyInput, stepBodies, circleSpawns, rankBy, s
 import { palette } from '../../shared/palette.js';
 import { icons } from '../../shared/carSvg.js';
 import { bannerTexture } from '../world/textures.js';
+import { Arena } from './arena.js';
 
 const DURATION = 30;
 const RADIUS = 13;
@@ -10,6 +11,28 @@ const RADIUS = 13;
 const coinGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.12, 24);
 const coinMat = new THREE.MeshStandardMaterial({ color: palette.gold[400], metalness: 0.35, roughness: 0.3, emissive: palette.gold[500], emissiveIntensity: 0.35 });
 const bigMat = new THREE.MeshStandardMaterial({ color: palette.brand[400], metalness: 0.6, roughness: 0.3, emissive: palette.brand[600], emissiveIntensity: 0.45 });
+
+/**
+ * The grass the camera sees around the skidpad (the corners of the picture, mostly): a white
+ * fence with fans along it, a corner grandstand, team tents, tyre stacks, trees and flowers.
+ */
+function dress(scene) {
+  const A = new Arena(scene, { seed: 21 });
+  for (const x of [-RADIUS - 2.5, RADIUS + 2.5]) A.keep(x, -RADIUS + 1, 1);
+  for (let x = -20; x <= 20; x += 2.5) A.keep(x, -RADIUS - 4.5, 1);
+  const F = RADIUS + 3.2;
+  const ring = [];
+  for (let i = 0; i <= 56; i++) ring.push([Math.cos((i / 56) * Math.PI * 2) * F, Math.sin((i / 56) * Math.PI * 2) * F]);
+  A.fence(ring).keep(0, 0, F + 0.5);
+  for (const [x, z] of [[-18.8, -7.6], [-19.8, 0.4], [-18.4, 7.2], [19, -7.2], [19.6, 1], [17.8, 7.8]]) A.people(x, z, { n: 7, spread: 1.5, fx: -x, fz: -z, flags: 0.35 });
+  // the top corners: a grandstand and team tents
+  A.stand(-22, -14.5, 0.8, 0.6, 12);
+  A.tent(19.5, -15, -0.7, 0.7, { w: 4.4, d: 3.6 }).tent(24.5, -9.5, -0.95, 0.35, { w: 3.6, d: 3.2, color: '#4b86c7' });
+  A.flag(16.8, -12.8, { color: '#f0c34a' }).flag(-16.6, -12.6).flag(22.6, -3.8, { color: '#4b86c7' });
+  A.tyres(-15.4, 10.8, { n: 3, cluster: 2, band: '#e4503f' }).tyres(15.8, 10.4, { n: 2, cluster: 2 });
+  A.scatter({ x0: -36, x1: 36, z0: -24, z1: 16, density: 1.6, flowers: 26, free: (x, z, r) => Math.hypot(x, z) > F + 1 + r });
+  A.done();
+}
 
 class CoinScramble {
   constructor(ctx) {
@@ -40,6 +63,8 @@ class CoinScramble {
     );
     sign.position.set(0, 9, -RADIUS + 1.31);
     scene.add(sign);
+
+    if (!ctx.sim) dress(scene);
 
     this.bodies = createBodies(ctx, scene, circleSpawns(ctx.players.length, 4));
     this.coins = [];

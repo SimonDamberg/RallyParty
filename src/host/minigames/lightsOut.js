@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeScene, rankBy, addGrass, addBoards } from './common.js';
-import { addScenery } from './scenery.js';
+import { Arena } from './arena.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -55,8 +55,7 @@ class LightsOut {
       flat(0.14, 0.9, x + 1.03, -1.2);
     }
     addBoards(scene, { z: -26, from: -24, to: 24 });
-    // Trees and hills on the horizon beyond the grid, off the road (it runs on to z = 20).
-    addScenery(scene, { x0: -60, x1: 60, z0: 9, z1: 85, hills: 5, seed: 4, free: (x, z, r) => z > 22 + r || Math.abs(x) > width / 2 + 3 + r });
+    if (!ctx.sim) this.dress(width);
 
     // Gantry above the grid, facing the cars (which face -Z)
     const metal = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });
@@ -113,6 +112,29 @@ class LightsOut {
     this.phase = 'idle';
     this.round = 0;
     this.lit = 0;
+  }
+
+  /**
+   * The start straight seen from the lights: grandstands down both sides, flags and fans along
+   * the road, tents, bunting over the far end, trees, hills and balloons on the horizon.
+   */
+  dress(width) {
+    const W = width / 2;
+    const A = new Arena(this.scene, { seed: 4 });
+    A.stand(-(W + 4.6), 6, 1, 0, 16).stand(W + 4.6, 6, -1, 0, 16);
+    for (const sx of [-1, 1]) {
+      for (const z of [-1.5, 15.5]) A.flag(sx * (W + 1.4), z, { color: z > 0 ? '#f0c34a' : null });
+      A.people(sx * (W + 3.6), 19.5, { n: 8, spread: 2, fx: -sx, fz: -0.6, flags: 0.4 });
+      A.tent(sx * (W + 7.5), 22.5, -sx * 0.6, -1, { w: 4.2, d: 3.6, color: sx < 0 ? null : '#4b86c7' });
+      A.tyres(sx * (W + 1.6), 9, { n: 3, cluster: 2, band: '#e4503f' });
+    }
+    A.bunting(-W - 1, 21, W + 1, 21, { h: 5.4 });
+    A.pitBuilding(-(W + 16), 30, 1, -0.4, { len: 18, h: 4.4 });
+    A.balloon(-22, 17, 62).balloon(26, 21, 78, { s: 0.9 });
+    A.windmill(34, 46, -1, -1);
+    A.scatter({ x0: -70, x1: 70, z0: 9, z1: 90, density: 1, hills: 5, flowers: 16, free: (x, z, r) => z > 24 + r || Math.abs(x) > W + 3 + r });
+    A.clouds(6, { x0: -80, x1: 80, z0: 60, z1: 130, y: [16, 26] });
+    A.done();
   }
 
   slotX(i) {

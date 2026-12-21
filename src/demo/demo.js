@@ -14,7 +14,18 @@ export function startDemo(app, params) {
   document.body.className = 'demo-mode';
   document.title = 'RallyParty demo';
   document.documentElement.style.overscrollBehavior = 'none';
-  const code = randomRoomCode();
+  // The room lives as long as this tab: a reload (or a phone that threw the tab away) opens the
+  // same room again, so the race picks up where it was (host/resume.js).
+  let code = null;
+  try {
+    code = sessionStorage.getItem('rallyparty-demo-room');
+  } catch {}
+  if (!/^[A-Z]{4}$/.test(code || '')) {
+    code = randomRoomCode();
+    try {
+      sessionStorage.setItem('rallyparty-demo-room', code);
+    } catch {}
+  }
   const pass = PASS.filter((k) => params.has(k))
     .map((k) => `&${k}=${encodeURIComponent(params.get(k))}`)
     .join('');
@@ -24,6 +35,7 @@ export function startDemo(app, params) {
       <div class="demo-screen">
         <iframe class="demo-host" title="The big screen" allow="autoplay; fullscreen; screen-wake-lock" src="?host&net=local&demo&code=${code}${pass}"></iframe>
         <div class="demo-tools">
+          <button class="demo-tool pause" hidden aria-label="Pause" title="Pause the race"><svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="M7 4.5v15l12-7.5z"/></svg></button>
           <button class="demo-tool music" aria-label="Music off" title="Music on/off"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button>
           <button class="demo-tool sound" aria-label="Sound off" title="Sound on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg></button>
           ${canFullscreen ? '<button class="demo-tool fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>' : ''}
@@ -77,7 +89,19 @@ export function startDemo(app, params) {
     } else if (m.rally === 'pad') {
       if (root.dataset.size !== m.size) root.dataset.size = m.size;
       if (loading.isConnected) hideLoading();
+    } else if (m.rally === 'pause') {
+      pauseBtn.hidden = !m.can;
+      pauseBtn.classList.toggle('on', !!m.on);
+      pauseBtn.setAttribute('aria-label', m.on ? 'Carry on' : 'Pause');
     }
+  });
+
+  // Red flag: the screen's game freezes (and the controller waits) until the button is tapped again.
+  const pauseBtn = root.querySelector('.demo-tool.pause');
+  pauseBtn.addEventListener('click', () => {
+    try {
+      host.contentWindow?.__rally?.togglePause();
+    } catch {}
   });
 
   // Sound plays through one AudioContext the controller frame starts (see controller.js):

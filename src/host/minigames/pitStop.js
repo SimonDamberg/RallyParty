@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, textSign, pairTeams, addBoards } from './common.js';
+import { makeScene, rankBy, makeConfetti, makeParticles, textSign, pairTeams, addBoards, addGrass } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { asphaltTexture } from '../world/textures.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -217,6 +218,45 @@ class PitStop {
     const wallLow = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: '#efe9e2' }));
     wallLow.position.set(0, 0.45, 9.8);
     scene.add(wallLow);
+    addGrass(scene);
+    this.dress(width);
+  }
+
+  /**
+   * Above and behind the garages: the hospitality floor with its windows and a roof terrace of
+   * fans, flags and a banner; trees, hills and balloons beyond. Tool chests and tyres at the
+   * ends of the lane.
+   */
+  dress(width) {
+    const A = new Arena(this.scene, { seed: 13 });
+    const len = width - 6;
+    const h = 9.4;
+    A.pitBuilding(0, -6.2, 0, 1, { len, h, color: '#f4e7d3' });
+    for (let x = -len / 2 + 3; x <= len / 2 - 3; x += 4.6) A.poster(x, 7.7, -6.12, 0, 1, { w: 3.4, h: 1.7, color: '#bfe3f0', frame: '#f4ede1' });
+    A.banner(-9, -8.6, 0, 1, { text: 'PIT LANE', w: 9, h: 1.3, y: h + 0.3, lift: 0.5 });
+    A.banner(11, -8.6, 0, 1, { text: 'RALLYPARTY', w: 9, h: 1.3, y: h + 0.3, lift: 0.5, bg: '#3a3236' });
+    for (const x of [-len / 2 + 1, -2, 18, len / 2 - 1]) A.flag(x, -7, { y: h + 0.3, h: 3.4, color: x > 0 ? '#f0c34a' : null });
+    A.balloon(-26, 22, -40).balloon(24, 25, -52, { s: 0.9 });
+    A.scatter({ x0: -70, x1: 70, z0: -70, z1: -15, density: 1, hills: 4, flowers: 10 });
+    // The garage wall: a red trim along the top, team colours between the doors, sponsor
+    // boards beyond the last box.
+    A.poster(0, 5.72, -4.96, 0, 1, { w: width - 0.4, h: 0.45, color: '#b8323f', frame: '#b8323f' });
+    const end = (this.crews.length * BOX) / 2;
+    for (let i = 0; i <= this.crews.length; i++) {
+      const x = -end + i * BOX;
+      A.poster(x, 2.4, -4.96, 0, 1, { w: 0.7, h: 3.6, color: ['#f0c34a', '#4b86c7', '#e4503f', '#6cb84a'][i % 4], frame: '#f4ede1' });
+    }
+    for (const sx of [-1, 1]) {
+      A.poster(sx * (end + 5.5), 4.2, -4.96, 0, 1, { w: 6, h: 1.3, text: sx < 0 ? 'GRAND PRIX' : 'RALLYPARTY', color: sx < 0 ? '#3a3236' : '#b8323f' });
+      A.poster(sx * (end + 5.5), 2.2, -4.96, 0, 1, { w: 4, h: 1.6, color: '#bfe3f0', frame: '#f4ede1' });
+      // the ends of the lane, against the wall
+      A.toolChest(sx * (end + 2.6), -4.1, 0, 1, { color: sx < 0 ? '#d6533f' : '#4b86c7' });
+      A.tyres(sx * (end + 4.8), -3.9, { n: 4, cluster: 2, band: sx < 0 ? '#e4503f' : '#f4ede1' });
+      A.people(sx * (end + 8), -3.4, { n: 5, spread: 1.3, fx: -sx, fz: 0.4, flags: 0.4 });
+      A.cone(sx * (end + 2.4), 2.6).cone(sx * (end + 3.6), 3.4);
+    }
+    A.clouds(5, { x0: -80, x1: 80, z0: -110, z1: -50, y: [18, 26] });
+    A.done();
   }
 
   // ------------------------------------------------------------------ crew logic

@@ -99,14 +99,20 @@ everyone else drives from their **phone**. No app install, no accounts.
    | Trophy | Pass or land here with **20 coins** to buy the trophy. Anna then tows it to just ahead of the driver in last place. |
    At the fork, pick the racing line or the risky pit-lane shortcut, where the pit-lane shop is.
 5. After everyone has moved, everyone votes on the next minigame. Prizes by finishing place:
-   10 / 6 / 3 / 1 coins.
+   10 / 6 / 3 / 1 coins. A minigame that at least half of the drivers (not counting bots) have
+   never played starts with a **practice lap**: up to 16 seconds of the real thing where nothing
+   counts (<kbd>Space</kbd> ends it early), then "Now for real!". Phones remember which
+   minigames they have played.
 6. After the final lap, Anna presents her two awards (a trophy each), then most trophies wins
    the championship (coins break ties). Save the race report as a picture for the group chat.
 
 Host keyboard: <kbd>Enter</kbd> starts the race from the lobby (and goes back to it after the
 podium), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
-<kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or off, <kbd>F</kbd> goes full
-screen. The speaker, note and full-screen buttons in the top corner do the same. Browsers hold sound back until you click the page: if
+<kbd>P</kbd> pauses the race, <kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or
+off, <kbd>F</kbd> goes full screen. The pause, speaker, note and full-screen buttons in the top
+corner do the same. While paused, Anna holds up a "Race paused" card on the big screen and on
+every phone, the game clock and every timer stop, and the music dips; the race also pauses by
+itself when the big screen's tab is hidden. Browsers hold sound back until you click the page: if
 they do (or pause it later, e.g. after the laptop sleeps or the audio output changes), a
 **Click for sound** button shows until a click brings it back, and the host keeps waking the
 audio up while the tab is visible.
@@ -115,6 +121,15 @@ Made for a laptop on the TV: the host keeps the screen awake while the tab is op
 browser supports it), hides the mouse pointer after a few seconds without movement, and lowers
 the render resolution for a while when the frame rate drops (`&fixedres` turns that off). If
 the host page reloads, it opens the same room code again, so the phones find it and rejoin.
+
+**Race resume:** the big screen saves the race in its browser before every turn and every
+minigame (`host/resume.js`). If it reloads or crashes mid-race, it comes back to a **Back on
+track?** card with the round, the world and who is back: the phones rejoin by themselves (or
+join the same room code with the same name). It carries on 4 seconds after everyone is back,
+or at once with **Carry on racing** (<kbd>Enter</kbd>); **New race** drops it. Coins, trophies,
+cards, places, the trophy, the twist and the minigame queue all come back, and the race picks
+up at the turn, minigame or round it was on. A save is kept for 6 hours and cleared at the
+podium.
 
 ### Party rules
 
@@ -160,9 +175,14 @@ a tablet or a phone on its side, the controller is a column on the right.
 ### Minigames
 
 Every minigame shares the clay look of the clay maps: `common.js` `makeScene()` sets up the
-clay light and sky, and `clayLook.js` restyles each minigame scene as it plays. Arenas on open
-grass (Lights Out, Drag Race, Marshal Says) get the clay maps' trees, hills and clouds on the
-horizon from `scenery.js` `addScenery()`.
+clay light and sky, and `clayLook.js` restyles each minigame scene as it plays. Every arena is
+dressed like the main map with the `Arena` kit in `arena.js`: grandstands full of fans (who
+cheer the finish), team tents, flags, tyre stacks, kerbs, banners, the paddock and pit
+buildings, farms, windmills, trees and hills, balloons, mountains and clouds; a basalt lava sea
+for Grid Collapse, islets and boats around the turntable, a paint shop for Livery Code, a
+roadside that scrolls past in Pace Notes. Each arena places them around what its camera sees,
+so nothing hides the play; static props merge into a few draw calls, and the host frees the
+arena's GPU memory when the minigame ends.
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
@@ -288,6 +308,9 @@ src/
     crowd.js              everyone's moments: reactions, pit-wall bets, Anna's quiz, the
                           minigame vote (mixed into the game)
     raceStats.js          what each driver did, for Anna's awards and the race report (mixed in)
+    resume.js             race resume: saves the race before every turn and minigame, the
+                          Back on track? card, restores it after a reload (mixed in)
+    practice.js           practice laps for minigames most drivers haven't played (mixed in)
     poll.js               a question everyone answers at once, phones and bots
     quiz.js               Anna's quiz questions
     route.js              distances and routes on the space graph
@@ -342,7 +365,9 @@ src/
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
     minigames/clayLook.js the clay look for every minigame: light, sky, post-processing, and a pass
                           that turns each scene's materials (and cars) into clay
-    minigames/scenery.js  clay trees, bushes, rocks, hills and clouds around an arena
+    minigames/arena.js    `Arena`, the set-dressing kit for minigame arenas: grandstands and fans,
+                          tents, flags, tyres, kerbs, banners, pit buildings, farm and country
+                          props, a scatter that keeps the play clear; merged per arena
     lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)
   controller/
     controller.js         the phone UI (garage, roll, quiz, vote, shop, pit wall…): renders the host's "view"

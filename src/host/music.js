@@ -86,6 +86,8 @@ let nextTime = 0;
 let step = 0;
 let bar = 0;
 let noiseBuf = null;
+let ducked = false; // quieter while the race is paused
+const level = () => (enabled ? VOLUME * (ducked ? 0.35 : 1) : 0);
 
 function readPref() {
   try {
@@ -108,7 +110,7 @@ function ensure() {
   out = audioOut();
   if (!out) return false;
   bus = out.ctx.createGain();
-  bus.gain.value = enabled ? VOLUME : 0;
+  bus.gain.value = level();
   // A gentle low-pass keeps the chiptune voices soft.
   const tone = out.ctx.createBiquadFilter();
   tone.type = 'lowpass';
@@ -282,7 +284,7 @@ export const music = {
     enabled = !!on;
     savePref();
     if (enabled) {
-      if (bus) fade(VOLUME);
+      if (bus) fade(level());
       if (started) this.start();
     } else {
       fade(0);
@@ -293,6 +295,12 @@ export const music = {
 
   get enabled() {
     return enabled;
+  },
+
+  /** Play on quietly (a paused race) or at the normal level again. */
+  duck(on) {
+    ducked = !!on;
+    if (enabled && bus) fade(level());
   },
 };
 

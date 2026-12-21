@@ -3,6 +3,7 @@ import { makeScene, rankBy, makeConfetti, makeParticles, addGrass, textSign } fr
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -229,7 +230,10 @@ class RacingLine {
     this.scene = scene;
     this.camera = camera;
     lights.sun.position.set(-20, 40, 10);
-    if (!ctx.sim) addGrass(scene);
+    if (!ctx.sim) {
+      addGrass(scene);
+      dressCircuit(scene);
+    }
     this.set = new THREE.Group();
     scene.add(this.set);
     this.confetti = makeConfetti(scene);
@@ -248,7 +252,9 @@ class RacingLine {
   buildSet(corner) {
     for (const o of [...this.set.children]) this.set.remove(o);
     this.ghosts = [];
+    this.setArena?.drop();
     if (this.ctx.sim) return;
+    this.setArena = dressCorner(this.scene, this.set, corner);
     const strip = (a, b, color, y) => {
       const pos = [];
       for (let i = 0; i < a.length - 1; i++) {
@@ -527,6 +533,38 @@ class RacingLine {
   dispose() {
     this.offAnim?.();
   }
+}
+
+/**
+ * The circuit around the 64 m square, seen from the helicopter: the pit building, a grandstand
+ * and team tents along the top, farmland, a pond and woods down the sides.
+ */
+function dressCircuit(scene) {
+  const A = new Arena(scene, { seed: 17 });
+  const H = BOX / 2 + 3;
+  A.keep(0, 0, 0);
+  const outside = (x, z, r) => Math.abs(x) > H + r || Math.abs(z) > H + r;
+  A.pitBuilding(-17, -H - 1.5, 0, 1, { len: 30, h: 4.6 });
+  A.stand(14, -H - 1.5, 0, 1, 18);
+  A.tent(31, -H - 3, -0.3, 1, { w: 4.4, d: 4 }).tent(37, -H - 6, -0.6, 1, { w: 4, d: 3.6, color: '#4b86c7' });
+  A.flag(1.5, -H - 1).flag(-34, -H - 1.5, { color: '#f0c34a' }).flag(25, -H - 1, { color: '#4b86c7' });
+  // farmland and woods down the sides
+  A.field(-52, -16, 0.1, { w: 14, d: 22 }).field(-50, 12, -0.08, { w: 12, d: 18, crop: '#e6c35c' });
+  A.barn(-46, 32, 1, -1).silo(-40, 30).haybale(-44, -2).haybale(-41.5, -5);
+  for (const [x, z] of [[-57, 3], [-55, 6], [-59, 8]]) A.sheep(x, z);
+  A.pond(50, 8, { rx: 7, rz: 5 }).windmill(47, -18, -1, 1);
+  A.scatter({ x0: -95, x1: 95, z0: -80, z1: 60, density: 1.1, flowers: 30, free: outside });
+  A.done();
+}
+
+/** Trees, bushes and flowers in the square, well clear of this corner's gravel. */
+function dressCorner(scene, set, corner) {
+  const A = new Arena(scene, { seed: corner.centre.length + 3, root: set });
+  const pts = corner.centre.filter((_, i) => i % 3 === 0);
+  const clear = WIDTH / 2 + 8.5;
+  const far = (x, z, r) => pts.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > (clear + r) ** 2);
+  A.scatter({ x0: -BOX / 2 + 1.5, x1: BOX / 2 - 1.5, z0: -BOX / 2 + 1.5, z1: BOX / 2 - 1.5, density: 0.9, mix: [0.45, 0.4, 0.15], flowers: 24, free: far });
+  return A.done();
 }
 
 const CORNER_EMPTY = { outer: [[0.4, 1], [0.4, 0]], inner: [[0.6, 1], [0.6, 0]], start: [[0.4, 1], [0.6, 1]], finish: [[0.4, 0], [0.6, 0]] };

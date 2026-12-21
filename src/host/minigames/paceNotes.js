@@ -4,6 +4,7 @@ import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { defaultCar } from '../../shared/constants.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -29,6 +30,31 @@ export const NOTES = [
  * out. Repeat the notes on your phone's pad. Every stage is new and a note longer; a wrong note costs a
  * life. Last co-driver with lives left wins; ties go to the quickest fingers.
  */
+
+/** The stage scrolls past in TILES tiles of TILE metres each. */
+const TILE = 45;
+const TILES = 3;
+
+/**
+ * One stretch of the forest stage (local z from -TILE to 0): fans with flags on the banks, hay
+ * bales and rocks on the verges, a hut or a service tent, and the pines and birches thick
+ * behind them. Each tile is different; the stage loops through them.
+ */
+function dressTile(scene, tile, i) {
+  const A = new Arena(scene, { seed: 40 + i * 7, root: tile });
+  const R = A.R;
+  const side = i % 2 ? 1 : -1;
+  A.people(side * 6.8, -10 - R() * 6, { n: 8, spread: 1.6, fx: -side, fz: 0.3, flags: 0.5 });
+  A.people(-side * 7, -30 - R() * 6, { n: 7, spread: 1.5, fx: side, fz: 0.3, flags: 0.5 });
+  A.haybale(side * 5.3, -20).haybale(side * 5.6, -21.6).haybale(-side * 5.4, -40);
+  for (let k = 0; k < 6; k++) A.rock((R() < 0.5 ? -1 : 1) * (4.9 + R() * 1.2), -R() * TILE, { s: 0.35 + R() * 0.35 });
+  if (i === 0) A.house(-side * 14, -22, side, 0.3, { chimney: false });
+  if (i === 1) A.tent(-side * 12.5, -18, side, 0.4, { w: 4.4, d: 3.8 });
+  if (i === 2) A.flag(side * 6.2, -6, { color: '#f0c34a' }).flag(side * 6.2, -44, { h: 4 });
+  A.scatter({ x0: -27, x1: 27, z0: -TILE, z1: 0, density: 2.6, mix: [0.78, 0.17, 0.05], kinds: ['pine', 'pine', 'pine', 'birch', 'round'], flowers: 8, free: (x, z, r) => Math.abs(x) > 6.6 + r });
+  A.done();
+}
+
 class PaceNotes {
   constructor(ctx) {
     this.ctx = ctx;
@@ -100,41 +126,22 @@ class PaceNotes {
     grass.position.set(0, -0.02, -60);
     grass.receiveShadow = true;
     scene.add(grass);
-    // Pines and rocks that scroll past and wrap round
+    // The forest stage scrolls past in clay tiles that wrap round under the car.
     this.props = [];
     const trunk = new THREE.MeshStandardMaterial({ color: '#5b3f2a' });
-    const leaves = [new THREE.MeshStandardMaterial({ color: '#2f5d34', flatShading: true }), new THREE.MeshStandardMaterial({ color: '#3d6e3a', flatShading: true })];
-    for (let i = 0; i < 70; i++) {
-      const tree = new THREE.Group();
-      const h = 3 + Math.random() * 3;
-      const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 1, 6), trunk);
-      tr.position.y = 0.5;
-      tree.add(tr);
-      for (let k = 0; k < 3; k++) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.4 - k * 0.35, h / 2.2, 7), leaves[(i + k) % 2]);
-        cone.position.y = 1 + k * h * 0.25 + h * 0.2;
-        cone.castShadow = true;
-        tree.add(cone);
-      }
-      const side = i % 2 ? 1 : -1;
-      tree.position.set(side * (5 + Math.random() * 18), 0, -Math.random() * 130 + 5);
-      tree.userData.speed = 1;
-      scene.add(tree);
-      this.props.push(tree);
+    this.tiles = [];
+    for (let i = 0; i < TILES; i++) {
+      const tile = new THREE.Group();
+      dressTile(scene, tile, i);
+      tile.position.z = 10 - TILE * i;
+      scene.add(tile);
+      this.tiles.push(tile);
     }
-    const rockMat = new THREE.MeshStandardMaterial({ color: '#8a8580', flatShading: true });
-    for (let i = 0; i < 18; i++) {
-      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4 + Math.random() * 0.6, 0), rockMat);
-      r.position.set((i % 2 ? 1 : -1) * (4 + Math.random() * 3), 0.2, -Math.random() * 130 + 5);
-      scene.add(r);
-      this.props.push(r);
-    }
-    // distant hills
-    for (let i = 0; i < 7; i++) {
-      const hill = new THREE.Mesh(new THREE.ConeGeometry(18 + Math.random() * 10, 10 + Math.random() * 8, 6), new THREE.MeshStandardMaterial({ color: '#56794a', flatShading: true }));
-      hill.position.set(-70 + i * 24, 2, -125);
-      scene.add(hill);
-    }
+    // the far end of the valley
+    const far = new Arena(scene, { seed: 3 });
+    for (let i = 0; i < 6; i++) far.mountain(-90 + i * 36 + far.R() * 10, -165 - far.R() * 30, { r: 28 + far.R() * 14, h: 34 + far.R() * 24, snow: 0.3 });
+    for (let i = 0; i < 6; i++) far.hill(-60 + i * 24, -128 - far.R() * 8, { r: 16 + far.R() * 8, h: 7 + far.R() * 5, color: '#5f9e45' });
+    far.done();
     // Pace-note boards that pop up beside the road
     this.signs = NOTES.map((n) => {
       const s = textSign(n.icon, { w: 1.6, h: 1.6, bg: n.color, fg: '#ffffff', px: 256, font: '800 200px Saira, sans-serif' });
@@ -331,9 +338,9 @@ class PaceNotes {
     this.road.scroll += v * dt;
     if (this.roadTex) this.roadTex.offset.y = this.road.scroll / (140 / 12);
     if (this.props) {
-      for (const pr of this.props) {
-        pr.position.z += v * dt;
-        if (pr.position.z > 10) pr.position.z -= 135;
+      for (const tile of this.tiles) {
+        tile.position.z += v * dt;
+        if (tile.position.z - TILE > 10) tile.position.z -= TILE * TILES;
       }
       for (const s of this.liveSigns) s.position.z += v * dt;
       for (const s of this.liveSigns.filter((x) => x.position.z > 9)) this.scene.remove(s);

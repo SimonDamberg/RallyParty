@@ -21,16 +21,19 @@ async function startHost() {
         <div class="demo-dots"><i></i><i></i><i></i></div>
       </div>
     </div>`;
-  const [{ HostGame }, { preloadVehicles }, { loadWorld }] = await Promise.all([
+  const [{ HostGame }, { preloadVehicles }, { loadWorld }, { loadRace }] = await Promise.all([
     import('./host/game.js'),
     import('./host/world/vehicles.js'),
     import('./host/world/worlds/index.js'),
+    import('./host/resume.js'),
   ]);
   let saved = null;
   try {
     saved = localStorage.getItem('rallyparty-map');
   } catch {}
-  const [world] = await Promise.all([loadWorld(params.get('world') || saved), preloadVehicles()]);
+  // An unfinished race picks up in the world it was raced in.
+  const race = loadRace({ code: params.get('code'), demo: params.has('demo') });
+  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || saved), preloadVehicles()]);
   const game = new HostGame(app, world);
   await game.open();
   if (params.has('lab')) {

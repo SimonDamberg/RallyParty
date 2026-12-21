@@ -7,6 +7,8 @@ import { checkerTexture } from '../world/textures.js';
 import { Flora } from '../world/worlds/flora.js';
 import { sceneryTime } from '../world/scenery/textures.js';
 import { HillCar, makeTerrain, VEHICLE_PHYS, wrap } from './hillPhysics.js';
+import { Arena } from './arena.js';
+import * as P from '../world/clay/props.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -93,7 +95,8 @@ class HillClimb {
       const zc = -i * LANE;
       zs.push(zc + 0.85, zc + 0.55, zc - 0.55, zc - 0.85);
     }
-    zs.push(this.zBack, this.zBack - 1.2);
+    // the hillside carries on behind the lanes, for the fans and the trees to stand on
+    zs.push(this.zBack, this.zBack - 1.2, this.zBack - 6, this.zBack - 16);
     zs.sort((a, b) => b - a);
     const pos = [];
     const col = [];
@@ -175,42 +178,9 @@ class HillClimb {
     far.rotation.x = -Math.PI / 2;
     far.position.set(ter.length / 2, base - 1, -500);
     scene.add(far);
-    // Mountains behind
-    const rock = new THREE.MeshStandardMaterial({ color: '#8d93a0', flatShading: true, roughness: 1 });
-    const snow = new THREE.MeshStandardMaterial({ color: '#f3f5f8', flatShading: true, roughness: 0.9 });
-    for (let i = 0; i < 14; i++) {
-      const hgt = 60 + Math.random() * 80;
-      const m = new THREE.Mesh(new THREE.ConeGeometry(hgt * 0.9, hgt, 6), rock);
-      const x = -120 + i * ((ter.length + 300) / 13) + Math.random() * 30;
-      m.position.set(x, base + hgt / 2 - 2, -230 - Math.random() * 120);
-      m.rotation.y = Math.random() * 3;
-      scene.add(m);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(hgt * 0.32, hgt * 0.36, 6), snow);
-      cap.position.set(x, base + hgt - hgt * 0.18 - 2, m.position.z);
-      cap.rotation.y = m.rotation.y;
-      scene.add(cap);
-    }
-    // Trees and tufts behind the lanes
+    this.dress(hOf, base);
+    // Tufts along the edges
     const flora = new Flora({ grass: { base: '#3d7a2c', tip: '#a6cf5e' }, seed: 31 });
-    const trunk = new THREE.MeshStandardMaterial({ color: '#6b4a2f', roughness: 0.9 });
-    const leaf = new THREE.MeshStandardMaterial({ color: '#3f7f3a', flatShading: true, roughness: 0.9 });
-    const leaf2 = new THREE.MeshStandardMaterial({ color: '#4d9142', flatShading: true, roughness: 0.9 });
-    const tg = new THREE.ConeGeometry(1.4, 3.4, 7);
-    const trg = new THREE.CylinderGeometry(0.16, 0.22, 1.2, 6);
-    for (let x = -20; x < ter.length + 40; x += 5 + Math.random() * 7) {
-      const z = this.zBack - 2.5 - Math.random() * 6;
-      const y = hOf(x);
-      const s = 0.8 + Math.random() * 0.8;
-      const t = new THREE.Mesh(trg, trunk);
-      t.position.set(x, y + 0.6 * s, z);
-      t.scale.setScalar(s);
-      scene.add(t);
-      const l = new THREE.Mesh(tg, Math.random() < 0.5 ? leaf : leaf2);
-      l.position.set(x, y + (1.2 + 1.7) * s, z);
-      l.scale.setScalar(s);
-      l.castShadow = true;
-      scene.add(l);
-    }
     for (let x = -10; x < ter.length + 30; x += 1.2) {
       const zf = this.zFront - 0.25 - Math.random() * 0.4;
       if (Math.random() < 0.6 && !isPit(x)) flora.tuft(x, hOf(x), zf, 0.9);
@@ -257,6 +227,44 @@ class HillClimb {
       warn.position.set(p.x0 - 14, hOf(p.x0 - 14) + 1.3, this.zFront + 0.3);
       scene.add(warn);
     }
+  }
+
+  /**
+   * The hillside behind the lanes, all the way up: fans in groups with flags, the clay maps'
+   * trees, a cabin or two, hay bales and rocks; balloons over the valley, rolling hills and far mountains
+   * beyond it.
+   */
+  dress(hOf, base) {
+    const ter = this.terrain;
+    const A = new Arena(this.scene, { seed: 31 });
+    const back = this.zBack - 1.6;
+    const R = A.R;
+    const isPit = (x) => ter.pits.some((p) => x > p.x0 - 1.5 && x < p.x1 + 1.5);
+    // fans every 24 m or so, just behind the last lane; flags among them
+    for (let x = 4, k = 0; x < ter.length + 20; x += 20 + R() * 10, k++) {
+      if (isPit(x)) continue;
+      A.people(x, back - 1.2, { n: 7 + (k % 3), spread: 1.6, fx: 0, fz: 1, flags: 0.4, y: hOf(x) });
+    }
+    // trees, cabins, hay bales and rocks further up the bank
+    for (let x = -24; x < ter.length + 44; x += 3.5 + R() * 5) {
+      const z = back - 4 - R() * 9;
+      const y = hOf(x);
+      const roll = R();
+      A.lifted(y, () => {
+        if (roll < 0.62) A.tree(x, z, { kind: P.pick(R, ['pine', 'pine', 'round', 'birch', 'poplar']) });
+        else if (roll < 0.8) A.bush(x, z);
+        else if (roll < 0.9) A.rock(x, z);
+        else A.haybale(x, z);
+      });
+    }
+    for (const x of [ter.length * 0.3, ter.length * 0.72]) A.lifted(hOf(x), () => A.house(x, back - 7.5, 0, 1, { chimney: false }));
+    A.lifted(hOf(ter.length + 6), () => A.tent(ter.length + 6, back - 3.5, 0, 1, { w: 4.4, d: 3.8 }));
+    // the valley beyond: balloons, clouds and mountains
+    for (let i = 0; i < 4; i++) A.balloon(20 + i * (ter.length / 3.2), hOf(i * 80) + 16 + R() * 8, back - 40 - R() * 30, { s: 1.4 });
+    for (let i = 0; i < 10; i++) A.hill(-50 + i * ((ter.length + 100) / 9) + R() * 14, back - 55 - R() * 30, { r: 22 + R() * 14, h: 9 + R() * 8, y: base - 1 });
+    for (let i = 0; i < 9; i++) A.mountain(-70 + i * ((ter.length + 160) / 8) + R() * 20, back - 175 - R() * 50, { r: 48 + R() * 22, h: 38 + R() * 24, y: base - 1, color: '#97a2c2' });
+    A.clouds(10, { x0: -40, x1: ter.length + 60, z0: back - 90, z1: back - 50, y: [hOf(ter.length / 2) + 18, hOf(ter.length) + 30] });
+    A.done();
   }
 
   view() {

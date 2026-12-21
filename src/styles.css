@@ -463,6 +463,162 @@ body.host-mode {
 .host-tool.fullscreen.on .leave {
   display: inline;
 }
+/* The pause button turns into a play button while the race is paused. */
+.host-tool.pause[hidden],
+.demo-tool.pause[hidden] {
+  display: none;
+}
+.host-tool.pause .play,
+.host-tool.pause.on .bars,
+.demo-tool.pause .play,
+.demo-tool.pause.on .bars {
+  display: none;
+}
+.host-tool.pause.on .play,
+.demo-tool.pause.on .play {
+  display: inline;
+}
+.host-tool.pause.on,
+.demo-tool.pause.on {
+  background: var(--gold-400);
+  color: var(--carbon-900, #150f11);
+}
+.host-tool.pause .play,
+.demo-tool.pause .play {
+  fill: currentColor;
+}
+
+/* ---------- practice laps on the big screen (practice.js) ---------- */
+.practice-tag {
+  position: absolute;
+  left: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 20px 11px 16px;
+  background: var(--brand-600);
+  border-left: 6px solid var(--gold-400);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  animation: pop-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.practice-tag b {
+  font-size: 1.6em;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+.practice-tag span {
+  font-weight: 700;
+}
+.practice-tag small {
+  color: rgba(255, 255, 255, 0.72);
+}
+.practice-first {
+  color: var(--gold-400);
+}
+
+/* ---------- red flag: the race is paused (host and phones) ---------- */
+/* Everything stands still: timer bars, pulsing badges, Anna's bubbles (the card itself moves). */
+body.game-paused *:not(.pause-veil, .pause-veil *),
+body.game-paused *::before,
+body.game-paused *::after {
+  animation-play-state: paused !important;
+}
+body.game-paused .hud-top {
+  z-index: 3;
+}
+.pause-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(24, 6, 12, 0.5);
+  backdrop-filter: blur(3px) saturate(0.75);
+  pointer-events: auto;
+  animation: veil-in 0.25s ease-out;
+}
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+.pause-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: min(640px, 92vw);
+  padding: 24px 32px 24px 22px;
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--brand-600);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: pop-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes pop-in {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+.pause-fig {
+  flex: none;
+}
+.pause-card .kicker {
+  color: var(--brand-300);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.75em;
+}
+.pause-card h2 {
+  margin: 2px 0 6px;
+  font-size: 2.3em;
+  font-style: italic;
+  line-height: 1.05;
+}
+.pause-card p {
+  margin: 0 0 16px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.pause-card small {
+  display: block;
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+/* On a phone the card covers the whole controller, so nothing can be tapped by mistake. */
+body.pad-mode .pause-veil {
+  position: fixed;
+  z-index: 50;
+  padding: 16px;
+  background: rgba(24, 6, 12, 0.72);
+}
+body.pad-mode .pause-card {
+  flex-direction: column;
+  text-align: center;
+  gap: 8px;
+  padding: 22px 22px 18px;
+}
+body.pad-mode .pause-card h2 {
+  font-size: 1.9em;
+}
+body.pad-mode .pause-card p {
+  margin: 0;
+}
+@media (max-height: 520px) {
+  body.pad-mode .pause-card {
+    flex-direction: row;
+    text-align: left;
+    gap: 16px;
+  }
+}
+
 /* The big screen hides the mouse pointer when nobody moves it. */
 body.idle-cursor,
 body.idle-cursor * {
@@ -942,6 +1098,57 @@ body.idle-cursor * {
 .rd.ok b {
   color: var(--flag-green);
 }
+/* The big screen came back to an unfinished race (resume.js). */
+.resume {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+  max-width: 720px;
+}
+.resume .anna-says-fig {
+  flex: none;
+}
+.resume h2 {
+  margin: 2px 0 4px;
+  font-size: 2.2em;
+  font-style: italic;
+}
+.resume .kicker {
+  color: var(--brand-300);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.75em;
+}
+.resume-where {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+}
+.resume-drivers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+.resume-join b {
+  color: var(--gold-400);
+  letter-spacing: 0.1em;
+}
+.resume-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.resume-status {
+  min-height: 1.3em;
+  margin: 10px 0 0;
+}
+@media (max-width: 760px) {
+  .resume .anna-says-fig {
+    display: none;
+  }
+}
 .results {
   min-width: min(600px, 80vw);
 }
@@ -1130,6 +1337,37 @@ body.pad-mode {
 }
 .pad-head[hidden] {
   display: none;
+}
+/* A practice lap (practice.js): nothing counts, and the phone says so. */
+.pad-head {
+  position: relative;
+}
+.pad-head.practice::after {
+  content: 'PRACTICE';
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--gold-400);
+  color: var(--carbon-900, #150f11);
+  font-weight: 800;
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  z-index: 3;
+  pointer-events: none;
+}
+.practice-note {
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(232, 183, 48, 0.16);
+  color: var(--gold-400);
+  font-weight: 700;
+  text-align: center;
 }
 .me-name {
   font-weight: 800;

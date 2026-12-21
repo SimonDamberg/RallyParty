@@ -3,6 +3,7 @@ import { makeScene, rankBy, makeConfetti, makeParticles, makeShake, textSign, ad
 import { createCar, makeLabel } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -144,6 +145,34 @@ class TowTug {
     pole.position.y = 0;
     this.flag.add(flag, pole);
     scene.add(this.flag);
+    this.dress();
+  }
+
+  /**
+   * Behind the tyre wall: grandstands and team tents watching the tug, trees, hills and
+   * balloons further back. In front only low bushes and flowers, so the rig stays in view.
+   */
+  dress() {
+    const A = new Arena(this.scene, { seed: 33 });
+    A.keep(16, -9, 2.8);
+    for (let x = -22; x <= 22; x += 3) A.keep(x, -7.5, 1.2);
+    A.stand(-13, -11.5, 0, 1, 16).stand(6, -12, 0, 1, 14);
+    A.tent(-29.5, -11, 0.3, 1, { w: 4.4, d: 3.8 }).tent(25.5, -12, -0.25, 1, { w: 4.2, d: 3.6, color: '#4b86c7' });
+    A.flag(-22.5, -10).flag(14, -12.6, { color: '#f0c34a' }).flag(31, -10.5, { color: '#4b86c7' });
+    A.people(-36, -9.5, { n: 8, spread: 2, fx: 0.4, fz: 1, flags: 0.4 }).people(21, -10.4, { n: 6, spread: 1.6, fx: -0.2, fz: 1 });
+    A.banner(-41, -7, 0.3, 1, { text: 'TOW TUG', w: 7, h: 1.2 }).banner(38, -7.5, -0.3, 1, { text: 'RALLYPARTY', w: 7, h: 1.2, bg: '#3a3236' });
+    A.balloon(-28, 18, -52).balloon(23, 22, -66, { s: 0.9 });
+    A.windmill(-50, -38, 1, 1).barn(46, -42, -1, 1);
+    A.scatter({ x0: -85, x1: 85, z0: -95, z1: -20, density: 1, hills: 5, flowers: 14 });
+    // the camera sees only a couple of metres of grass in front of the pads (z 7): keep it low
+    for (let x = -46; x < 46; x += 1.4 + A.R() * 1.5) {
+      const z = 7.6 + A.R() * 1.5;
+      if (A.R() < 0.55) A.flowers(x, z, { n: 4, spread: 0.55 });
+      else A.tuft(x, z, { s: 1 + A.R() * 0.6 });
+    }
+    A.scatter({ x0: -48, x1: 48, z0: 9.5, z1: 32, density: 0.5, mix: [0, 0.8, 0.2], flowers: 24 });
+    A.clouds(6, { x0: -95, x1: 95, z0: -130, z1: -60, y: [17, 27] });
+    A.done();
   }
 
   /** Build the vehicles for this round: the truck on the right, the crew chain on the left. */

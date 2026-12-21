@@ -165,7 +165,9 @@ export function clayMinigame(scene, engine) {
   };
   apply();
   let t = 0;
-  return engine.onUpdate((dt) => {
+  return engine.onUpdate((dt, time) => {
+    // The arena's moving dressing (arena.js): windmill sails, balloons, flags, cheering crowds.
+    for (const fn of scene.userData.updaters || []) fn(dt, time);
     t += dt;
     if (t < 0.2) return;
     t = 0;

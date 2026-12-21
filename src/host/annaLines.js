@@ -97,6 +97,22 @@ const LINES = {
     'What a Grand Prix. Press Race again for another one!',
     'Tack för idag! That means thanks for today.',
   ],
+  practice: [
+    'New one! Have a practice lap first. Nothing counts.',
+    'Never played {name}? Try it out. I am not counting. Yet.',
+    'Practice lap! Press everything. Break nothing.',
+  ],
+  resumeOffer: [
+    'Oh! We were in the middle of a race. Shall we carry on?',
+    'I saved the race for you. Phones, find your way back!',
+    'The big screen blinked. I did not. Your race is right here.',
+  ],
+  resumed: [
+    'Where were we? Ah yes: {name} was about to roll!',
+    'Back on track! {name}, it is your turn.',
+    'Everyone back in the cars. {name} rolls next!',
+  ],
+  resumedMinigame: ['Back on track! Minigame time.', 'Where were we? A minigame, I believe!'],
 };
 
 // Anna's one-line pitch for each minigame in the vote.

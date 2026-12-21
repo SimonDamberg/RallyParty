@@ -114,6 +114,11 @@ export class Engine {
     this.time = 0;
     this.timeScale = Number(params.get('speed')) || 1;
     this._last = performance.now();
+    // While paused, game time stands still: no updater runs, so every wait, tween and
+    // minigame freezes where it is, and the frozen picture keeps being drawn.
+    this.paused = false;
+    this._pausedMs = 0;
+    this._pausedAt = 0;
 
     this._resize = () => this.resize();
     window.addEventListener('resize', this._resize);
@@ -132,6 +137,7 @@ export class Engine {
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
     this.updateCamera();
+    this._redraw = true;
   }
 
   /** Device pixels per CSS pixel for the 3D view: within the pixel budget, times the adaptive quality. */
@@ -251,6 +257,24 @@ export class Engine {
     if (post.envIntensity != null) scene.environmentIntensity = post.envIntensity;
   }
 
+  /** Freeze (or unfreeze) game time. */
+  pause(on) {
+    if (!!on === this.paused) return;
+    const now = performance.now();
+    this.paused = !!on;
+    if (on) this._pausedAt = now;
+    else this._pausedMs += now - this._pausedAt;
+  }
+
+  /**
+   * Real milliseconds since the page loaded, leaving out pauses: the clock for timeouts that
+   * people wait out (a phone that doesn't answer), which must not run on while paused.
+   */
+  liveMs() {
+    const now = performance.now();
+    return now - this._pausedMs - (this.paused ? now - this._pausedAt : 0);
+  }
+
   /** Register fn(dt, time). Returns an unsubscribe function. */
   onUpdate(fn) {
     this.updaters.add(fn);
@@ -260,11 +284,19 @@ export class Engine {
   _frame() {
     const now = performance.now();
     const ms = now - this._last;
-    const dt = Math.min(0.05, ms / 1000) * this.timeScale;
     this._last = now;
-    if (ADAPTIVE) this.adapt(ms);
-    this.time += dt;
-    for (const fn of [...this.updaters]) fn(dt, this.time);
+    if (this.paused) {
+      // A paused race is a still picture: draw it again now and then (and after a resize),
+      // not sixty times a second, so a long break doesn't keep the laptop's fans going.
+      if (now - (this._drawnAt || 0) < 500 && !this._redraw) return;
+    } else {
+      const dt = Math.min(0.05, ms / 1000) * this.timeScale;
+      if (ADAPTIVE) this.adapt(ms);
+      this.time += dt;
+      for (const fn of [...this.updaters]) fn(dt, this.time);
+    }
+    this._drawnAt = now;
+    this._redraw = false;
     if ((this.scene.userData.post?.version ?? 0) !== this._postVersion) this.applyPost();
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
@@ -359,6 +391,34 @@ export function addSky(
   scene.background = new THREE.Color(horizon);
   if (fog) scene.fog = new THREE.Fog(horizon, fog[0], fog[1]);
   return dome;
+}
+
+/**
+ * Free the GPU memory of a scene we no longer show: its geometry, textures, instance buffers
+ * and baked environment. Anything shared with another scene is simply uploaded again when
+ * that scene next draws it. Pass `materials: false` to keep the materials (and so their
+ * shader programs, which the board shares with the minigames) alive.
+ */
+export function disposeScene(scene, { materials = true } = {}) {
+  const seen = new Set();
+  const free = (x) => {
+    if (x && !seen.has(x)) {
+      seen.add(x);
+      x.dispose?.();
+    }
+  };
+  scene.traverse((o) => {
+    free(o.geometry);
+    if (o.isInstancedMesh) free(o);
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m) continue;
+      for (const v of Object.values(m)) if (v?.isTexture) free(v);
+      for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) free(u.value);
+      if (materials) free(m);
+    }
+  });
+  if (scene.background?.isTexture) free(scene.background);
+  free(scene.userData.envTexture);
 }
 
 export function lerp(a, b, t) {

@@ -3,6 +3,7 @@ import { makeScene, rankBy, makeConfetti, makeParticles, makeShake, chipsHud } f
 import { createCar } from '../world/car.js';
 import { palette } from '../../shared/palette.js';
 import { kerbTexture } from '../world/textures.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -183,6 +184,8 @@ class TurntableTumble {
       scene.add(b);
       this.buoys.push(b);
     }
+
+    this.dress();
 
     // The turntable: a texture painted once across the whole deck, cut into rings
     const deck = deckTexture(this.R0, this.rings.length);
@@ -601,6 +604,26 @@ class TurntableTumble {
       m.rotation.z += 0.05;
     }
     if (m.userData.state) m.userData.state.moving = c.alive && !c.falling ? c.moving || 0 : 0;
+  }
+
+  /**
+   * The harbour: a grandstand and fans along the pier's edge, flags; islets with trees and
+   * sailing boats out on the water, all clear of the buoys.
+   */
+  dress() {
+    const A = new Arena(this.scene, { seed: 23 });
+    const SEA = -2.4;
+    const PIER = -0.6; // top of the pier
+    A.stand(-6, -23.6, 0, 1, 16, { y: PIER });
+    for (const [x, n] of [[-30, 8], [11, 7], [27, 9]]) A.people(x, -24.2, { n, spread: 2.2, fx: 0, fz: 1, flags: 0.45, y: PIER });
+    for (const x of [-40, -19, 4, 20, 38]) A.flag(x, -23.6, { y: PIER, h: 4.2, color: x > 0 ? '#f0c34a' : null });
+    // Islets sit above the swell (it heaves ±0.45) and keep still; buoys ring the deck at ~17 m.
+    for (const [x, z, r, trees] of [[-25, -15, 3.4, 2], [-21.5, -4.5, 2.4, 1], [21, -16.5, 2.4, 1], [-33, 8, 4, 3], [27, 6, 3, 2]]) A.islet(x, SEA + 0.45, z, { r, trees, top: '#86cf5a', side: '#c98153', bob: 0 });
+    for (const [x, z, sail] of [[8.5, -20.5, true], [-16.5, -20, true], [-19.5, 5.5, false], [21, 15, true], [-29, -25, false]]) A.boat(x, z, { y: SEA, sail });
+    A.lifted(SEA, () => {
+      for (const [x, z, s] of [[-30, -6, 1.5], [-31.4, -4.6, 0.9], [27.5, -3.5, 1.3], [-8, -21.5, 0.8], [16, 9.5, 0.9]]) A.rock(x, z, { s, color: '#8d8579', sink: 0.1 });
+    });
+    A.done();
   }
 
   placeCamera(k, dt = 0) {

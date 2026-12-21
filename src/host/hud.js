@@ -28,6 +28,7 @@ export function ordinal(n) {
 const wordmark = `<span class="wordmark"><i></i>RALLY<b>PARTY</b></span>`;
 const SPEAKER = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg>`;
 const NOTE_ICON = `<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg>`;
+const PAUSE_ICON = `<svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="M7 4.5v15l12-7.5z"/></svg>`;
 const FULLSCREEN_ICON = `<svg viewBox="0 0 24 24"><path class="enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="leave" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
@@ -70,16 +71,18 @@ export class Hud {
   // --- sound ----------------------------------------------------------------------
 
   /** Sound, music and full-screen switches in the top bar (the big screen; the demo page has its own). */
-  audioTools({ onSound, onMusic, onFullscreen = null }) {
+  audioTools({ onSound, onMusic, onFullscreen = null, onPause = null }) {
     const box = document.createElement('div');
     box.className = 'host-tools';
     box.innerHTML = `
       <button class="host-unlock" hidden title="Browsers keep a page quiet until you click it">${SPEAKER}<span>Click for sound</span></button>
+      <button class="host-tool pause" hidden title="Pause the race (P)" aria-label="Pause">${PAUSE_ICON}</button>
       <button class="host-tool music" title="Music on/off (N)" aria-label="Music">${NOTE_ICON}</button>
       <button class="host-tool sound" title="Sound on/off (M)" aria-label="Sound">${SPEAKER}</button>
       ${onFullscreen ? `<button class="host-tool fullscreen" title="Full screen (F)" aria-label="Full screen">${FULLSCREEN_ICON}</button>` : ''}`;
     box.querySelector('.music').onclick = onMusic;
     box.querySelector('.sound').onclick = onSound;
+    box.querySelector('.pause').onclick = onPause;
     const fs = box.querySelector('.fullscreen');
     if (fs) {
       fs.onclick = onFullscreen;
@@ -96,6 +99,57 @@ export class Hud {
     box.querySelector('.sound').classList.toggle('off', !sound);
     box.querySelector('.music').classList.toggle('off', !music);
     box.querySelector('.host-unlock').hidden = !(locked && sound);
+  }
+
+  /** "Practice" in the corner while a practice lap runs, with the seconds left (practice.js). */
+  practiceTag(on, { left = 0, skip = false } = {}) {
+    let el = this.el.practice;
+    if (!on) {
+      el?.remove();
+      this.el.practice = null;
+      return;
+    }
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'practice-tag';
+      this.root.append(el);
+      this.el.practice = el;
+    }
+    const html = `<b>PRACTICE</b><span>Nothing counts · ${Math.max(0, Math.ceil(left))} s</span>${skip ? '<small><kbd>Space</kbd> to skip</small>' : ''}`;
+    if (html !== el._html) el.innerHTML = el._html = html;
+  }
+
+  /** The pause button shows while a race is on (it turns into a play button while paused). */
+  setPausable(can, paused) {
+    const btn = this.el.tools?.querySelector('.pause');
+    if (!btn) return;
+    btn.hidden = !can;
+    btn.classList.toggle('on', !!paused);
+    btn.title = paused ? 'Carry on (P)' : 'Pause the race (P)';
+    btn.setAttribute('aria-label', paused ? 'Carry on' : 'Pause');
+  }
+
+  /** The race is on hold: a card over the frozen picture, with a button to carry on. */
+  pauseCard(on, { onResume, hint = 'or press P' } = {}) {
+    this.el.pause?.remove();
+    this.el.pause = null;
+    if (!on) return;
+    const el = document.createElement('div');
+    el.className = 'pause-veil';
+    el.innerHTML = `
+      <div class="pause-card">
+        <div class="pause-fig">${annaSvg({ pose: 'wave', width: 110 })}</div>
+        <div class="pause-text">
+          <div class="kicker">Boten Anna called a red flag</div>
+          <h2>Race paused</h2>
+          <p>Every car, timer and minigame is frozen, and the phones wait too.</p>
+          <button class="btn gold big pause-go">Carry on</button>
+          ${hint ? `<small>${esc(hint)}</small>` : ''}
+        </div>
+      </div>`;
+    el.querySelector('.pause-go').onclick = onResume;
+    this.root.append(el);
+    this.el.pause = el;
   }
 
   // --- Boten Anna, the race director ------------------------------------------
@@ -375,11 +429,11 @@ export class Hud {
     if (loading) panel.querySelector('.start').disabled = true;
   }
 
-  minigameIntro(def, players, hint = 'Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now') {
+  minigameIntro(def, players, hint = 'Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now', { practice = false } = {}) {
     this.showPanel(
       `
       <div class="mg-intro">
-        <div class="kicker">Minigame</div>
+        <div class="kicker">Minigame${practice ? ' · <b class="practice-first">practice lap first</b>' : ''}</div>
         <h1>${esc(def.name)}</h1>
         <div class="anna-says">
           <div class="anna-says-fig">${annaSvg({ pose: 'present', width: 130, talking: true })}</div>
@@ -577,10 +631,14 @@ export class Hud {
     clearInterval(this._pwTick);
     clearTimeout(this._pwT);
     if (!b.locked && b.left > 0) {
-      const until = performance.now() + b.left * 1000;
+      let until = performance.now() + b.left * 1000;
+      let last = performance.now();
       this._pwTick = setInterval(() => {
+        const now = performance.now();
+        if (document.body.classList.contains('game-paused')) until += now - last; // the clock stops while paused
+        last = now;
         const n = el.querySelector('.pw-left');
-        if (n) n.textContent = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+        if (n) n.textContent = Math.max(0, Math.ceil((until - now) / 1000));
         else clearInterval(this._pwTick);
       }, 200);
     }

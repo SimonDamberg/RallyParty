@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeScene, rankBy, addGrass, addBoards, makeConfetti, makeParticles, textSign } from './common.js';
-import { addScenery } from './scenery.js';
+import { Arena } from './arena.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -57,7 +57,7 @@ class MarshalSays {
       scene.add(box);
     }
     addBoards(scene, { z: -16, from: -26, to: 26, words: ['RALLYPARTY', 'FLAG MARSHALS', 'GRAND PRIX', 'SAFETY FIRST'] });
-    addScenery(scene, { x0: -70, x1: 70, z0: -85, z1: -19, hills: 5, seed: 6 });
+    if (!ctx.sim) this.dress(width);
 
     // Marshal post: a white tower with an orange rail, the marshal on top
     const white = new THREE.MeshStandardMaterial({ color: '#efe9e2', roughness: 0.7 });
@@ -122,6 +122,29 @@ class MarshalSays {
     this.causes = { trick: 0, wrong: 0, late: 0, slow: 0, not: 0 };
     this.duelCalls = 0;
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
+  }
+
+  /**
+   * Grandstands behind the boards on either side of the MARSHAL SAYS board, tents and fans down
+   * the sides of the grid, trees, hills and balloons beyond.
+   */
+  dress(width) {
+    const W = width / 2;
+    const A = new Arena(this.scene, { seed: 6 });
+    for (let x = -26; x <= 26; x += 3) A.keep(x, -16, 1.2);
+    A.stand(-13.5, -19.5, 0, 1, 16).stand(13.5, -19.5, 0, 1, 16);
+    for (const sx of [-1, 1]) {
+      A.tent(sx * (W + 4), -12.5, -sx * 0.5, 1, { w: 4.2, d: 3.6, color: sx < 0 ? null : '#4b86c7' });
+      A.people(sx * (W + 3), -6.5, { n: 8, spread: 1.8, fx: -sx, fz: 0.3, flags: 0.4 });
+      A.flag(sx * (W + 1.4), -9.5, { color: sx < 0 ? '#f0c34a' : null }).flag(sx * (W + 1.4), 2.5);
+      A.tyres(sx * (W + 1.8), -2.5, { n: 3, cluster: 2, band: '#e4503f' });
+    }
+    A.balloon(-24, 17, -60).balloon(28, 21, -74, { s: 0.9 });
+    A.windmill(-40, -40, 1, 1);
+    A.scatter({ x0: -75, x1: 75, z0: -90, z1: -18, density: 1, hills: 5, flowers: 14 });
+    A.scatter({ x0: -45, x1: 45, z0: -16, z1: 12, density: 0.7, flowers: 16, free: (x, z, r) => Math.abs(x) > W + 6 + r });
+    A.clouds(6, { x0: -90, x1: 90, z0: -130, z1: -60, y: [16, 26] });
+    A.done();
   }
 
   slotX(i) {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeScene, rankBy, addGrass, addBoards } from './common.js';
-import { addScenery } from './scenery.js';
+import { Arena } from './arena.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -71,7 +71,7 @@ class DragRace {
       }
     }
     addBoards(scene, { z: -width / 2 - 4, from: -12, to: LENGTH + 20 });
-    addScenery(scene, { x0: -40, x1: LENGTH + 60, z0: -width / 2 - 60, z1: -width / 2 - 7, hills: 6, seed: 9 });
+    if (!ctx.sim) this.dress(width);
 
     // Finish gantry
     const gantry = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });
@@ -142,6 +142,28 @@ class DragRace {
   laneZ(i) {
     const n = this.ctx.players.length;
     return (i - (n - 1) / 2) * LANE;
+  }
+
+  /**
+   * Grandstands behind the boards all the way down the strip, team tents and flags between
+   * them, fans behind the near kerb, trees, hills and balloons beyond.
+   */
+  dress(width) {
+    const W = width / 2;
+    const A = new Arena(this.scene, { seed: 9 });
+    for (let x = -12; x <= LENGTH + 20; x += 3) A.keep(x, -W - 4, 1.2);
+    for (const x of [5, 25, 45]) A.stand(x, -W - 7.5, 0, 1, 16);
+    A.tent(-9, -W - 7.5, 0.2, 1, { w: 4.4, d: 3.8 }).tent(LENGTH + 4, -W - 8, -0.2, 1, { w: 4.4, d: 3.8, color: '#4b86c7' });
+    for (const x of [15, 35, 55]) A.flag(x, -W - 6.2, { color: x === 35 ? '#f0c34a' : null, h: 6 });
+    // the near side: fans behind the kerb, tyre stacks at the start
+    for (const x of [-6, 12, 30, 48, 66]) A.people(x, W + 3.9, { n: 9, spread: 2, fx: 0, fz: -1, flags: 0.35 });
+    A.tyres(-11, W + 3.4, { n: 3, cluster: 3, band: '#e4503f' }).tyres(LENGTH + 12, W + 3.4, { n: 3, cluster: 2 });
+    A.balloon(-6, 18, -W - 52).balloon(38, 22, -W - 70, { s: 0.9 }).balloon(78, 19, -W - 58);
+    A.windmill(-30, -W - 34, 1, 1).barn(96, -W - 36, -1, 1);
+    A.scatter({ x0: -45, x1: LENGTH + 70, z0: -W - 70, z1: -W - 14.5, density: 0.9, hills: 6, flowers: 18 });
+    A.scatter({ x0: -45, x1: LENGTH + 70, z0: W + 7.5, z1: W + 22, density: 0.6, mix: [0.2, 0.6, 0.2], flowers: 24 });
+    A.clouds(7, { x0: -60, x1: LENGTH + 90, z0: -W - 120, z1: -W - 60, y: [17, 27] });
+    A.done();
   }
 
   setTree(k) {

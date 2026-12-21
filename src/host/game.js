@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Engine, shuffle } from './engine.js';
+import { Engine, shuffle, disposeScene } from './engine.js';
 import { Board, DiceBlock } from './world/board.js';
 import { createCar, faceTowards } from './world/car.js';
 import { BOARD_CAR_SCALE } from './world/board.js';
@@ -11,6 +11,8 @@ import { BOT_NAMES, BOT_LEVELS, botCar, botSkill, botChoice, botUsesItem } from 
 import { turnRules } from './turnRules.js';
 import { crowd } from './crowd.js';
 import { raceStats } from './raceStats.js';
+import { loadRace, clearRace, resumeRules } from './resume.js';
+import { practiceRules, sanitizePlayed } from './practice.js';
 import { isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
@@ -103,7 +105,7 @@ export class HostGame {
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && this.skipWait) {
+      if (e.code === 'Space' && this.skipWait && !this.paused) {
         e.preventDefault();
         this.skipWait();
       }
@@ -112,13 +114,20 @@ export class HostGame {
         if (this.phase === 'lobby' && !this.loadingWorld && this.players.some((p) => p.connected)) {
           initAudio();
           this.startGame();
+        } else if (this.phase === 'resume') {
+          initAudio();
+          this.carryOn();
         } else if (this.phase === 'gameover') this.backToLobby();
       }
       if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select')) return;
       if (e.key === 'm' || e.key === 'M') this.toggleSound();
       if (e.key === 'n' || e.key === 'N') this.toggleMusic();
       if ((e.key === 'f' || e.key === 'F') && !DEMO) toggleFullscreen();
+      if ((e.key === 'p' || e.key === 'P') && !e.repeat) this.togglePause();
     });
+    // A big screen that goes out of sight (another tab, the laptop's lid) stops drawing, so the
+    // race stops with it, properly paused: nobody's turn runs out meanwhile.
+    document.addEventListener('visibilitychange', () => document.hidden && this.canPause && this.togglePause(true));
     // Sound starts on the first click or key, and comes back whenever the browser pauses it.
     keepAudioAlive();
     music.start();
@@ -127,6 +136,7 @@ export class HostGame {
         onSound: () => this.toggleSound(),
         onMusic: () => this.toggleMusic(),
         onFullscreen: document.documentElement.requestFullscreen ? toggleFullscreen : null,
+        onPause: () => this.togglePause(),
       });
       // Nobody touches the big screen while everyone plays on their phones: keep it awake,
       // and keep the mouse pointer out of the picture.
@@ -150,14 +160,68 @@ export class HostGame {
   }
 
   // =========================================================================
+  // Pause
+
+  /** Where the game is (lobby, intro, turn, mgVote, mgIntro, minigame, mgResults, finale, gameover). */
+  get phase() {
+    return this._phase;
+  }
+
+  set phase(v) {
+    this._phase = v;
+    this.showPausable();
+  }
+
+  get paused() {
+    return this.engine.paused;
+  }
+
+  /** A race can be paused, from the formation lights to the podium. */
+  get canPause() {
+    return !!this._phase && !['lobby', 'resume', 'gameover'].includes(this._phase);
+  }
+
+  /**
+   * Red flag: freeze the race (P, or the pause button), or carry on. Game time stops, so
+   * every wait, tween, timer and minigame stays where it is; the phones show a paused card
+   * and what they send meanwhile is held back until the race carries on.
+   */
+  togglePause(on = !this.paused) {
+    if (on === this.paused || (on && !this.canPause)) return;
+    initAudio();
+    this.engine.pause(on);
+    document.body.classList.toggle('game-paused', on);
+    music.duck(on);
+    sfx.click();
+    this.hud.pauseCard(on, { onResume: () => this.togglePause(false), hint: DEMO ? '' : 'or press P' });
+    for (const p of this.players) if (p.connected && !p.bot) p.ch.send({ t: 'pause', on });
+    this.showPausable();
+    if (on) return;
+    // Carry on with what the phones sent while the race stood still, then with anyone who left.
+    const held = this._held || [];
+    this._held = [];
+    for (const [ch, msg] of held) this.onMessage(ch, msg);
+    for (const poll of this.polls.values()) poll.check();
+    this._checkReady?.();
+  }
+
+  /** The pause button on the big screen (and the demo page's) follows the game. */
+  showPausable() {
+    this.hud?.setPausable(this.canPause, this.paused);
+    if (IN_FRAME) window.parent.postMessage({ rally: 'pause', can: this.canPause, on: !!this.engine?.paused }, location.origin);
+  }
+
+  // =========================================================================
   // Networking
 
   async open() {
     const asked = params.get('code');
+    // An unfinished race saved in this browser (see resume.js): its world is already loaded.
+    const race = loadRace({ code: asked, demo: DEMO });
     // A reloaded big screen opens the same room again, so the phones find their own way back.
     let saved = null;
     try {
-      saved = !asked && sessionStorage.getItem('rallyparty-room');
+      saved = !asked && (race?.code || sessionStorage.getItem('rallyparty-room'));
     } catch {}
     for (let attempt = 0; attempt < 6 && !this.server; attempt++) {
       const code = asked || (saved && attempt < 3 ? saved : randomRoomCode());
@@ -183,7 +247,8 @@ export class HostGame {
       ch.on('close', () => this.onDisconnect(ch));
     });
     window.__rally = this; // handy for debugging from the console
-    this.showLobby();
+    if (race && race.world === this.board.world.info.id) this.offerResume(race);
+    else this.showLobby();
     // The demo page waits for the room before it connects the controller.
     if (IN_FRAME) window.parent.postMessage({ rally: 'host-ready', code: this.code }, location.origin);
   }
@@ -198,6 +263,8 @@ export class HostGame {
     if (msg.t === 'join') return this.handleJoin(ch, msg);
     const p = this.players.find((x) => x.ch === ch);
     if (!p) return;
+    // A paused race takes no moves: they wait until it carries on (reactions still fly).
+    if (this.paused && msg.t !== 'emote') return void (this._held ||= []).push([ch, msg]);
     switch (msg.t) {
       case 'car':
         if (this.phase === 'lobby') this.updateCar(p, msg.car);
@@ -266,7 +333,7 @@ export class HostGame {
         }
         break;
       default:
-        if (this.phase === 'minigame' && this.minigame) this.minigame.input(p, msg);
+        if ((this.phase === 'minigame' || this.phase === 'practice') && this.minigame) this.minigame.input(p, msg);
     }
   }
 
@@ -275,17 +342,24 @@ export class HostGame {
     let p = msg.pid && this.players.find((x) => x.id === msg.pid);
     // A different person on the same device (shared storage) must not take over a live player.
     if (p && p.connected && p.asked !== asked) p = null;
+    // A phone that lost its player id mid-race (a new tab, or the big screen came back in a new
+    // room) gets its car back by name, if that driver is away.
+    if (!p && this.phase !== 'lobby' && asked)
+      p = this.players.find((x) => !x.bot && !x.connected && (x.asked || x.name).toLowerCase() === asked.toLowerCase()) || null;
     if (p) {
       // Reconnecting phone (refresh, wake from sleep...)
       const old = p.ch;
       clearTimeout(p.dropTimer);
       p.ch = ch;
       p.connected = true;
+      p.played = sanitizePlayed([...(p.played || []), ...(msg.played || [])]);
       if (old && old !== ch) old.close();
       ch.send({ t: 'welcome', pid: p.id, code: this.code });
       this.sendView(p, p.view);
+      ch.send({ t: 'pause', on: this.paused });
       if (this.phase === 'lobby') this.refreshLobby();
       else this.refreshPlayers();
+      if (this.phase === 'resume') this.updateResume();
       this.hud.toast(`${esc(p.name)} is back!`);
       return;
     }
@@ -316,6 +390,7 @@ export class HostGame {
       connected: true,
       view: null,
       pending: null,
+      played: sanitizePlayed(msg.played), // the minigames this phone has played before (practice.js)
     };
     this.players.push(p);
     this.makeMesh(p);
@@ -399,12 +474,16 @@ export class HostGame {
     const p = this.players.find((x) => x.ch === ch);
     if (!p) return;
     p.connected = false;
-    p.disconnectedAt = Date.now();
-    if (this.phase === 'minigame') this.minigame?.input(p, { t: 'joy', x: 0, y: 0 });
-    // Don't keep everyone waiting on a phone that's gone: a vote, the quiz, a bet, the ready-up.
-    for (const poll of this.polls.values()) poll.check();
-    this._checkReady?.();
-    if (this.phase === 'lobby') {
+    p.disconnectedAt = this.engine.liveMs();
+    if (this.phase === 'minigame' || this.phase === 'practice') this.minigame?.input(p, { t: 'joy', x: 0, y: 0 });
+    // Don't keep everyone waiting on a phone that's gone: a vote, the quiz, a bet, the ready-up
+    // (while paused, that waits until the race carries on).
+    if (!this.paused) {
+      for (const poll of this.polls.values()) poll.check();
+      this._checkReady?.();
+    }
+    if (this.phase === 'resume') this.updateResume();
+    else if (this.phase === 'lobby') {
       this.refreshLobby();
       // A driver who closed the page leaves the grid after a while (and frees their paint).
       clearTimeout(p.dropTimer);
@@ -476,7 +555,7 @@ export class HostGame {
   /** Re-send current views (e.g. after coin changes) so phones show fresh stats. */
   refreshPlayers(activeId = this._activeId) {
     this._activeId = activeId;
-    this.hud.renderPlayers(this.players, activeId, { hidden: this.phase === 'lobby' });
+    this.hud.renderPlayers(this.players, activeId, { hidden: this.phase === 'lobby' || this.phase === 'resume' });
     for (const p of this.players) this.sendView(p, p.view);
   }
 
@@ -486,10 +565,12 @@ export class HostGame {
    */
   ask(p, view, { kinds, timeout = 45, auto = {}, bot = null, think = 0.7 }) {
     return new Promise((resolve) => {
-      const started = Date.now();
+      // Real time, but not while paused (see Engine.liveMs).
+      const clock = () => this.engine.liveMs();
+      const started = clock();
       const timer = setInterval(() => {
-        const waited = (Date.now() - started) / 1000;
-        const offlineFor = p.connected ? 0 : (Date.now() - Math.max(p.disconnectedAt || 0, started)) / 1000;
+        const waited = (clock() - started) / 1000;
+        const offlineFor = p.connected ? 0 : (clock() - Math.max(p.disconnectedAt || 0, started)) / 1000;
         if (waited > timeout || offlineFor > 6) {
           cancel();
           resolve({ ...auto, auto: true });
@@ -710,6 +791,7 @@ export class HostGame {
   }
 
   backToLobby() {
+    clearRace();
     if (this.podium) {
       this.podium.dispose();
       this.podium = null;
@@ -743,12 +825,15 @@ export class HostGame {
   // =========================================================================
   // Main game flow
 
-  async startGame() {
-    if (this.phase !== 'lobby') return;
-    const active = this.players.filter((p) => p.connected);
-    if (!active.length) return;
-    for (const p of this.players) if (!p.connected) this.board.scene.remove(p.mesh);
-    this.players = active;
+  /** Start the race from the lobby, or pick up a saved one (`resume`, from resume.js). */
+  async startGame(resume = null) {
+    if (this.phase !== (resume ? 'resume' : 'lobby')) return;
+    if (!resume) {
+      const active = this.players.filter((p) => p.connected);
+      if (!active.length) return;
+      for (const p of this.players) if (!p.connected) this.board.scene.remove(p.mesh);
+      this.players = active;
+    }
     this.phase = 'intro';
     if (this.demo) this.hud.el.chip.hidden = true;
     clearInterval(this._chat);
@@ -756,42 +841,54 @@ export class HostGame {
     this.hud.hidePanel();
     this.board.orbit = 0;
     try {
-      await this.runGame();
+      await this.runGame(resume);
     } catch (e) {
       console.error(e);
       this.hud.showPanel(`<h2>Oops, something broke</h2><pre>${esc(e.stack || e)}</pre>`);
     }
   }
 
-  async runGame() {
+  /**
+   * The race, start to finish. With `resume` (a race saved by checkpoint()), the drivers and
+   * board are already back as they were, and it picks up at the saved turn.
+   */
+  async runGame(resume = null) {
     const { engine, board, hud } = this;
-    this.round = 0;
-    for (const p of this.players) {
-      p.coins = START_COINS;
-      p.trophies = 0;
-      p.item = null;
-      p.turbo = false;
-      p.node = board.startNode;
-    }
-    this.resetStats();
+    const rounds = this.settings.rounds;
     this.awardResults = null;
-    this.arrangeOnNode(board.startNode, true);
+    if (!resume) {
+      this.round = 0;
+      this.order = null;
+      for (const p of this.players) {
+        p.coins = START_COINS;
+        p.trophies = 0;
+        p.item = null;
+        p.turbo = false;
+        p.node = board.startNode;
+      }
+      this.resetStats();
+      this.arrangeOnNode(board.startNode, true);
+    }
     this.refreshPlayers(null);
     // the world can follow the game (Uppsala NYE's clock counts down to midnight)
-    board.world.onRound?.(0, this.settings.rounds);
-    this.sendAll(() => ({ screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
+    board.world.onRound?.(resume ? Math.min(resume.round, rounds) : 0, rounds);
+    this.sendAll(() => (resume ? { screen: 'wait', title: 'Back on track!', text: 'Eyes on the big screen.' } : { screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
     music.mood('board');
 
     // Minigame rush: skip the board and play minigames back to back.
     if (this.mode.rush) {
-      for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
-        hud.setRound(this.round, this.settings.rounds);
-        board.world.onRound?.(this.round, this.settings.rounds);
+      if (resume) await this.welcomeBack(resume);
+      for (this.round = resume?.round ?? 1; this.round <= rounds; this.round++) {
+        hud.setRound(this.round, rounds);
+        board.world.onRound?.(this.round, rounds);
+        this.checkpoint(this.round, 0);
         await this.playMinigame();
         this.noteStandings();
       }
+      this.checkpoint(rounds + 1, 0);
       return this.finale();
     }
+    if (resume) return this.raceRounds(resume);
 
     // Formation: five red lights, then lights out and away we go
     board.lightsView();
@@ -841,25 +938,63 @@ export class HostGame {
     this.say('awardsIntro', {}, { pose: 'present' });
     await this.waitOrSkip(5.5);
     hud.hidePanel();
+    await this.raceRounds();
+  }
 
-    for (this.round = 1; this.round <= this.settings.rounds; this.round++) {
-      hud.setRound(this.round, this.settings.rounds, this.twistOn);
-      board.world.onRound?.(this.round, this.settings.rounds);
+  /**
+   * The rounds: everyone's turn, then a minigame. The race is saved (checkpoint) before every
+   * turn and every minigame, and a saved race (`resume`) picks up at its turn.
+   */
+  async raceRounds(resume = null) {
+    const { engine, board, hud } = this;
+    const rounds = this.settings.rounds;
+    if (resume) await this.welcomeBack(resume);
+    for (this.round = resume?.round ?? 1; this.round <= rounds; this.round++) {
+      // Picked up in the middle of this round. (Turn -1 was saved after the last minigame:
+      // this round starts from the top, with its banner and the twist.)
+      const back = resume && this.round === resume.round && resume.turn >= 0;
+      hud.setRound(this.round, rounds, this.twistOn);
+      board.world.onRound?.(this.round, rounds);
       board.overview();
-      const last = this.round === this.settings.rounds;
-      hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${this.settings.rounds}`);
-      if (last) this.say('finalLap', {}, { pose: 'cheer' });
-      else if (this.round === 1 || Math.random() < 0.5) this.say('round', { round: this.round, total: this.settings.rounds }, { pose: 'wave' });
-      sfx.go();
-      await engine.wait(1.8);
-      hud.hideBanner();
-      if (this.round === this.twistFrom) await this.finalLapTwist();
-      for (const p of this.order) await this.takeTurn(p);
+      if (!back) {
+        const last = this.round === rounds;
+        hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${rounds}`);
+        if (last) this.say('finalLap', {}, { pose: 'cheer' });
+        else if (this.round === 1 || Math.random() < 0.5) this.say('round', { round: this.round, total: rounds }, { pose: 'wave' });
+        sfx.go();
+        await engine.wait(1.8);
+        hud.hideBanner();
+        if (this.round === this.twistFrom) await this.finalLapTwist();
+      }
+      for (let i = back ? resume.turn : 0; i < this.order.length; i++) {
+        this.checkpoint(this.round, i);
+        await this.takeTurn(this.order[i]);
+      }
       this._activeId = null;
+      this.checkpoint(this.round, this.order.length);
       await this.playMinigame();
       this.noteStandings();
+      if (this.round < rounds) this.checkpoint(this.round + 1, -1);
     }
+    this.checkpoint(rounds + 1, 0);
     await this.finale();
+  }
+
+  /** A saved race picks up again: Anna says where we were. */
+  async welcomeBack(resume) {
+    const { engine, board, hud } = this;
+    const rounds = this.settings.rounds;
+    this.placeAnna('lights');
+    board.overview();
+    const next = resume.round <= rounds && !this.mode.rush ? this.order[Math.max(0, resume.turn)] : null;
+    hud.setRound(Math.min(resume.round, rounds), rounds, this.twistOn);
+    hud.banner('Back on track!', resume.round > rounds ? 'Only the podium is left' : `Round ${resume.round} of ${rounds}`);
+    if (next) this.say('resumed', { name: next.name }, { pose: 'present' });
+    else this.say('resumedMinigame', {}, { pose: 'present' });
+    sfx.go();
+    for (const p of this.players) p.mesh?.userData.cheer(0.8);
+    await engine.wait(2.2);
+    hud.hideBanner();
   }
 
   // --- a single player's turn ------------------------------------------------
@@ -1374,15 +1509,24 @@ export class HostGame {
       // floating text over a 3D point in the minigame scene
       float: (pos, html, color) => this.floatAt(pos, html, color),
     };
-    const mg = def.create(ctx);
-    const offClay = clayMinigame(mg.scene, engine); // the clay maps' look, in every minigame
+    // A minigame most of the drivers have never played gets a practice lap first (practice.js),
+    // on a throwaway copy: the real one is built once the practice is over.
+    let practice = null;
+    if (this.needsPractice(def))
+      try {
+        practice = this.practiceCopy(def, ctx);
+      } catch (e) {
+        console.warn(`${def.id}: no practice`, e);
+      }
+    let mg = practice ? practice.mg : def.create(ctx);
+    let offClay = practice ? () => {} : clayMinigame(mg.scene, engine); // the clay maps' look, in every minigame
     engine.setView(mg.scene, mg.camera);
     hud.renderPlayers(this.players, null, { hidden: true });
 
     // Intro & ready-up
     this.phase = 'mgIntro';
     for (const p of this.players) p.ready = !p.connected;
-    hud.minigameIntro(def, this.players, this.demo ? 'Tap <b>Ready</b> on your controller' : undefined);
+    hud.minigameIntro(def, this.players, this.demo ? 'Tap <b>Ready</b> on your controller' : undefined, { practice: !!practice });
     // Bots read the rules for a moment too.
     for (const p of this.players.filter((x) => x.bot))
       engine.wait(0.8 + Math.random() * 2).then(() => {
@@ -1392,19 +1536,34 @@ export class HostGame {
         this._checkReady?.();
       });
     const pad = mg.view(this.players[0])?.controls; // lets the demo page size the controller early
-    this.sendAll((p) => ({ screen: 'mgIntro', name: def.name, howTo: def.howTo, controls: def.controlsText, pad, ready: p.ready }));
+    this.sendAll((p) => ({ screen: 'mgIntro', name: def.name, howTo: def.howTo, controls: def.controlsText, pad, ready: p.ready, practice: !!practice }));
     await new Promise((resolve) => {
       const done = () => {
-        clearTimeout(timer);
+        clearInterval(timer);
         this._checkReady = this.skipWait = null;
         resolve();
       };
-      const timer = setTimeout(done, 30000);
+      // Nobody waits more than half a minute for a phone (not counting a pause).
+      const until = engine.liveMs() + 30000;
+      const timer = setInterval(() => engine.liveMs() > until && done(), 250);
       this._checkReady = () => this.players.every((p) => p.ready || !p.connected) && done();
       this.skipWait = done;
       this._checkReady();
     });
     hud.hidePanel();
+
+    if (practice) {
+      await this.practiceRun(def, practice);
+      this.sendAll(() => ({ screen: 'wait', title: 'Now for real!', text: 'Coins on the line this time. Get ready…' }));
+      mg = def.create(ctx);
+      offClay = clayMinigame(mg.scene, engine);
+      engine.setView(mg.scene, mg.camera);
+      disposeScene(practice.mg.scene, { materials: false });
+      hud.banner('Now for real!', this.doublePrizes ? 'Double prizes!' : 'Coins on the line');
+      sfx.fanfare();
+      await engine.wait(1.6);
+      hud.hideBanner();
+    }
 
     // Countdown & play
     this.sendAll((p) => mg.view(p));
@@ -1427,6 +1586,8 @@ export class HostGame {
     const results = await mg.play().finally(offBots);
     this.minigame = null;
     this.phase = 'mgResults';
+    mg.scene.userData.cheering = true; // the arena's crowds cheer the finish
+    this.notePlayed(def);
 
     // Prizes
     hud.countdown('FINISH!');
@@ -1458,6 +1619,8 @@ export class HostGame {
     mg.dispose?.();
     offClay();
     engine.setView(this.board.scene, this.board.camera);
+    // Free the arena's GPU memory, or fifteen rounds of dressed arenas pile up.
+    disposeScene(mg.scene, { materials: false });
     music.mood('board');
     this.refreshPlayers(null);
   }
@@ -1547,6 +1710,7 @@ export class HostGame {
     hud.hideBanner();
     hud.hush();
     this.phase = 'gameover';
+    clearRace(); // the race is over: nothing to pick up after a reload
     const panel = hud.finalResults(rows, {
       onAgain: () => this.backToLobby(),
       quote: line('report'),
@@ -1578,8 +1742,9 @@ export class HostGame {
   }
 }
 
-// The rule modules add their methods and getters to the game (see turnRules.js, crowd.js, raceStats.js).
-for (const part of [turnRules, crowd, raceStats]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
+// The rule modules add their methods and getters to the game (see turnRules.js, crowd.js, raceStats.js,
+// resume.js and practice.js).
+for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
 
 function loadDemoSettings() {
   let saved = {};
@@ -1635,25 +1800,4 @@ function hideIdleCursor() {
   addEventListener('pointermove', wake, { passive: true });
   addEventListener('pointerdown', wake, { passive: true });
   wake();
-}
-
-/** Free the GPU memory of a scene we no longer show. Cached textures are re-uploaded if used again. */
-function disposeScene(scene) {
-  const seen = new Set();
-  const free = (x) => {
-    if (x && !seen.has(x)) {
-      seen.add(x);
-      x.dispose?.();
-    }
-  };
-  scene.traverse((o) => {
-    free(o.geometry);
-    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-      if (!m) continue;
-      for (const v of Object.values(m)) if (v?.isTexture) free(v);
-      for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) free(u.value);
-      free(m);
-    }
-  });
-  free(scene.userData.envTexture);
 }

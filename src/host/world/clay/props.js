@@ -357,7 +357,7 @@ export function pond(ctx, x, z, { rx = 5, rz = 4, ry = 0, lilies = 3, water = nu
 }
 
 /** A floating mini-island with a tree or two, as its own bobbing mesh group. */
-export function islet(ctx, x, y, z, { r = 4, top = null, side = null, trees = 1, kind = 'round', snow = false } = {}) {
+export function islet(ctx, x, y, z, { r = 4, top = null, side = null, trees = 1, kind = 'round', snow = false, bob = 0.6 } = {}) {
   const { T, R } = ctx;
   const g = new THREE.Group();
   const parts = [];
@@ -377,7 +377,8 @@ export function islet(ctx, x, y, z, { r = 4, top = null, side = null, trees = 1,
   g.position.set(x, y, z);
   ctx.scene.add(g);
   const ph = R() * 6;
-  ctx.updaters.push((dt, t) => (g.position.y = y + Math.sin(t * 0.6 + ph) * 0.6));
+  // Floating islands bob; ones sitting in water or lava keep still (bob 0).
+  if (bob) ctx.updaters.push((dt, t) => (g.position.y = y + Math.sin(t * 0.6 + ph) * bob));
   return g;
 }
 

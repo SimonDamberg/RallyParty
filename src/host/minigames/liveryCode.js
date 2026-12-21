@@ -3,6 +3,7 @@ import { makeScene, rankBy, makeConfetti, makeParticles, textSign } from './comm
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -163,6 +164,30 @@ class LiveryCode {
       this.shutters.push(sh);
     }
     this.panel = panel;
+    this.dress();
+  }
+
+  /**
+   * The paint shop's walls and corners (the camera sees the back wall and the floor in front of
+   * it): team posters and colour swatches between the light strips, windows in the side walls,
+   * tool chests, workbenches, tyre stacks and a crew watching the mystery livery.
+   */
+  dress() {
+    const A = new Arena(this.scene, { seed: 19 });
+    const WALL = -9.7;
+    for (const sx of [-1, 1]) {
+      A.poster(sx * 12, 7, WALL, 0, 1, { w: 4.6, h: 1.5, text: sx < 0 ? 'PAINT SHOP' : 'RALLYPARTY', color: sx < 0 ? '#3a3236' : '#b8323f' });
+      for (let i = 0; i < 6; i++) A.poster(sx * 12 + (i - 2.5) * 0.74, 5.1, WALL, 0, 1, { w: 0.56, h: 1.2, color: ['#e4503f', '#f0c34a', '#4b86c7', '#6cb84a', '#8a63b8', '#f4ede1'][(i + (sx < 0 ? 0 : 3)) % 6], frame: '#f4ede1' });
+      A.poster(sx * 12, 10.4, WALL, 0, 1, { w: 4.4, h: 2.4, color: '#bfe3f0', frame: '#f4ede1' });
+      A.poster(sx * 17.7, 6.8, -7, -sx, 0, { w: 3.2, h: 2.4, color: '#bfe3f0', frame: '#f4ede1' });
+      A.toolChest(sx * 8.3, -8.9, 0, 1, { color: sx < 0 ? '#d6533f' : '#4b86c7' });
+      A.workbench(sx * 13.2, -7.9, 0, 1, { w: 3 });
+      A.tyres(sx * 16.6, -8.2, { n: 4, cluster: 2, band: sx < 0 ? '#e4503f' : '#f4ede1' });
+      A.tyres(sx * 16.4, -5.4, { n: 3 });
+      A.people(sx * 9.6, -5.6, { n: 3, spread: 1, fx: -sx * 0.6, fz: -1, flags: 0 });
+      A.cone(sx * 6.6, -6.2).cone(sx * 7.2, -5.2);
+    }
+    A.done();
   }
 
   // ------------------------------------------------------------------ phone

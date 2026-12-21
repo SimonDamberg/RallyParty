@@ -5,6 +5,7 @@ import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { defaultCar } from '../../shared/constants.js';
 import { asphaltTexture } from '../world/textures.js';
+import { Arena } from './arena.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -95,7 +96,10 @@ class PhotoFinish {
     this.scene = scene;
     this.camera = camera;
     lights.sun.position.set(-12, 30, 16);
-    if (!ctx.sim) addGrass(scene);
+    if (!ctx.sim) {
+      addGrass(scene);
+      dressPaddock(scene);
+    }
     this.stage = new THREE.Group();
     scene.add(this.stage);
     this.updaters = [];
@@ -111,6 +115,7 @@ class PhotoFinish {
   clearStage() {
     for (const o of [...this.stage.children]) this.stage.remove(o);
     this.updaters = [];
+    this.setArena?.drop();
   }
 
   heroCar(color = palette.brand[600], type = 'f1', number = 1) {
@@ -205,7 +210,9 @@ class PhotoFinish {
       cam.lookAt(0, 0.6, 0);
     } else if (q.kind === 'corner') {
       const deg = q.truth;
-      S.add(cornerRibbon(deg));
+      const ribbon = cornerRibbon(deg);
+      S.add(ribbon);
+      this.cornerPath = ribbon.userData.path.map((p) => ({ x: p.x + ribbon.position.x, z: p.y }));
       cam.position.set(0, 34, 0.001);
       cam.lookAt(0, 0, 0);
     } else if (q.kind === 'stopwatch') {
@@ -271,6 +278,7 @@ class PhotoFinish {
       cam.position.set(0, 26, 15);
       cam.lookAt(0, 0, 1);
     }
+    this.setArena = dressSet(this.scene, S, q.kind, this.cornerPath);
   }
 
   // ------------------------------------------------------------------ phones
@@ -519,7 +527,83 @@ function cornerRibbon(deg) {
   group.add(ribbon(0.25, '#f4f1ec', 0.06));
   // shift so the corner sits in the middle of the view
   group.position.set(-R * 0.5, 0, 0);
+  group.userData.path = pts;
   return group;
+}
+
+/**
+ * The paddock every set shares: grandstands and team tents across the road from the cameras,
+ * trees, hills and balloons behind them, and only low flowers and bushes in front of the speed
+ * trap, so the road stays in view.
+ */
+function dressPaddock(scene) {
+  const A = new Arena(scene, { seed: 5 });
+  A.stand(-11, -14, 0, 1, 16).stand(11, -14, 0, 1, 16);
+  A.tent(-26, -13, 0, 1, { w: 4.4, d: 3.8 }).tent(-31.5, -12, 0.3, 1, { w: 4, d: 3.6, color: '#4b86c7' });
+  A.tent(26, -13, 0, 1, { w: 4.4, d: 3.8, color: '#f0c34a' }).tent(31.5, -12, -0.3, 1, { w: 4, d: 3.6 });
+  A.flag(-20, -11.5).flag(20, -11.5, { color: '#4b86c7' }).flag(0, -12.5, { color: '#f0c34a', h: 6 });
+  A.people(-37, -8, { n: 9, spread: 2.2, fx: 0.4, fz: 1 }).people(37, -8, { n: 9, spread: 2.2, fx: -0.4, fz: 1 });
+  A.balloon(-34, 17, -58).balloon(31, 22, -72);
+  A.windmill(-52, -40, 1, 1).barn(48, -44, -1, 1);
+  A.scatter({ x0: -85, x1: 85, z0: -95, z1: -19, density: 0.9, hills: 5, flowers: 12 });
+  A.scatter({ x0: -45, x1: 45, z0: 15, z1: 36, density: 0.5, mix: [0, 0.75, 0.25], flowers: 26 });
+  A.clouds(7, { x0: -95, x1: 95, z0: -130, z1: -55, y: [17, 28] });
+  A.done();
+}
+
+/** Extra dressing for one set (built into the set's stage, so it goes with the set). */
+function dressSet(scene, stage, kind, path) {
+  const A = new Arena(scene, { seed: 50 + kind.length, root: stage });
+  if (kind === 'corner') {
+    // From straight above: trees, bushes and flowers, well clear of the corner.
+    const near = (x, z, r) => path.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (5.8 + r) ** 2);
+    A.scatter({ x0: -31, x1: 31, z0: -17, z1: 17, density: 2.2, hills: 0, flowers: 28, free: (x, z, r) => !near(x, z, r) });
+  } else if (kind === 'laps') {
+    // Fans along the straights, tents at the ends, all clear of the oval (radius 3 to 7 around
+    // a 10 m spine).
+    const off = (x, z) => Math.hypot(Math.max(0, Math.abs(x) - 5), z);
+    A.people(-4.5, -10.2, { n: 10, spread: 2.4, fx: 0, fz: 1 }).people(5, -10.4, { n: 9, spread: 2.2, fx: 0, fz: 1, flags: 0.5 });
+    A.people(-2, 10.4, { n: 8, spread: 2.2, fx: 0, fz: -1 });
+    A.tent(-16.5, -5.5, 1, 0.5, { w: 3.8, d: 3.4 }).tent(17, -5, -1, 0.5, { w: 3.8, d: 3.4, color: '#4b86c7' });
+    A.tyres(-15, 3.8, { n: 3, cluster: 3, band: '#e4503f' }).tyres(15.4, 3.4, { n: 2, cluster: 2 });
+    A.flag(-10, -10.4).flag(10.5, 10, { color: '#f0c34a' });
+    A.scatter({ x0: -38, x1: 38, z0: -15, z1: 17, density: 1.1, flowers: 18, free: (x, z, r) => off(x, z) > 9.5 + r });
+  } else if (kind === 'speed') {
+    // The near side of the road, seen from the grandstand camera at (0, 7, 40). Nothing may
+    // rise into its view of the road: at depth z, anything taller than 7 (z - 4) / 36 hides
+    // the road's near edge (z 4). So: kerbs, a low fence at 9.6, fans behind it from 13 on,
+    // a photographer at the finish gantry, and plants and hay bales nearer the camera.
+    A.kerb(-60, 4.35, 60, 4.35).kerb(-60, -4.35, 60, -4.35);
+    A.fence([[-60, 9.6], [60, 9.6]]);
+    A.people(-15, 13.4, { n: 8, spread: 2, fx: 0, fz: -1, flags: 0.25 }).people(-3.5, 13.2, { n: 6, spread: 1.8, fx: 0, fz: -1, flags: 0.2 });
+    A.people(17.8, 13.6, { n: 8, spread: 1.9, fx: 0, fz: -1, flags: 0.25 });
+    A.tripod(GAP / 2 - 1.5, 11.8, 0, -1);
+    A.haybale(-8.6, 24.5).haybale(9.2, 23.6).haybale(10.6, 25.2);
+    // flowers and grass along the fence, and along the bottom of the frame (z ~25 to 29)
+    for (const [z0, dz, x0, x1] of [[10.4, 1.8, -30, 30], [25.2, 3.2, -10, 10]])
+      for (let x = x0; x < x1; x += 1.3 + A.R() * 1.6) {
+        const z = z0 + A.R() * dz;
+        if (A.R() < 0.5) A.flowers(x, z, { n: 4, spread: 0.5 });
+        else A.tuft(x, z, { s: 1 + A.R() * 0.5 });
+      }
+    A.scatter({ x0: -36, x1: 36, z0: 15, z1: 28, density: 1.3, mix: [0, 0.75, 0.25], flowers: 34 });
+  } else if (kind === 'stopwatch') {
+    // The camera at (0, 5.5, 15) looks level at the stopwatch (radius 4, centre 5 m up):
+    // bushes, tyres and flowers either side of it, and a strip of flowers along the bottom.
+    A.scatter({ x0: -12, x1: 12, z0: -11, z1: 3, density: 2, mix: [0, 0.75, 0.25], flowers: 20, free: (x, z, r) => Math.abs(x) > 4.9 + r });
+    A.tyres(-7.6, -4.5, { n: 3, cluster: 2, band: '#e4503f' }).tyres(8, -6, { n: 2, cluster: 3 });
+    for (let x = -10; x < 10; x += 1.1 + A.R() * 1.2) {
+      const z = 2.8 + A.R() * 2.2;
+      if (A.R() < 0.55) A.flowers(x, z, { n: 4, spread: 0.5 });
+      else A.tuft(x, z, { s: 1 + A.R() * 0.5 });
+    }
+  } else if (kind === 'coins') {
+    // The pile has an audience.
+    A.people(-7.6, -5.2, { n: 8, spread: 1.8, fx: 1, fz: 0.6, flags: 0.4 }).people(7.8, -5.6, { n: 8, spread: 1.8, fx: -1, fz: 0.6 });
+    A.tyres(-7.2, 1.2, { n: 3, cluster: 2, band: '#e4503f' }).tyres(7.4, 0.8, { n: 2, cluster: 2 });
+    A.tent(0, -10, 0, 1, { w: 5, d: 3.6 }).flag(-4.4, -8.4).flag(4.6, -8.6, { color: '#f0c34a' });
+  }
+  return A.done();
 }
 
 /** A small stadium-shaped oval; at(u, lane) gives the position and heading at fraction u. */

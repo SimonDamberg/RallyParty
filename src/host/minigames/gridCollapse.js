@@ -5,6 +5,8 @@ import { palette } from '../../shared/palette.js';
 import { checkerTexture, glowTexture } from '../world/textures.js';
 import { canvasTexture } from '../world/clay/toolkit.js';
 import { blobs } from '../world/clay/world.js';
+import { Arena } from './arena.js';
+import * as P from '../world/clay/props.js';
 
 const N = 7;
 const SIZE = 2.6;
@@ -12,6 +14,32 @@ const HALF = (N * SIZE) / 2;
 const DURATION = 50;
 const WARN_TIME = 1.1;
 const GRAVITY = 24;
+
+/**
+ * The lava sea around the grid: crags of dark basalt (a marshal's flag on one) and smoke
+ * rising from vents. Nothing under the grid, where the tiles fall.
+ */
+function dress(scene) {
+  const A = new Arena(scene, { seed: 7 });
+  const LAVA = -5;
+  const R = A.R;
+  const tones = ['#4a3b3b', '#57453f', '#3f3434'];
+  // basalt crags: a big boulder with two or three smaller ones huddled round it
+  const crags = [[-15.5, -6, 3.2], [15, -11.5, 2.6], [-17, 7.5, 2.4], [16.5, 4.5, 3], [-6.5, -16.5, 2.2], [8, -18.5, 3.4], [-24, -17, 4], [25, -3, 3.6], [-26, -1, 2.6], [21, -22, 2.8], [-28, -24, 3.4], [30, -18, 3], [-21, 13, 2.4], [22, 12, 2.2], [-12, -25, 2.6], [12, -28, 3.2], [-32, 6, 2.8], [33, 8, 2.6]];
+  A.lifted(LAVA, () => {
+    for (const [x, z, r] of crags) {
+      A.rock(x, z, { s: r * 0.62, color: P.pick(R, tones), sink: 0.2 });
+      for (let k = 0; k < (r > 3 ? 3 : 2); k++) {
+        const a = R() * Math.PI * 2;
+        A.rock(x + Math.cos(a) * r * 0.62, z + Math.sin(a) * r * 0.5, { s: r * (0.26 + R() * 0.14), color: P.pick(R, tones), sink: 0.2 });
+      }
+    }
+  });
+  // a marshal's flag planted on top of one crag (a boulder of size s stands ~s above the lava)
+  A.flag(8, -18.5, { y: LAVA + 3.4 * 0.62 - 0.25, h: 3.2, color: '#f0c34a' });
+  for (const [x, z] of [[-19, -12], [19, -7], [3, -22], [-22, 10]]) P.smoke(A.ctx, x, LAVA + 0.4, z);
+  A.done();
+}
 
 class GridCollapse {
   constructor(ctx) {
@@ -105,6 +133,8 @@ class GridCollapse {
         this.tiles.push({ i, j, mesh: m, top, state: 'solid', t: 0, vy: 0, base: top.color.clone() });
       }
     }
+
+    if (!ctx.sim) dress(scene);
 
     const spawns = [];
     const ring = [

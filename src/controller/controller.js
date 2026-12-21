@@ -29,6 +29,23 @@ function saveCar(car) {
   } catch {}
 }
 
+/** The minigames this phone has played (the big screen skips their practice laps). */
+function loadPlayed() {
+  try {
+    const list = JSON.parse(localStorage.getItem('rallyparty-played') || '[]');
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string').slice(0, 64) : [];
+  } catch {
+    return [];
+  }
+}
+
+function savePlayed(id) {
+  try {
+    const list = loadPlayed();
+    if (!list.includes(id)) localStorage.setItem('rallyparty-played', JSON.stringify([...list, id]));
+  } catch {}
+}
+
 /** Boten Anna, the race director, saying `text` from the phone screen. */
 const annaSays = (text, { pose = null, width = 64 } = {}) =>
   `<div class="anna-tip${pose ? ' full' : ''}">
@@ -204,7 +221,7 @@ export class Controller {
           this.ch = null;
           if (this.joined) setTimeout(() => this.connect(), 500);
         });
-        ch.send({ t: 'join', name: this.name, pid: this.loadPid(), car: this.draft || this.savedCar });
+        ch.send({ t: 'join', name: this.name, pid: this.loadPid(), car: this.draft || this.savedCar, played: loadPlayed() });
         this.setStatus('');
         break;
       } catch (e) {
@@ -250,6 +267,11 @@ export class Controller {
   onMessage(m) {
     if (m.t === 'welcome') {
       this.savePid(m.pid);
+      this.setPaused(false); // the big screen says so again if the race is still paused
+    } else if (m.t === 'pause') {
+      this.setPaused(m.on);
+    } else if (m.t === 'played') {
+      savePlayed(m.id);
     } else if (m.t === 'reject') {
       this.joined = false;
       this.ch?.close();
@@ -260,6 +282,36 @@ export class Controller {
       if (m.me?.car && (!this.draft || Date.now() > this.pendingUntil)) this.draft = { ...m.me.car };
       this.renderHead();
       this.render(m.view);
+    }
+  }
+
+  /** The big screen paused the race: everything waits under a card until it carries on. */
+  setPaused(on) {
+    on = !!on;
+    if (on === !!this.paused) return;
+    this.paused = on;
+    document.body.classList.toggle('game-paused', on);
+    const now = performance.now();
+    if (on) {
+      this.pausedAt = now;
+      const el = document.createElement('div');
+      el.className = 'pause-veil';
+      el.innerHTML = `
+        <div class="pause-card">
+          <div class="pause-fig">${annaSvg({ pose: 'wave', width: 92 })}</div>
+          <div class="pause-text">
+            <div class="kicker">Red flag</div>
+            <h2>Race paused</h2>
+            <p>${this.demo ? 'Tap the play button on the big screen to carry on.' : 'Hang tight: the race carries on from the big screen.'}</p>
+          </div>
+        </div>`;
+      this.root.querySelector('.pad').append(el);
+      vibrate(30);
+    } else {
+      this.root.querySelector('.pause-veil')?.remove();
+      // A running stopwatch (Photo Finish) doesn't count the pause either.
+      const sw = this.pad?.sw;
+      if (sw && !sw.stopped && this.pausedAt) sw.t0 += now - this.pausedAt;
     }
   }
 
@@ -283,8 +335,9 @@ export class Controller {
       this.main.innerHTML = `<div class="screen center"><p>…</p></div>`;
       return;
     }
+    this.head.classList.toggle('practice', view.screen === 'mg' && !!view.practice);
     // Keep the live controls (e.g. a joystick being held) if only small details changed.
-    if (prev && prev.screen === 'mg' && view.screen === 'mg' && prev.controls === view.controls && prev.rev === view.rev) {
+    if (prev && prev.screen === 'mg' && view.screen === 'mg' && prev.controls === view.controls && prev.rev === view.rev && !!prev.practice === !!view.practice) {
       if (view.buzz && view.buzz !== prev.buzz && view.controls !== 'pit') vibrate(view.bad ? [60, 40, 60] : 40);
       try {
         if (view.controls === 'lights') return this.updateLights(view);
@@ -779,6 +832,7 @@ export class Controller {
       <div class="screen center mg-intro-screen">
         <div class="kicker">Minigame</div>
         <h2>${esc(v.name)}</h2>
+        ${v.practice ? '<p class="practice-note">New one! A practice lap comes first: nothing counts.</p>' : ''}
         ${annaSays(v.howTo, { pose: 'present', width: 78 })}
         <p class="controls-hint">${esc(v.controls)}</p>
         <button class="btn gold big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Ready' : "I'm ready!"}</button>
