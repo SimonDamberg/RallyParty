@@ -11,6 +11,24 @@ const esc = (s) =>
 
 const avatar = (me, width = 64) => (me?.car ? `<span class="avatar-car">${carSvg(me.car, { width })}</span>` : '');
 
+/** How long a phone that was in a race keeps trying to reach the big screen before it asks. */
+const LOST_AFTER_MS = 45000;
+
+/** The car this phone built last time (its driver brings it to the next race). */
+function loadCar() {
+  try {
+    return JSON.parse(localStorage.getItem('rallyparty-car') || 'null');
+  } catch {
+    return null;
+  }
+}
+
+function saveCar(car) {
+  try {
+    localStorage.setItem('rallyparty-car', JSON.stringify(car));
+  } catch {}
+}
+
 /** Boten Anna, the race director, saying `text` from the phone screen. */
 const annaSays = (text, { pose = null, width = 64 } = {}) =>
   `<div class="anna-tip${pose ? ' full' : ''}">
@@ -58,6 +76,7 @@ export class Controller {
     this.viewKey = '';
     this.name = localStorage.getItem('rallyparty-name') || '';
     this.draft = null; // car being edited in the garage
+    this.savedCar = loadCar(); // the car this phone built last time: it comes along to the next race
     this.pendingUntil = 0;
     this.garageTab = 'type';
     root.innerHTML = `
@@ -174,6 +193,7 @@ export class Controller {
     this.setStatus(this.me ? 'Reconnecting…' : 'Connecting…');
     if (!this.me) this.main.innerHTML = '<div class="screen center"><div class="spinner"></div><p>Connecting to room ' + esc(this.code) + '…</p></div>';
     let attempts = 0;
+    const since = Date.now();
     while (this.joined) {
       try {
         const ch = await joinRoom(this.code);
@@ -184,17 +204,24 @@ export class Controller {
           this.ch = null;
           if (this.joined) setTimeout(() => this.connect(), 500);
         });
-        ch.send({ t: 'join', name: this.name, pid: this.loadPid() });
+        ch.send({ t: 'join', name: this.name, pid: this.loadPid(), car: this.draft || this.savedCar });
         this.setStatus('');
         break;
       } catch (e) {
         attempts++;
-        if (!this.me && attempts >= 2) {
+        const lost = !this.me ? attempts >= 2 : Date.now() - since > LOST_AFTER_MS;
+        if (lost) {
+          // Don't spin forever: the big screen may have closed, or moved to a new room.
+          const wasIn = !!this.me;
           this.joined = false;
+          this.me = null;
+          this.setStatus('');
           this.showJoinForm(
-            e.message === 'no-room' || e.message === 'timeout'
-              ? `Couldn't find room ${this.code}. Check the code on the big screen.`
-              : `Connection problem (${e.message}). Try again.`,
+            wasIn
+              ? `Lost the big screen. Is room ${this.code} still open? Join again, or type the new code.`
+              : e.message === 'no-room' || e.message === 'timeout'
+                ? `Couldn't find room ${this.code}. Check the code on the big screen.`
+                : `Connection problem (${e.message}). Try again.`,
           );
           break;
         }
@@ -456,6 +483,7 @@ export class Controller {
 
   editCar(change) {
     this.draft = { ...this.draft, ...change };
+    saveCar(this.draft);
     vibrate(10);
     this.renderGaragePreview();
     this.renderGarageTabs();
@@ -505,7 +533,7 @@ export class Controller {
           <div class="predict-opts">${pr.options
             .map(
               (o) =>
-                `<button class="popt ${pr.pick === o.value ? 'on' : ''}" data-v="${esc(o.value)}" ${closed ? 'disabled' : ''}>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}<em>${o.pot} ${icons.coin}</em></button>`,
+                `<button class="popt ${pr.pick === o.value ? 'on' : ''} ${pr.truth == null ? '' : o.value === pr.truth ? 'right' : 'wrong'}" data-v="${esc(o.value)}" ${closed ? 'disabled' : ''}>${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}<em>${o.pot} ${icons.coin}</em></button>`,
             )
             .join('')}</div>
           ${!pr.locked && pr.left > 0 ? `<div class="timer"><i style="animation-duration:${pr.seconds}s;animation-delay:-${Math.max(0, pr.seconds - pr.left).toFixed(2)}s"></i></div>` : ''}

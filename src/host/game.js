@@ -6,7 +6,6 @@ import { BOARD_CAR_SCALE } from './world/board.js';
 import { createPodium } from './world/podium.js';
 import { createAnna } from './world/anna.js';
 import { unclay } from './world/clay/kit.js';
-import { TRACK_W } from './world/circuit.js';
 import { line } from './annaLines.js';
 import { BOT_NAMES, BOT_LEVELS, botCar, botSkill, botChoice, botUsesItem } from './bots.js';
 import { turnRules } from './turnRules.js';
@@ -15,7 +14,7 @@ import { raceStats } from './raceStats.js';
 import { isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
-import { Hud, esc, ordinal } from './hud.js';
+import { Hud, esc, ordinal, plural } from './hud.js';
 import { sfx, initAudio, toggleMute, keepAudioAlive, audioState, isMuted } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
 import { clayMinigame } from './minigames/clayLook.js';
@@ -45,6 +44,8 @@ const START_COINS = 10;
 const DEMO = params.has('demo');
 const IN_FRAME = window.parent !== window;
 const ANNA_SCALE = 0.9;
+// A driver whose phone left the lobby keeps their place on the grid this long (ms).
+const LOBBY_GRACE_MS = 30000;
 // Where Anna stands for each shot, from the start line: [along the straight, outwards],
 // and where that shot's camera roughly sits, so she can face it.
 const ANNA_SPOTS = {
@@ -113,14 +114,24 @@ export class HostGame {
           this.startGame();
         } else if (this.phase === 'gameover') this.backToLobby();
       }
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.('input, select')) return;
       if (e.key === 'm' || e.key === 'M') this.toggleSound();
       if (e.key === 'n' || e.key === 'N') this.toggleMusic();
+      if ((e.key === 'f' || e.key === 'F') && !DEMO) toggleFullscreen();
     });
     // Sound starts on the first click or key, and comes back whenever the browser pauses it.
     keepAudioAlive();
     music.start();
     if (!DEMO) {
-      this.hud.audioTools({ onSound: () => this.toggleSound(), onMusic: () => this.toggleMusic() });
+      this.hud.audioTools({
+        onSound: () => this.toggleSound(),
+        onMusic: () => this.toggleMusic(),
+        onFullscreen: document.documentElement.requestFullscreen ? toggleFullscreen : null,
+      });
+      // Nobody touches the big screen while everyone plays on their phones: keep it awake,
+      // and keep the mouse pointer out of the picture.
+      keepScreenAwake();
+      hideIdleCursor();
       const show = () => this.hud.setAudio({ sound: !isMuted(), music: music.enabled, locked: audioState() !== 'running' });
       show();
       setInterval(show, 700);
@@ -142,21 +153,27 @@ export class HostGame {
   // Networking
 
   async open() {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const code = params.get('code') || randomRoomCode();
+    const asked = params.get('code');
+    // A reloaded big screen opens the same room again, so the phones find their own way back.
+    let saved = null;
+    try {
+      saved = !asked && sessionStorage.getItem('rallyparty-room');
+    } catch {}
+    for (let attempt = 0; attempt < 6 && !this.server; attempt++) {
+      const code = asked || (saved && attempt < 3 ? saved : randomRoomCode());
       try {
         this.server = await hostRoom(code);
         this.code = code;
-        break;
       } catch (e) {
-        if (e.message !== 'taken') {
-          this.hud.showPanel(
-            `<h2>Could not open a room</h2><p>${esc(e.message)}</p><p>Check your internet connection and reload.</p>`,
-          );
-          return;
-        }
+        if (e.message !== 'taken') return this.roomFailed(e.message);
+        // Just after a reload the old page can hold on to its room for a moment.
+        if (code === saved) await new Promise((r) => setTimeout(r, 1500));
       }
     }
+    if (!this.server) return this.roomFailed('every room code we tried was taken');
+    try {
+      if (!asked) sessionStorage.setItem('rallyparty-room', this.code);
+    } catch {}
     const base = location.origin + location.pathname;
     const extra = netMode() === 'local' ? '&net=local' : '';
     this.joinUrl = `${base}?room=${this.code}${extra}`;
@@ -169,6 +186,12 @@ export class HostGame {
     this.showLobby();
     // The demo page waits for the room before it connects the controller.
     if (IN_FRAME) window.parent.postMessage({ rally: 'host-ready', code: this.code }, location.origin);
+  }
+
+  roomFailed(why) {
+    this.hud.showPanel(
+      `<h2>Could not open a room</h2><p>${esc(why)}</p><p>Check your internet connection and reload the page.</p>`,
+    );
   }
 
   onMessage(ch, msg) {
@@ -204,7 +227,7 @@ export class HostGame {
         if (!this.demo || this.phase !== 'lobby' || p.bot || !name) break;
         const clash = this.players.find((x) => x !== p && x.name.toLowerCase() === name.toLowerCase());
         if (clash && !clash.bot) break;
-        p.name = name;
+        p.name = p.asked = name;
         if (clash) {
           // The player took a bot's name: the bot picks another one.
           clash.name = BOT_NAMES.find((n) => !this.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) || `Bot ${this.players.indexOf(clash)}`;
@@ -248,19 +271,21 @@ export class HostGame {
   }
 
   handleJoin(ch, msg) {
-    const name = String(msg.name || '').trim().slice(0, 12) || `Player ${this.players.length + 1}`;
+    const asked = String(msg.name || '').trim().slice(0, 12);
     let p = msg.pid && this.players.find((x) => x.id === msg.pid);
     // A different person on the same device (shared storage) must not take over a live player.
-    if (p && p.connected && p.name !== name) p = null;
+    if (p && p.connected && p.asked !== asked) p = null;
     if (p) {
       // Reconnecting phone (refresh, wake from sleep...)
       const old = p.ch;
+      clearTimeout(p.dropTimer);
       p.ch = ch;
       p.connected = true;
       if (old && old !== ch) old.close();
       ch.send({ t: 'welcome', pid: p.id, code: this.code });
       this.sendView(p, p.view);
-      this.refreshPlayers();
+      if (this.phase === 'lobby') this.refreshLobby();
+      else this.refreshPlayers();
       this.hud.toast(`${esc(p.name)} is back!`);
       return;
     }
@@ -272,12 +297,16 @@ export class HostGame {
       ch.send({ t: 'reject', reason: `The room is full (${MAX_PLAYERS} players max).` });
       return setTimeout(() => ch.close(), 500);
     }
-    const used = new Set(this.players.map((x) => x.car.primary));
-    const free = CAR_COLORS.filter((c) => !used.has(c.hex));
-    const car = defaultCar(free[0].hex, this.players.length);
+    // Two drivers called Ada? The second one races as "Ada 2".
+    const name = this.uniqueName(asked || `Player ${this.players.length + 1}`);
+    const used = this.players.map((x) => x.car.primary);
+    const free = CAR_COLORS.filter((c) => !used.includes(c.hex));
+    // The phone brings the car its driver built last time, if that paint is still free.
+    const car = sanitizeCar(msg.car, defaultCar(free[0].hex, this.players.length), used);
     p = {
       id: 'p' + Math.random().toString(36).slice(2, 10),
       name,
+      asked,
       car,
       color: car.primary,
       coins: START_COINS,
@@ -299,6 +328,14 @@ export class HostGame {
     if (this.demo) this.syncBots(true);
     else this.say('join', { name }, { pinned: true, pose: 'wave' });
     this.refreshLobby();
+  }
+
+  /** `name`, or "name 2", "name 3"… when another driver already has it. */
+  uniqueName(base) {
+    const taken = (n) => this.players.some((x) => x.name.toLowerCase() === n.toLowerCase());
+    let name = base;
+    for (let k = 2; taken(name) && k < 100; k++) name = `${base.slice(0, 12 - String(k).length - 1).trim()} ${k}`;
+    return name;
   }
 
   // =========================================================================
@@ -364,11 +401,26 @@ export class HostGame {
     p.connected = false;
     p.disconnectedAt = Date.now();
     if (this.phase === 'minigame') this.minigame?.input(p, { t: 'joy', x: 0, y: 0 });
-    if (this.phase === 'lobby') this.refreshLobby();
-    else {
+    // Don't keep everyone waiting on a phone that's gone: a vote, the quiz, a bet, the ready-up.
+    for (const poll of this.polls.values()) poll.check();
+    this._checkReady?.();
+    if (this.phase === 'lobby') {
+      this.refreshLobby();
+      // A driver who closed the page leaves the grid after a while (and frees their paint).
+      clearTimeout(p.dropTimer);
+      p.dropTimer = setTimeout(() => this.dropFromLobby(p), LOBBY_GRACE_MS);
+    } else {
       this.refreshPlayers();
       this.hud.toast(`${esc(p.name)} disconnected — they can rejoin with code ${this.code}`, 4000);
     }
+  }
+
+  dropFromLobby(p) {
+    if (p.connected || this.phase !== 'lobby' || !this.players.includes(p)) return;
+    this.board.scene.remove(p.mesh);
+    this.players.splice(this.players.indexOf(p), 1);
+    this.arrangeOnNode(this.board.startNode, true);
+    this.refreshLobby();
   }
 
   /**
@@ -906,7 +958,7 @@ export class HostGame {
     this.turnPlayer = null;
   }
 
-  async movePlayer(p, steps, { dice: showDice = true } = {}) {
+  async movePlayer(p, steps, { dice: showDice = true, fast = false } = {}) {
     const { board, dice } = this;
     let remaining = steps;
     if (showDice) dice.mesh.scale.setScalar(0.7);
@@ -938,7 +990,7 @@ export class HostGame {
           this.hud.hideBanner();
           this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
         }
-        await this.drive(p, nextId, remaining === steps, remaining === 1);
+        await this.drive(p, nextId, remaining === steps, remaining === 1, fast);
         if (p.stats) p.stats.distance++;
         remaining--;
         if (showDice) {
@@ -961,8 +1013,8 @@ export class HostGame {
     }
   }
 
-  /** Drive one space along the track: accelerate on the first, brake on the last. */
-  drive(p, nodeId, first, last) {
+  /** Drive one space along the track: accelerate on the first, brake on the last (`fast`: a DRS zoom). */
+  drive(p, nodeId, first, last, fast = false) {
     const node = this.board.nodes[nodeId];
     const from = p.mesh.position.clone();
     const to = node.pos.clone().setY(node.surfaceY);
@@ -985,7 +1037,7 @@ export class HostGame {
     const st = p.mesh.userData.state;
     let prevK = 0;
     return this.engine
-      .tween(first || last ? 0.48 : 0.34, (k) => {
+      .tween((first || last ? 0.48 : 0.34) * (fast ? 0.6 : 1), (k) => {
         pointAt(k, p.mesh.position);
         pointAt(Math.min(1, k + 0.08), ahead);
         if (ahead.distanceToSquared(p.mesh.position) > 1e-4) faceTowards(p.mesh, ahead.x - p.mesh.position.x, ahead.z - p.mesh.position.z, 0.25);
@@ -1487,7 +1539,7 @@ export class HostGame {
         screen: 'gameover',
         place: r.place,
         title: r.place === 0 ? 'Champion!' : `${ordinal(r.place + 1)} place`,
-        text: `${r.player.trophies} trophies · ${r.player.coins} coins`,
+        text: `${plural(r.player.trophies, 'trophy', 'trophies')} · ${plural(r.player.coins, 'coin')}`,
         vip: this.isVip(r.player),
         report,
       });
@@ -1495,11 +1547,15 @@ export class HostGame {
     hud.hideBanner();
     hud.hush();
     this.phase = 'gameover';
-    hud.finalResults(rows, {
+    const panel = hud.finalResults(rows, {
       onAgain: () => this.backToLobby(),
       quote: line('report'),
       report,
     });
+    // On a wide screen the results stand to one side, and the camera moves in on the top
+    // three beside them, so the champion on the podium stays in the picture.
+    const free = panel.getBoundingClientRect().left - 16;
+    if (free > innerWidth * 0.3) this.podium?.closeUp((free / 2 - innerWidth / 2) / innerWidth, free / innerHeight);
   }
 
   /** Anna's awards (A3): two of the four named at the start, a trophy each. */
@@ -1543,6 +1599,42 @@ function saveDemoSettings({ bots, level, mode }) {
   try {
     localStorage.setItem('rallyparty-demo', JSON.stringify({ bots, level, mode }));
   } catch {}
+}
+
+/** The big screen goes full screen (F, or the button by the sound tools) and back. */
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+}
+
+/** A laptop on the TV must not dim or sleep in the middle of a race. */
+function keepScreenAwake() {
+  if (!navigator.wakeLock) return;
+  let lock = null;
+  const request = async () => {
+    if (lock || document.visibilityState !== 'visible') return;
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => (lock = null));
+    } catch {}
+  };
+  request();
+  document.addEventListener('visibilitychange', request);
+  // Some browsers grant the lock only after the page was used.
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, request, true);
+}
+
+/** The mouse pointer hides when it has been still for a while, so it doesn't sit on the TV. */
+function hideIdleCursor() {
+  let timer = 0;
+  const wake = () => {
+    document.body.classList.remove('idle-cursor');
+    clearTimeout(timer);
+    timer = setTimeout(() => document.body.classList.add('idle-cursor'), 3000);
+  };
+  addEventListener('pointermove', wake, { passive: true });
+  addEventListener('pointerdown', wake, { passive: true });
+  wake();
 }
 
 /** Free the GPU memory of a scene we no longer show. Cached textures are re-uploaded if used again. */

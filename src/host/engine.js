@@ -48,6 +48,13 @@ const GradeShader = {
 };
 /** ?fx=low turns off post-processing and lowers shadow quality for weaker machines. */
 export const LOW_FX = params.get('fx') === 'low';
+/**
+ * The 3D view is drawn at no more than about 1440p (a 4K TV or a big Retina screen gets a
+ * slightly softer picture, scaled up; the 2D overlay stays sharp), and at a lower
+ * resolution, a step at a time, while frames come too slowly. ?fixedres turns that off.
+ */
+const MAX_PIXELS = 2560 * 1440;
+const ADAPTIVE = !params.has('fixedres') && !navigator.webdriver;
 
 export const ease = {
   linear: (t) => t,
@@ -70,7 +77,12 @@ export class Engine {
   constructor(container) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: LOW_FX, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, LOW_FX ? 1.5 : 2));
+    this.maxRatio = Math.min(window.devicePixelRatio || 1, LOW_FX ? 1.5 : 2);
+    this.quality = 1; // lowered while the frame rate is poor (see adapt())
+    this.shift = 0; // the picture's sideways shift, as a share of the screen width (see setShift())
+    this._frameMs = 16.7;
+    this._slowMs = this._fastMs = 0;
+    this.renderer.setPixelRatio(this.maxRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -112,15 +124,84 @@ export class Engine {
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const ratio = this.pixelRatio(w, h);
+    if (ratio !== this.renderer.getPixelRatio()) {
+      this.renderer.setPixelRatio(ratio);
+      this.composer?.setPixelRatio(ratio);
+    }
     this.renderer.setSize(w, h);
     this.composer?.setSize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.updateCamera();
+  }
+
+  /** Device pixels per CSS pixel for the 3D view: within the pixel budget, times the adaptive quality. */
+  pixelRatio(w, h) {
+    const budget = Math.min(this.maxRatio, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
+    const floor = Math.min(budget, Math.min(1, this.maxRatio) * 0.8);
+    return Math.round(Math.max(floor, budget * this.quality) * 100) / 100;
+  }
+
+  /** The camera's aspect, and its sideways shift (a view offset, so the perspective doesn't change). */
+  updateCamera() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    const cam = this.camera;
+    const s = Math.round(Math.abs(this.shift) * w);
+    if (s && cam.isPerspectiveCamera) {
+      cam.aspect = (w + 2 * s) / h;
+      cam.setViewOffset(w + 2 * s, h, this.shift < 0 ? 2 * s : 0, 0, w, h);
+    } else {
+      cam.aspect = w / h;
+      if (cam.view) cam.clearViewOffset();
+    }
+    cam.updateProjectionMatrix();
+  }
+
+  /**
+   * Shift the picture sideways by `k` of the screen width (negative: to the left), e.g. to
+   * keep the podium in view beside a panel. Cheap enough to animate.
+   */
+  setShift(k) {
+    if (Math.abs(k - this.shift) < 0.0005) return;
+    this.shift = k;
+    this.updateCamera();
+  }
+
+  /** Watch the frame time: draw fewer pixels while it is slow, more again once it is smooth. */
+  adapt(ms) {
+    if (ms > 250 || document.hidden) return; // a hitch (shaders compiling, a busy tab) says nothing
+    this._frameMs += (ms - this._frameMs) * 0.05;
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    if (this._frameMs > 24) {
+      // Under about 40 frames a second for a few seconds: a step down (unless at the floor).
+      if ((this._slowMs += ms) > 2500) {
+        this._slowMs = 0;
+        const before = this.pixelRatio(w, h);
+        const was = this.quality;
+        this.quality = Math.max(0.3, was * 0.85);
+        if (this.pixelRatio(w, h) < before) {
+          this._frameMs = 18;
+          this._upAfterMs = Math.min(120000, (this._upAfterMs || 6000) * 2); // don't see-saw
+          this.resize();
+        } else this.quality = was;
+      }
+    } else this._slowMs = 0;
+    if (this._frameMs < 17.5 && this.quality < 1) {
+      // A steady 57+ frames a second for a while: a step back up.
+      if ((this._fastMs += ms) > (this._upAfterMs || 12000)) {
+        this._fastMs = 0;
+        this.quality = Math.min(1, this.quality / 0.85);
+        this.resize();
+      }
+    } else this._fastMs = 0;
   }
 
   setView(scene, camera) {
     this.scene = scene;
     this.camera = camera;
+    this.shift = 0;
+    this._slowMs = this._fastMs = 0;
     this._postVersion = -1;
     this.applyPost();
     if (!scene.environment && !scene.userData.envScene) {
@@ -178,8 +259,10 @@ export class Engine {
 
   _frame() {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this._last) / 1000) * this.timeScale;
+    const ms = now - this._last;
+    const dt = Math.min(0.05, ms / 1000) * this.timeScale;
     this._last = now;
+    if (ADAPTIVE) this.adapt(ms);
     this.time += dt;
     for (const fn of [...this.updaters]) fn(dt, this.time);
     if ((this.scene.userData.post?.version ?? 0) !== this._postVersion) this.applyPost();

@@ -14,6 +14,11 @@ export function avatar(p, width = 64) {
   return `<span class="avatar-car">${carSvg(p.car, { width })}</span>`;
 }
 
+/** "1 coin", "3 coins". */
+export function plural(n, one, many = one + 's') {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 export function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
@@ -23,6 +28,7 @@ export function ordinal(n) {
 const wordmark = `<span class="wordmark"><i></i>RALLY<b>PARTY</b></span>`;
 const SPEAKER = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg>`;
 const NOTE_ICON = `<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg>`;
+const FULLSCREEN_ICON = `<svg viewBox="0 0 24 24"><path class="enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="leave" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
 export class Hud {
@@ -63,16 +69,22 @@ export class Hud {
 
   // --- sound ----------------------------------------------------------------------
 
-  /** Sound and music switches in the top bar (the big screen; the demo page has its own). */
-  audioTools({ onSound, onMusic }) {
+  /** Sound, music and full-screen switches in the top bar (the big screen; the demo page has its own). */
+  audioTools({ onSound, onMusic, onFullscreen = null }) {
     const box = document.createElement('div');
     box.className = 'host-tools';
     box.innerHTML = `
       <button class="host-unlock" hidden title="Browsers keep a page quiet until you click it">${SPEAKER}<span>Click for sound</span></button>
       <button class="host-tool music" title="Music on/off (N)" aria-label="Music">${NOTE_ICON}</button>
-      <button class="host-tool sound" title="Sound on/off (M)" aria-label="Sound">${SPEAKER}</button>`;
+      <button class="host-tool sound" title="Sound on/off (M)" aria-label="Sound">${SPEAKER}</button>
+      ${onFullscreen ? `<button class="host-tool fullscreen" title="Full screen (F)" aria-label="Full screen">${FULLSCREEN_ICON}</button>` : ''}`;
     box.querySelector('.music').onclick = onMusic;
     box.querySelector('.sound').onclick = onSound;
+    const fs = box.querySelector('.fullscreen');
+    if (fs) {
+      fs.onclick = onFullscreen;
+      document.addEventListener('fullscreenchange', () => fs.classList.toggle('on', !!document.fullscreenElement));
+    }
     this.root.querySelector('.hud-top').append(box);
     this.el.tools = box;
   }
@@ -480,6 +492,7 @@ export class Hud {
         }, 2500);
       };
     this._talkFor(quote);
+    return panel;
   }
 
   // --- Everyone's moments: reactions (C1), the pit wall (C2), the crowd ----------------------
@@ -744,7 +757,7 @@ export class Hud {
             ? `<div class="award-winners">${winners
                 .map((p) => `<div class="aw" style="--c:${p.color}">${avatar(p, 96)}<b>${esc(p.name)}</b></div>`)
                 .join('')}</div>
-               <div class="award-value">${value} ${esc(award.unit)} · +1 ${icons.trophy}${winners.length > 1 ? ' each' : ''}</div>`
+               <div class="award-value">${value} ${esc(value === 1 ? award.one || award.unit : award.unit)} · +1 ${icons.trophy}${winners.length > 1 ? ' each' : ''}</div>`
             : '<div class="award-value">Nobody qualified this time</div>'
         }
       </div>`,

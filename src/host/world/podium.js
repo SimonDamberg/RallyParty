@@ -142,6 +142,11 @@ export function createPodium(engine, rows, { anna = null } = {}) {
   }
   camera.position.set(0, 4.6, dist);
   camera.lookAt(0, 2.4, 0);
+  // closeUp(): the camera frames the top three and the picture slides aside for a panel.
+  let close = 0;
+  let closeTo = 0;
+  let shiftTo = 0;
+  let closeDist = dist;
 
   const off = engine.onUpdate((dt, t) => {
     for (const c of cars) c.userData.tick(dt, t);
@@ -157,11 +162,32 @@ export function createPodium(engine, rows, { anna = null } = {}) {
     });
     confetti.instanceMatrix.needsUpdate = true;
     glow.material.opacity = 0.4 + Math.sin(t * 3) * 0.1;
-    camera.position.x = Math.sin(t * 0.3) * 1.8;
+    close += (closeTo - close) * Math.min(1, dt * 1.8);
+    const k = close * close * (3 - 2 * close);
+    camera.position.set(Math.sin(t * 0.3) * THREE.MathUtils.lerp(1.8, 0.5, k), 4.6, THREE.MathUtils.lerp(dist, closeDist, k));
     camera.lookAt(0, 2.4, 0);
+    if (closeTo) engine.setShift(shiftTo * k);
   });
 
-  return { scene, camera, dispose: off };
+  return {
+    scene,
+    camera,
+    /**
+     * Frame the top three in the part of the screen a panel leaves free: `shift` is how far
+     * off centre (a share of the screen width), `aspect` the free part's width over its height.
+     */
+    closeUp(shift = 0, aspect = camera.aspect) {
+      closeTo = 1;
+      shiftTo = shift;
+      // The top three and their cars are about 12.5 m wide; the camera sees 0.83 m of height
+      // per metre away (a 45° field of view). In a narrow free part it backs off to fit them.
+      closeDist = Math.max(9.4, 12.5 / (0.83 * aspect));
+    },
+    dispose() {
+      off();
+      engine.setShift(0);
+    },
+  };
 }
 
 function makeNumber(n) {

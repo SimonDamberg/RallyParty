@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeScene, rankBy, addGrass, addBoards } from './common.js';
+import { addScenery } from './scenery.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -70,6 +71,7 @@ class DragRace {
       }
     }
     addBoards(scene, { z: -width / 2 - 4, from: -12, to: LENGTH + 20 });
+    addScenery(scene, { x0: -40, x1: LENGTH + 60, z0: -width / 2 - 60, z1: -width / 2 - 7, hills: 6, seed: 9 });
 
     // Finish gantry
     const gantry = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });

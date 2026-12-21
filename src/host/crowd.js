@@ -232,6 +232,7 @@ export const crowd = {
         seconds: BET_SECONDS / (this.engine.timeScale || 1),
         left: Math.round(this.betLeft(pr) * 10) / 10,
         locked: pr.locked,
+        truth: pr.truth,
         result: pr.truth == null ? null : mine == null ? 'none' : mine.pick === pr.truth ? 'right' : 'wrong',
         won: pr.payouts?.get(p.id) || 0,
         rolledOver: pr.rolledOver || 0,

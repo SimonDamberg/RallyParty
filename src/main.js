@@ -1,5 +1,6 @@
 import './styles.css';
 import { netMode } from './net/transport.js';
+import { annaSvg } from './shared/annaSvg.js';
 import { carSvg } from './shared/carSvg.js';
 import { defaultCar } from './shared/constants.js';
 import { BRAND } from './shared/palette.js';
@@ -10,6 +11,16 @@ const keepNet = netMode() === 'local' ? '&net=local' : '';
 
 async function startHost() {
   document.body.className = params.has('demo') ? 'host-mode demo-host' : 'host-mode';
+  // The 3D world takes a few seconds to load on a slow connection: show who's coming.
+  app.innerHTML = `
+    <div class="demo-loading">
+      <div class="demo-loading-card">
+        ${annaSvg({ pose: 'wave', width: 120, talking: true })}
+        <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
+        <p>Boten Anna is setting up the circuit…</p>
+        <div class="demo-dots"><i></i><i></i><i></i></div>
+      </div>
+    </div>`;
   const [{ HostGame }, { preloadVehicles }, { loadWorld }] = await Promise.all([
     import('./host/game.js'),
     import('./host/world/vehicles.js'),

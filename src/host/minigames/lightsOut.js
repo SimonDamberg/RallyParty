@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeScene, rankBy, addGrass, addBoards } from './common.js';
+import { addScenery } from './scenery.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -54,6 +55,8 @@ class LightsOut {
       flat(0.14, 0.9, x + 1.03, -1.2);
     }
     addBoards(scene, { z: -26, from: -24, to: 24 });
+    // Trees and hills on the horizon beyond the grid, off the road (it runs on to z = 20).
+    addScenery(scene, { x0: -60, x1: 60, z0: 9, z1: 85, hills: 5, seed: 4, free: (x, z, r) => z > 22 + r || Math.abs(x) > width / 2 + 3 + r });
 
     // Gantry above the grid, facing the cars (which face -Z)
     const metal = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });

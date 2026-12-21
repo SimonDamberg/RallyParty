@@ -456,6 +456,18 @@ body.host-mode {
 .host-tool.off {
   color: var(--text-muted);
 }
+.host-tool.fullscreen .leave,
+.host-tool.fullscreen.on .enter {
+  display: none;
+}
+.host-tool.fullscreen.on .leave {
+  display: inline;
+}
+/* The big screen hides the mouse pointer when nobody moves it. */
+body.idle-cursor,
+body.idle-cursor * {
+  cursor: none !important;
+}
 
 /* timing tower */
 .tower {
@@ -652,7 +664,7 @@ body.host-mode {
   left: 24px;
   top: 20px;
   transform: none;
-  width: min(470px, 44vw);
+  width: min(500px, 46vw);
   max-height: calc(100vh - 40px);
   text-align: left;
   padding: 22px 24px;
@@ -661,8 +673,9 @@ body.host-mode {
   margin: 0 0 14px;
   font-size: 2.3em;
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 .hud.lobby-on .hud-top > .wordmark {
   visibility: hidden;
@@ -670,7 +683,8 @@ body.host-mode {
 .lobby-title small {
   white-space: nowrap;
   font-size: 0.36em;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.42em;
+  padding-left: 0.3em;
   color: var(--gold-400);
   font-weight: 700;
 }
@@ -814,6 +828,65 @@ body.host-mode {
 .world-chip:disabled:not(.on):not(.loading) {
   opacity: 0.5;
 }
+/* A laptop screen (720p to 900p tall): the lobby packs tighter, so Start race stays in view. */
+@media (max-height: 940px) {
+  .lobby-panel {
+    top: 14px;
+    max-height: calc(100vh - 28px);
+    padding: 16px 20px;
+  }
+  .lobby-title {
+    font-size: 1.8em;
+    margin-bottom: 10px;
+  }
+  .lobby .join-box {
+    padding: 10px;
+    gap: 14px;
+  }
+  .lobby .qr {
+    width: 132px !important;
+    height: 132px !important;
+  }
+  .lobby .join-text .url {
+    margin-bottom: 4px;
+  }
+  .lobby .code {
+    font-size: 2.8em;
+  }
+  .lobby .section-label {
+    margin: 10px 0 6px;
+  }
+  .lobby .world-picker {
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+  .lobby .world-chip {
+    gap: 6px;
+    padding: 3px 10px 3px 4px;
+    font-size: 0.88em;
+  }
+  .lobby .world-chip i {
+    width: 18px;
+    height: 18px;
+  }
+  .lobby .lobby-players {
+    gap: 6px;
+  }
+  .lobby .lp .avatar-car svg {
+    width: 54px;
+    height: auto;
+  }
+  .lobby .lobby-actions {
+    margin-top: 10px;
+  }
+  .lobby .hint {
+    margin-top: 6px;
+  }
+  /* The trophy rule: Anna explains it at the start anyway. */
+  .lobby > .hint:last-child {
+    display: none;
+  }
+}
 @keyframes pulse {
   to {
     opacity: 0.45;
@@ -917,6 +990,21 @@ body.host-mode {
 }
 .final .btn {
   margin-top: 18px;
+}
+/* On a wide screen the final classification stands to the right, and the podium beside it. */
+@media (min-width: 1100px) and (orientation: landscape) {
+  .panel.final-panel {
+    left: auto;
+    right: 2.5vw;
+    /* centred in the room under the top bar (the room code and the sound buttons) */
+    top: calc(50% + 28px);
+    transform: translateY(-50%);
+    max-height: calc(100vh - 88px);
+    width: min(42vw, 640px);
+  }
+  .panel.final-panel .results {
+    min-width: 0;
+  }
 }
 
 /* minigame hud */
@@ -1119,6 +1207,37 @@ body.pad-mode {
   font-size: 48px;
   justify-content: center;
   margin-bottom: 4px;
+}
+/* The join page scrolls when it doesn't fit (a phone on its side, an open keyboard). */
+.pad-main:has(> .join-form) {
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+@media (max-height: 520px) {
+  .join-form {
+    width: min(560px, 94vw);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 10px 16px;
+  }
+  .join-form .wordmark,
+  .join-form .error,
+  .join-form .btn {
+    grid-column: 1 / -1;
+  }
+  .join-form .wordmark {
+    font-size: 34px;
+    margin: 0;
+  }
+  .join-form .anna-tip {
+    display: none;
+  }
+  .join-form input {
+    padding: 10px 14px;
+    min-width: 0;
+    width: 100%;
+  }
 }
 .join-form label {
   display: flex;
@@ -2061,8 +2180,9 @@ body.pad-mode {
 }
 .note-pad {
   flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template: 1fr 1fr 1fr / 1fr 1fr 1fr;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
   gap: 10px;
   padding: 4px 14px;
   max-height: 100vw;
@@ -2131,6 +2251,27 @@ body.pad-mode {
 }
 .note-lives .lost {
   color: var(--carbon-600);
+}
+/* A phone on its side: all four pads (and the lives) still fit. */
+@media (max-height: 480px) {
+  .note-pad {
+    gap: 6px;
+    padding: 2px 14px;
+  }
+  .note-btn {
+    border-radius: 14px;
+    box-shadow: 0 5px 0 rgba(0, 0, 0, 0.45);
+  }
+  .note-btn span {
+    font-size: 26px;
+  }
+  .note-btn small {
+    font-size: 10px;
+  }
+  .note-lives {
+    font-size: 18px;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 4px);
+  }
 }
 
 /* photo finish */
@@ -3248,48 +3389,50 @@ body.demo-host {
 .room-chip.demo-chip {
   margin-right: 230px;
 }
-/* Minigame pads in a short controller: a slimmer title and status line. */
+/* Minigame pads on a short screen (the demo's frame, a phone on its side): a slimmer title
+   and status line. */
 @media (max-height: 480px) {
-  body.demo-pad .mg-title {
+  body.pad-mode .mg-title {
     padding: 4px;
     font-size: 13px;
   }
-  body.demo-pad .pad-text {
+  body.pad-mode .pad-text {
     font-size: 15px;
   }
-  body.demo-pad .flag-grid {
+  body.pad-mode .flag-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 8px;
     padding: 6px 10px 12px;
   }
-  body.demo-pad .flag-btn {
+  body.pad-mode .flag-btn {
     font-size: 14px;
     gap: 4px;
     border-radius: 12px;
     box-shadow: 0 5px 0 var(--carbon-950);
   }
-  body.demo-pad .flag-swatch {
+  body.pad-mode .flag-swatch {
     width: 58%;
   }
-  body.demo-pad .flag-btn:last-child:nth-child(odd) .flag-swatch {
+  body.pad-mode .flag-btn:last-child:nth-child(odd) .flag-swatch {
     width: 27%;
   }
-  body.demo-pad .est-pad {
+  body.pad-mode .est-pad {
     gap: 6px;
   }
-  body.demo-pad .est-prompt {
+  body.pad-mode .est-prompt {
     font-size: 17px;
   }
-  body.demo-pad .est-val {
+  body.pad-mode .est-val {
     font-size: 52px;
   }
-  body.demo-pad .est-range {
+  body.pad-mode .est-range {
     height: 40px;
     margin: 2px 20px;
   }
 }
 /* The controller frame in the demo: the page's frame is short in portrait, so screens
-   that only need a button or a line of text squeeze into a strip. */
+   that only need a button or a line of text squeeze into a strip (so do the screens of a
+   phone on its side). */
 body.demo-pad .pad-head {
   padding-top: 6px;
   padding-bottom: 6px;
@@ -3297,62 +3440,62 @@ body.demo-pad .pad-head {
 .demo-row label {
   flex: 1;
 }
-@media (max-height: 360px) {
-  body.demo-pad .pad-head .avatar-car svg {
+@media (max-height: 400px) {
+  body.pad-mode .pad-head .avatar-car svg {
     width: 46px;
     height: auto;
   }
-  body.demo-pad .me-name {
+  body.pad-mode .me-name {
     font-size: 17px;
   }
-  body.demo-pad .me-stats {
+  body.pad-mode .me-stats {
     font-size: 16px;
   }
-  body.demo-pad .screen {
+  body.pad-mode .screen {
     padding: 10px 14px;
     gap: 8px;
   }
-  body.demo-pad .screen h2 {
+  body.pad-mode .screen h2 {
     font-size: 22px;
   }
-  body.demo-pad .screen p {
+  body.pad-mode .screen p {
     font-size: 15px;
   }
-  body.demo-pad .screen .kicker,
-  body.demo-pad .screen.center > p.muted:last-child {
+  body.pad-mode .screen .kicker,
+  body.pad-mode .screen.center > p.muted:last-child {
     display: none;
   }
-  body.demo-pad .wait-screen > .avatar-car,
-  body.demo-pad .big-avatar {
+  body.pad-mode .wait-screen > .avatar-car,
+  body.pad-mode .big-avatar {
     display: none;
   }
-  body.demo-pad .roll-btn {
+  body.pad-mode .roll-btn {
     width: auto;
     height: min(150px, calc(100vh - 100px));
     font-size: 30px;
     border-radius: 20px;
     box-shadow: 0 8px 0 var(--gold-600), 0 12px 24px rgba(0, 0, 0, 0.45);
   }
-  body.demo-pad .roll-btn .die {
+  body.pad-mode .roll-btn .die {
     width: 52px;
     height: 52px;
     padding: 6px;
     border-width: 3px;
     border-radius: 11px;
   }
-  body.demo-pad .choices {
+  body.pad-mode .choices {
     flex-direction: row;
     gap: 10px;
   }
-  body.demo-pad .choices .btn {
+  body.pad-mode .choices .btn {
     flex: 1;
     padding: 12px 10px;
     font-size: 18px;
   }
-  body.demo-pad .prize {
+  body.pad-mode .prize {
     font-size: 30px;
   }
-  body.demo-pad .anna-tip .anna-tip-fig svg {
+  body.pad-mode .anna-tip .anna-tip-fig svg {
     width: 44px;
     height: auto;
   }
@@ -3419,59 +3562,59 @@ body.demo-pad .pad-head {
   text-overflow: ellipsis;
 }
 @media (max-height: 560px) {
-  body.demo-pad .garage > .kicker {
+  body.pad-mode .garage > .kicker {
     display: none;
   }
-  body.demo-pad .garage {
+  body.pad-mode .garage {
     gap: 8px;
     padding-top: 8px;
   }
-  body.demo-pad .garage-stage {
+  body.pad-mode .garage-stage {
     padding: 4px 0 2px;
   }
-  body.demo-pad .garage-stage .car-svg {
+  body.pad-mode .garage-stage .car-svg {
     width: auto;
     height: min(110px, 22vh);
   }
-  body.demo-pad .garage-body {
+  body.pad-mode .garage-body {
     min-height: 90px;
   }
   /* The Race tab is all settings: give it the car's room so nothing hides behind Start race. */
-  body.demo-pad .garage.race-on .garage-stage {
+  body.pad-mode .garage.race-on .garage-stage {
     display: none;
   }
 }
 /* Shorter still (small phones, phones on their side): the settings in two rows. */
 @media (max-height: 480px) {
-  body.demo-pad .race-settings {
+  body.pad-mode .race-settings {
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 8px;
   }
-  body.demo-pad .race-settings label {
+  body.pad-mode .race-settings label {
     grid-column: span 2;
     gap: 3px;
     font-size: 11px;
   }
-  body.demo-pad .race-settings .wide {
+  body.pad-mode .race-settings .wide {
     grid-column: span 4;
   }
-  body.demo-pad .race-settings input,
-  body.demo-pad .race-settings select {
+  body.pad-mode .race-settings input,
+  body.pad-mode .race-settings select {
     font-size: 15px;
     padding: 6px 8px;
   }
 }
 @media (max-height: 480px) and (max-width: 330px) {
-  body.demo-pad .race-settings {
+  body.pad-mode .race-settings {
     gap: 8px 6px;
   }
-  body.demo-pad .race-settings select {
+  body.pad-mode .race-settings select {
     font-size: 14px;
     padding: 6px 2px 6px 6px;
   }
 }
 @media (max-height: 400px) {
-  body.demo-pad .race-settings + .hint {
+  body.pad-mode .race-settings + .hint {
     display: none;
   }
 }
@@ -4304,6 +4447,43 @@ body.demo-pad .pad-head {
 .popt:disabled:not(.on) {
   opacity: 0.45;
 }
+/* Settled: the answer gets a green tick, a wrong pick a red cross. */
+.popt.right {
+  position: relative;
+  opacity: 1 !important;
+  border-color: var(--flag-green);
+  background: rgba(34, 181, 115, 0.18);
+}
+.popt.wrong.on {
+  border-color: var(--brand-400);
+  background: rgba(201, 58, 84, 0.16);
+}
+.popt.right::after,
+.popt.wrong.on::after {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fff;
+}
+.popt.right::after {
+  content: '✓';
+  background: var(--flag-green);
+}
+.popt.wrong.on {
+  position: relative;
+}
+.popt.wrong.on::after {
+  content: '✕';
+  background: var(--brand-500);
+}
 .predict-status {
   font-size: 15px;
   min-height: 1.3em;
@@ -4494,75 +4674,85 @@ body.demo-pad .pad-head {
   align-self: center;
 }
 
-/* --- phone: short screens in the demo --- */
+/* --- phone: short screens (the demo's frame, a phone on its side) --- */
 @media (max-height: 520px) {
-  body.demo-pad .quiz-screen,
-  body.demo-pad .vote-screen,
-  body.demo-pad .shop-screen,
-  body.demo-pad .spectate {
+  /* A screen that still doesn't fit scrolls, instead of losing its top and bottom (not the
+     minigame pads: they're built to fit, and take every touch). */
+  body.pad-mode .screen:not(.mg-pad):not(.qd) {
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  body.pad-mode .screen.center,
+  body.pad-mode .spectate {
+    justify-content: safe center;
+  }
+  body.pad-mode .quiz-screen,
+  body.pad-mode .vote-screen,
+  body.pad-mode .shop-screen,
+  body.pad-mode .spectate {
     padding: 10px 14px;
     gap: 8px;
   }
-  body.demo-pad .quiz-screen h2 {
+  body.pad-mode .quiz-screen h2 {
     font-size: 18px;
   }
-  body.demo-pad .qa {
+  body.pad-mode .qa {
     min-height: 48px;
     font-size: 15px;
     padding: 6px 8px;
   }
-  body.demo-pad .vopt {
+  body.pad-mode .vopt {
     padding: 8px 12px;
   }
-  body.demo-pad .vopt b {
+  body.pad-mode .vopt b {
     font-size: 18px;
   }
-  body.demo-pad .vopt small {
+  body.pad-mode .vopt small {
     font-size: 13px;
   }
-  body.demo-pad .shop-screen h2,
-  body.demo-pad .shop-screen > .muted {
+  body.pad-mode .shop-screen h2,
+  body.pad-mode .shop-screen > .muted {
     display: none;
   }
-  body.demo-pad .shop-item {
+  body.pad-mode .shop-item {
     padding: 6px 10px;
   }
-  body.demo-pad .item-card .item-ico {
+  body.pad-mode .item-card .item-ico {
     width: 36px;
     height: 36px;
     font-size: 20px;
   }
-  body.demo-pad .item-card small {
+  body.pad-mode .item-card small {
     font-size: 12px;
   }
-  body.demo-pad .spectate h2 {
+  body.pad-mode .spectate h2 {
     font-size: 20px;
   }
-  body.demo-pad .predict {
+  body.pad-mode .predict {
     padding: 8px 10px;
     gap: 6px;
   }
   /* the bet card names the driver; give it the room */
-  body.demo-pad .spectate:has(.predict:not(.locked)) > h2 {
+  body.pad-mode .spectate:has(.predict:not(.locked)) > h2 {
     display: none;
   }
-  body.demo-pad .popt {
+  body.pad-mode .popt {
     padding: 6px;
     font-size: 17px;
   }
-  body.demo-pad .stake {
+  body.pad-mode .stake {
     padding: 4px 0;
     font-size: 14px;
   }
-  body.demo-pad .predict-q {
+  body.pad-mode .predict-q {
     font-size: 16px;
   }
-  body.demo-pad .react-btn {
+  body.pad-mode .react-btn {
     width: 46px;
     height: 46px;
     font-size: 22px;
   }
-  body.demo-pad .roll-with-item .roll-btn {
+  body.pad-mode .roll-with-item .roll-btn {
     height: min(120px, calc(100vh - 190px));
   }
 }

@@ -189,8 +189,8 @@ export const REACTIONS = [
 
 /** Anna's awards: two of these four are worth a bonus trophy at the end. */
 export const AWARDS = [
-  { id: 'ace', name: 'Minigame ace', text: 'most coins won in minigames', unit: 'coins in minigames' },
-  { id: 'magnet', name: 'Hazard magnet', text: 'most penalty and hazard spaces', unit: 'penalties and hazards' },
-  { id: 'marathon', name: 'Marathon driver', text: 'most spaces driven', unit: 'spaces driven' },
-  { id: 'unlucky', name: 'Unlucky star', text: 'most coins lost', unit: 'coins lost' },
+  { id: 'ace', name: 'Minigame ace', text: 'most coins won in minigames', unit: 'coins in minigames', one: 'coin in minigames' },
+  { id: 'magnet', name: 'Hazard magnet', text: 'most penalty and hazard spaces', unit: 'penalties and hazards', one: 'penalty or hazard' },
+  { id: 'marathon', name: 'Marathon driver', text: 'most spaces driven', unit: 'spaces driven', one: 'space driven' },
+  { id: 'unlucky', name: 'Unlucky star', text: 'most coins lost', unit: 'coins lost', one: 'coin lost' },
 ];

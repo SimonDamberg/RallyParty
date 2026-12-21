@@ -44,8 +44,13 @@ export class Poll {
     if (this.closed || this.answers.has(p.id) || !this.players.includes(p) || !this.valid(value, p)) return false;
     this.answers.set(p.id, { value, t: this.elapsed });
     this.onAnswer?.(p, value);
-    if (this.players.every((x) => this.answers.has(x.id) || !x.connected)) this.close();
+    this.check();
     return true;
+  }
+
+  /** Close as soon as everyone who still can has answered (also after a phone drops out). */
+  check() {
+    if (!this.closed && this.players.every((x) => this.answers.has(x.id) || !x.connected)) this.close();
   }
 
   close() {

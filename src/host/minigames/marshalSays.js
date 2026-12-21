@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeScene, rankBy, addGrass, addBoards, makeConfetti, makeParticles, textSign } from './common.js';
+import { addScenery } from './scenery.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -56,6 +57,7 @@ class MarshalSays {
       scene.add(box);
     }
     addBoards(scene, { z: -16, from: -26, to: 26, words: ['RALLYPARTY', 'FLAG MARSHALS', 'GRAND PRIX', 'SAFETY FIRST'] });
+    addScenery(scene, { x0: -70, x1: 70, z0: -85, z1: -19, hills: 5, seed: 6 });
 
     // Marshal post: a white tower with an orange rail, the marshal on top
     const white = new THREE.MeshStandardMaterial({ color: '#efe9e2', roughness: 0.7 });

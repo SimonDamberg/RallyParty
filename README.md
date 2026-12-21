@@ -105,11 +105,16 @@ everyone else drives from their **phone**. No app install, no accounts.
 
 Host keyboard: <kbd>Enter</kbd> starts the race from the lobby (and goes back to it after the
 podium), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
-<kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or off. The speaker and note
-buttons in the top corner do the same. Browsers hold sound back until you click the page: if
+<kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or off, <kbd>F</kbd> goes full
+screen. The speaker, note and full-screen buttons in the top corner do the same. Browsers hold sound back until you click the page: if
 they do (or pause it later, e.g. after the laptop sleeps or the audio output changes), a
 **Click for sound** button shows until a click brings it back, and the host keeps waking the
 audio up while the tab is visible.
+
+Made for a laptop on the TV: the host keeps the screen awake while the tab is open (where the
+browser supports it), hides the mouse pointer after a few seconds without movement, and lowers
+the render resolution for a while when the frame rate drops (`&fixedres` turns that off). If
+the host page reloads, it opens the same room code again, so the phones find it and rejoin.
 
 ### Party rules
 
@@ -155,7 +160,9 @@ a tablet or a phone on its side, the controller is a column on the right.
 ### Minigames
 
 Every minigame shares the clay look of the clay maps: `common.js` `makeScene()` sets up the
-clay light and sky, and `clayLook.js` restyles each minigame scene as it plays.
+clay light and sky, and `clayLook.js` restyles each minigame scene as it plays. Arenas on open
+grass (Lights Out, Drag Race, Marshal Says) get the clay maps' trees, hills and clouds on the
+horizon from `scenery.js` `addScenery()`.
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
@@ -253,6 +260,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
 | `?anna` | Boten Anna viewer: the 3D model on a turntable with pose buttons, and her 2D poses |
 | `&fx=low` | Low graphics: no bloom/post-processing, smaller shadow maps, fewer trees and a coarser terrain (for weak laptops) |
+| `&fixedres` | Keep the render resolution fixed (the host otherwise lowers it while the frame rate is low) |
 
 Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
 `http://localhost:5173/?room=TEST&net=local` in a few others.
@@ -334,6 +342,7 @@ src/
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
     minigames/clayLook.js the clay look for every minigame: light, sky, post-processing, and a pass
                           that turns each scene's materials (and cars) into clay
+    minigames/scenery.js  clay trees, bushes, rocks, hills and clouds around an arena
     lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)
   controller/
     controller.js         the phone UI (garage, roll, quiz, vote, shop, pit wall…): renders the host's "view"
@@ -358,7 +367,13 @@ tools/
   and Formula car are modelled in code.
 - **Reconnects:** each phone gets a player id (kept in session/local storage). If a phone
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
-  Drivers who stay offline get their turns played automatically.
+  Drivers who stay offline get their turns played automatically, and votes, bets, the quiz and
+  the minigame ready-up stop waiting for them. In the lobby, a phone that stays offline for 30
+  seconds leaves the grid. A reloaded host reopens the same room code (kept for the tab), and a
+  phone keeps trying to reach it for 45 seconds before it asks for a new code.
+- **Names and cars:** two drivers can't share a name: the second "Ada" joins as "Ada 2". A phone
+  remembers the car it built (localStorage) and brings it to the next race; if its paint is
+  taken there, it gets a free colour.
 - **Peer ids:** the host registers as `rallyparty-v1-<CODE>` on the PeerServer; phones connect
   to that id.
 
