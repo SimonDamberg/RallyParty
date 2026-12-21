@@ -43,7 +43,6 @@ export function sanitizePlayed(list) {
 export const practiceRules = {
   /** Most of the drivers on phones have never played this one: they get a practice lap first. */
   needsPractice(def) {
-    if (this.noPractice) return false;
     const humans = this.players.filter((p) => !p.bot && p.connected);
     const fresh = humans.filter((p) => !(p.played || []).includes(def.id));
     return humans.length > 0 && fresh.length * 2 >= humans.length;
