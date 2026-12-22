@@ -961,8 +961,11 @@ export class Kit {
           if (j % 3 === 1) this.orb(Math.cos(a + 0.12) * q * 0.9, y - 0.12, -Math.sin(a + 0.12) * q * 0.9, 0.17, C.baubles[(i + Math.floor(j / 3)) % C.baubles.length], { gloss: 1, seg: 9 });
         }
       }
+      // the star, a full one from every side, carried by the tree's own tip
+      const top = 1.15 + (o.h - 2.3) * Math.pow((tiers - 1) / tiers, 0.96);
+      p.at(0, top, 0, 0, (q) => q.ink(C.fir, { kind: KIND.needle }).cyl(0.24, 0.07, o.h + 0.1 - top, 8, { cap: false }));
       p.ink(C.gold, { glow: 0.55, gloss: 1, kind: KIND.metal });
-      p.at(0, o.h + 0.35, 0, 0, () => star(p, 0.62, 0.26, 0.16));
+      for (const ry of [0, Math.PI / 2]) p.at(0, o.h + 0.42, 0, ry, () => star(p, 0.78, 0.33, 0.2));
     });
   }
   /** A market stall: a small timber hut, open towards local +z, with a lit counter and an awning roof. */
@@ -1148,7 +1151,7 @@ export class Kit {
     p.sweep(run.pts, turn ? prof.map(([o, y]) => [-o, y]).reverse() : prof, {
       crease: false,
       flat: turn ? 'a' : 'b',
-      taper: 2.4,
+      taper: 5,
       along: (i, d) => ({ h: 0.72 + 0.62 * noise(d * 0.17 + s * 9, 4) + 0.16 * noise(d * 0.9, 7), w: 0.94 + 0.16 * noise(d * 0.23, 12) }),
     });
   }
@@ -1206,6 +1209,8 @@ export class Kit {
       }
       for (const s of [-1, 1]) this.wall(0.2, tiers * sH + 1.1, tiers * sD + 0.3, C.wood, { x: s * (L / 2 + 0.1), y: -0.4, z: ((tiers - 1) * sD) / 2, kind: KIND.wood, foot: 0.7, head: 1 });
       const top = tiers * sH + 2.2;
+      // closed at the back, up to the canopy
+      this.wall(L, top + 0.8, 0.14, C.wood, { y: -0.4, z: (tiers - 0.5) * sD + 0.04, kind: KIND.wood, foot: 0.7, head: 0.8 });
       for (let k = 0; k <= 4; k++) for (const z of [-0.5, tiers * sD - 0.4]) this.rod([(k / 4 - 0.5) * L, 0, z], [(k / 4 - 0.5) * L, top + (z > 0 ? 0.5 : 0), z], 0.07, C.iron);
       // the canopy
       const n = Math.round(L / 1.1);

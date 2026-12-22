@@ -501,17 +501,19 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
 
   // --- the far horizon: Gamla Uppsala's three mounds and wooded ridges ---------------------------------------
   plan.mounds = { x: 118, z: -168, ry: -0.3 };
+  // where fireworks go up, and how high they may open (the launcher picks what the camera sees)
   plan.fireworks = [
-    { x: -62, z: -76, h: [20, 27] },
-    { x: 62, z: -78, h: [19, 26] },
-    { x: 104, z: -92, h: [16, 24] },
-    // high ones over the cathedral, for the overview
-    { x: -34, z: -122, y: 8, h: [30, 40] },
-    { x: 30, z: -122, y: 8, h: [30, 40] },
-    { x: 78, z: -128, h: [32, 44] },
-    { x: -84, z: -134, h: [36, 46] },
-    { x: CASTLE.x, z: CASTLE.z - 6, y: CASTLE.top, h: [14, 22] },
-    { x: -128, z: -70, h: [18, 26] },
+    { x: -62, z: -76, h: [20, 50] },
+    { x: 62, z: -78, h: [20, 50] },
+    { x: 104, z: -92, h: [18, 52] },
+    { x: -34, z: -122, y: 8, h: [18, 46] },
+    { x: 30, z: -122, y: 8, h: [18, 46] },
+    { x: 78, z: -128, h: [20, 56] },
+    { x: -84, z: -134, h: [20, 56] },
+    { x: CASTLE.x, z: CASTLE.z - 6, y: CASTLE.top, h: [14, 32] },
+    { x: -128, z: -70, h: [18, 50] },
+    // beyond the east and west streets, for the cameras down on the grid
+    ...[-1, 1].flatMap((s) => [{ x: s * 126, z: -58, h: [18, 40] }, { x: s * 136, z: -30, h: [18, 40] }, { x: s * 138, z: -4, h: [18, 40] }]),
   ];
   return plan;
 }

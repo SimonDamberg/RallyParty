@@ -20,7 +20,7 @@ import { KIND, Pen, stamp } from './pen.js';
 import { drawPictures } from './pictures.js';
 import { AREA, makePlan } from './plan.js';
 import { Show } from './show.js';
-import { noise, smooth } from './util.js';
+import { mix, noise, rng, smooth } from './util.js';
 
 /** The year the clock counts down to. */
 export const NEW_YEAR = (() => {
@@ -441,9 +441,9 @@ export class TownWorld extends World {
     const at = start.pos.clone().addScaledVector(start.dir, 3.4);
     const gantry = this.part(at.x, 0, at.z, Math.atan2(start.dir.x, start.dir.z), () => this.kit.gantry(hw), { local: true });
     board.startLights = [];
-    board.startLightLevel = this.look.startLights ?? 5;
+    board.startLightLevel = this.look.startLights ?? 1;
     for (let i = 0; i < 5; i++) {
-      const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.19, 22), new THREE.MeshStandardMaterial({ color: '#2c0c10', emissive: '#ff1c1c', emissiveIntensity: 0, roughness: 0.5 }));
+      const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.19, 22), new THREE.MeshStandardMaterial({ color: '#2c0c10', emissive: '#ff0a06', emissiveIntensity: 0, roughness: 0.5 }));
       lamp.position.set((i - 2) * 0.72, 4.14, -0.44);
       lamp.rotation.y = Math.PI;
       gantry.add(lamp);
@@ -705,7 +705,7 @@ export class TownWorld extends World {
 
   // ================================================================ the evening
   fireworks(board, sparklers) {
-    const show = new Show(board.scene, { sites: this.plan.fireworks, ...this.showStyle() });
+    const show = new Show(board.scene, { sites: this.plan.fireworks, camera: board.camera, ...this.showStyle() });
     sparklers.slice(0, 40).forEach((s) => show.addSparkler(s.x, s.y, s.z));
     return show;
   }
@@ -1048,10 +1048,31 @@ export function nightSky({ stops = [[0, '#c98f8a'], [0.05, '#7f7aa8'], [0.16, '#
 }
 
 /**
- * A wooded ridge far away: a strip of treetops against the sky, at a distance from the middle
- * of town, fading from `top` to `foot` (into the haze).
+ * Where the trees of a far wood stand along a ridge: in clumps with clearings between them,
+ * tall ones among short, and none where the ridge dips into the ground in front of it.
+ * land(x), floor(x): heights of the ridge and of that ground. step: how close they stand (of
+ * their own height); open: how much is clearing. Returns [x, foot, top, half its width] of each.
  */
-export function ridge({ z, y0 = -6, y1, dy = 8, width = 1500, top, foot, seed = 1, tree = 5, n = 700 }) {
+export function woods({ land, floor = null, x0 = -640, x1 = 640, size = [3, 8], step = 0.3, open = 0.3, wide = 0.26, seed = 1 }) {
+  const R = rng(seed * 977 + 13);
+  const out = [];
+  for (let x = x0; x < x1; ) {
+    const s = mix(size[0], size[1], R() ** 1.8);
+    const y = land(x);
+    const grow = smooth(open, open + 0.18, noise(x * 0.012 + seed * 3.7, seed + 21)) * (floor ? smooth(0.6, 5, y - floor(x)) : 1);
+    const h = s * (0.4 + 0.6 * grow) * (0.7 + 0.5 * noise(x * 0.045, seed + 5));
+    const w = h * wide * (0.85 + 0.3 * R());
+    if (grow > 0.12) out.push([x, Math.min(land(x - w), y, land(x + w)) - 0.4, y + h, w]);
+    x += s * step * (0.55 + 0.9 * R());
+  }
+  return out;
+}
+
+/**
+ * A far ridge: a flat shape standing at z, its colour running from `top` to `foot`, with a
+ * wood along it (trees: options for `woods`).
+ */
+export function ridge({ z, y0 = -6, y1, dy = 8, width = 1500, top, foot = top, seed = 1, n = 420, floor = null, trees = null, land = (x) => y1 + dy * (noise(x * 0.006 + seed * 9, seed) - 0.5) * 2 + dy * 0.5 * (noise(x * 0.019 + seed * 5, seed + 4) - 0.5), toneMapped = true }) {
   const pos = [];
   const col = [];
   const idx = [];
@@ -1059,21 +1080,26 @@ export function ridge({ z, y0 = -6, y1, dy = 8, width = 1500, top, foot, seed = 
   const b = new THREE.Color(foot);
   for (let i = 0; i <= n; i++) {
     const x = (i / n - 0.5) * width;
-    const land = y1 + dy * (noise(x * 0.006 + seed * 9, seed) - 0.5) * 2 + dy * 0.5 * (noise(x * 0.019 + seed * 5, seed + 4) - 0.5);
-    // (in clumps, no two trees alike)
-    const tip = i % 2 ? tree * (0.2 + 0.8 * noise(i * 0.73, seed)) * (0.35 + 0.9 * noise(x * 0.06, seed + 9)) : 0;
-    pos.push(x, y0, z, x, land + tip, z);
+    pos.push(x, y0, z, x, land(x), z);
     col.push(b.r, b.g, b.b, a.r, a.g, a.b);
     if (i < n) {
       const k = i * 2;
       idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
     }
   }
+  // spruces: two tiers each
+  for (const [x, f, t, w] of trees ? woods({ land, floor, seed, ...trees }) : [])
+    for (const [y, h, half] of [[f, 0.66, 1], [mix(f, t, 0.36), 1, 0.7]]) {
+      const k = pos.length / 3;
+      pos.push(x - w * half, y, z, x + w * half, y, z, x, mix(f, t, h), z);
+      for (let q = 0; q < 3; q++) col.push(a.r, a.g, a.b);
+      idx.push(k, k + 1, k + 2);
+    }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped }));
   m.userData.lab = 'sky';
   return m;
 }

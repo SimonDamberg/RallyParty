@@ -58,6 +58,7 @@ export default class FilmWorld extends TownWorld {
     lamp: 1.9,
     glow: 1.6,
     wrap: 0.4,
+    startLights: 0.65, // (more, and this tone curve washes the red out)
   };
 
   static palette = { track: '#474552', pitLane: '#55525e', clockFace: '#ecd3a4' };
@@ -269,9 +270,10 @@ export default class FilmWorld extends TownWorld {
   buildHorizon(board) {
     this.sky.material.uniforms.uDetail.value = this.uni.uDetail.value;
     const s = board.scene;
-    s.add(ridge({ z: -300, y1: 11, dy: 6, top: '#34508f', foot: '#6d7cb0', seed: 1, tree: 2.6, n: 1300 }));
-    s.add(ridge({ z: -390, y1: 21, dy: 11, top: '#5a6ba8', foot: '#9088b2', seed: 2, tree: 1.6, n: 1500 }));
-    s.add(ridge({ z: -520, y1: 34, dy: 19, top: '#8d83b2', foot: '#c08fa4', seed: 3, tree: 0, n: 500 }));
+    const floor = (x) => this.plan.floor(x, -300);
+    s.add(ridge({ z: -300, y1: 11, dy: 6, top: '#34508f', foot: '#6d7cb0', seed: 1, floor, trees: { size: [2, 6.5], step: 0.24, open: 0.22 } }));
+    s.add(ridge({ z: -390, y1: 21, dy: 11, top: '#5a6ba8', foot: '#9088b2', seed: 2, trees: { size: [1.6, 4.6], step: 0.26, open: 0.36 } }));
+    s.add(ridge({ z: -520, y1: 34, dy: 19, top: '#8d83b2', foot: '#c08fa4', seed: 3 }));
   }
 
   showStyle() {

@@ -59,6 +59,21 @@ const rgb = (hex) => {
   return v;
 };
 
+/** More points within `len` of either end of a path, so that an end can be shaped smoothly. */
+function refineEnds(path, len) {
+  const total = path.reduce((s, p, i) => (i ? s + p.distanceTo(path[i - 1]) : 0), 0);
+  const out = [path[0]];
+  let s = 0;
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]];
+    const d = a.distanceTo(b);
+    const n = s < len || total - s - d < len ? Math.ceil(d / (len / 14)) : 1;
+    for (let k = 1; k <= n; k++) out.push(k === n ? b : a.clone().lerp(b, k / n));
+    s += d;
+  }
+  return out;
+}
+
 export class Pen {
   constructor() {
     this.chunks = new Map();
@@ -485,6 +500,8 @@ export class Pen {
    */
   sweep(path, profile, { closed = false, taper = 0, along = null, uvs = false, crease = true, shade = null, flat = '', lead = [] } = {}) {
     path = path.filter((p, i) => !i || p.distanceToSquared(path[i - 1]) > 1e-8); // (closed curves repeat their first point)
+    if (closed) taper = 0;
+    if (taper) path = refineEnds(path, taper);
     const n = path.length;
     const dist = [0];
     for (let i = 1; i < n; i++) dist.push(dist[i - 1] + path[i].distanceTo(path[i - 1]));
@@ -526,12 +543,24 @@ export class Pen {
       const s = dist[i];
       const v = along ? along(i, s) : null;
       let kh = v?.h ?? 1;
-      const kw = v?.w ?? 1;
-      if (taper && !closed) kh *= Math.min(1, Math.sin((Math.min(s, L - s, taper) / taper) * Math.PI * 0.5) + 0.0);
+      let kw = v?.w ?? 1;
+      let sink = 0;
+      if (taper) {
+        // the ends sink into the ground and narrow to a rounded tongue
+        const t = Math.min(s, L - s, taper) / taper;
+        const e = t * t * (3 - 2 * t);
+        kh *= e;
+        kw *= 0.3 + 0.7 * Math.sqrt(t * (2 - t));
+        sink = 0.05 * (1 - e);
+      }
       for (const [k, [no, ny]] of cols) {
         const [o, y, c] = profile[k];
         if (c) [this.r, this.g, this.b] = typeof c === 'string' ? rgb(c) : c;
-        this.vert(p.x + sx * o * kw, (p.y || 0) + y * (y > 0 ? kh : 1), p.z + sz * o * kw, sx * no, ny, sz * no, uvs ? o : this.white[0], uvs ? s : this.white[1], shade ? shade[k] : 1);
+        // (pressed flat, any side of it faces up)
+        const a = no * kh;
+        const b = ny * kw + 1e-4;
+        const l = Math.hypot(a, b);
+        this.vert(p.x + sx * o * kw, (p.y || 0) + (y > 0 ? y * kh : y) - sink, p.z + sz * o * kw, (sx * a) / l, b / l, (sz * a) / l, uvs ? o : this.white[0], uvs ? s : this.white[1], shade ? shade[k] : 1);
       }
     }
     [this.r, this.g, this.b] = keep;

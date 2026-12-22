@@ -4,6 +4,7 @@
 // board in front of a painted backdrop, with paper stars on threads, in the warm light of a
 // lamp, and the lens keeps only the race itself sharp.
 import * as THREE from 'three';
+import { LOW_FX } from '../../engine.js';
 import { TRACK_W } from '../circuit.js';
 import { sceneryTime } from '../scenery/textures.js';
 import { townShader } from './fields.js';
@@ -11,8 +12,9 @@ import { Kit, TAU, V3, star } from './kit.js';
 import { KIND, stamp } from './pen.js';
 import { lettering } from './pictures.js';
 import { AREA } from './plan.js';
+import { Launcher } from './show.js';
 import { NEW_YEAR, TownWorld, range } from './town.js';
-import { mix, noise, rng, smooth } from './util.js';
+import { clamp, mix, noise, rng, smooth } from './util.js';
 
 /** The baseboard the model stands on. */
 const BASE = { x: 118, z0: -132, z1: 45 };
@@ -23,9 +25,10 @@ const LAMPLIGHT = /* glsl */ `
     reflectedLight.directDiffuse *= mix(0.2, 1.0, pool);
     reflectedLight.directSpecular *= mix(0.2, 1.0, pool);
     reflectedLight.indirectDiffuse *= mix(vec3(0.42, 0.5, 0.72), vec3(1.0), pool); }`;
+const BRASS = '#d8a743';
 /** Glossy beads that keep their colour in the dark. */
 const beads = () => {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.3, fog: false });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, fog: false });
   m.onBeforeCompile = (s) => (s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * 0.7;'));
   return m;
 };
@@ -312,7 +315,7 @@ export default class ModelWorld extends TownWorld {
     glow: 0.95,
     wrap: 0.3,
     flood: 0.75,
-    startLights: 3,
+    startLights: 0.95,
     dof: { near: [0.95, 1.4], far: [0.2, 1.25], size: 0.0115 },
   };
   framing = { target: [0, -10], dist: 124, lift: 9.5 };
@@ -714,19 +717,94 @@ export default class ModelWorld extends TownWorld {
     });
   }
 
-  /** Fireworks: handfuls of painted beads. */
-  showStyle() {
-    return {
-      stretch: 0,
-      material: beads(),
-      power: 1,
-      size: 3.1,
-      spread: 1.15,
-      density: 0.85,
-      flash: 0.1,
-      kinds: ['peony', 'double'],
-      colors: ['#d9263a', '#f2b62e', '#2f7fd6', '#2fa36a', '#ffffff', '#f07a2e'],
-      gold: '#f0b93c',
-    };
+  fireworks(board, sparklers) {
+    // (in front of the painted sky, among the paper stars)
+    const sites = [[-70, -88], [-44, -100], [-12, -106], [16, -104], [44, -98], [72, -86], [106, -52], [108, -26], [108, 0], [-106, -52], [-108, -26], [-108, 0]].map(([x, z]) => ({ x, z, h: [18, 48] }));
+    return new Pops(board.scene, { sites, camera: board.camera, sparklers: sparklers.slice(0, 30) });
   }
+}
+
+/**
+ * Fireworks as a model maker would build them: a ball of brass wires with painted beads on
+ * their ends, pushed up from behind the houses on a stick, springing open at the top.
+ */
+class Pops extends Launcher {
+  constructor(scene, { sites, camera, sparklers }) {
+    super({ sites, camera });
+    this.pool = [];
+    this.turn = Math.floor(Math.random() * 60);
+    this.group = new THREE.Group();
+    this.group.userData.lab = 'sky';
+    scene.add(this.group);
+    this.material = beads();
+    const paint = [['#d9263a', '#f6efe0'], ['#f2b62e', '#d9263a'], ['#2f7fd6', '#f6efe0'], ['#2fa36a', '#f2b62e'], ['#f6efe0', '#f2b62e'], ['#f07a2e', '#2f7fd6']];
+    this.balls = paint.map(([a, b]) => wireBall(46, a, b));
+    this.stick = new THREE.CylinderGeometry(0.1, 0.1, 1, 6).translate(0, -0.5, 0);
+    this.brass = new THREE.MeshStandardMaterial({ color: BRASS, roughness: 0.4, metalness: 0.5 });
+    // the sparklers in the crowd are small ones of the same
+    const small = wireBall(16, '#f2b62e', '#fff6dc', 0.09);
+    this.sparks = sparklers.map((s) => {
+      const m = new THREE.Mesh(small, this.material);
+      m.position.copy(s);
+      m.scale.setScalar(0.42);
+      scene.add(m);
+      return m;
+    });
+  }
+  launch(at) {
+    let b = this.pool.find((q) => !q.on);
+    if (!b) {
+      if (this.pool.length >= (LOW_FX ? 8 : 16)) return;
+      b = { ball: new THREE.Mesh(this.balls[0], this.material), stick: new THREE.Mesh(this.stick, this.brass) };
+      this.group.add(b.ball, b.stick);
+      this.pool.push(b);
+    }
+    b.ball.geometry = this.balls[this.turn++ % this.balls.length];
+    b.ball.rotation.set(Math.random() * 6, Math.random() * 6, 0);
+    Object.assign(b, { on: true, t: 0, at, size: 7.5 + Math.random() * 3.5, hold: 1.3 + Math.random() * 0.8, spin: Math.random() < 0.5 ? -0.5 : 0.5 });
+    b.ball.visible = b.stick.visible = true;
+  }
+  update(dt) {
+    dt = Math.min(dt, 0.05);
+    this.tick(dt);
+    const RISE = 0.75;
+    const OPEN = 0.5;
+    const FOLD = 0.35;
+    for (const b of this.pool) {
+      if (!b.on) continue;
+      b.t += dt;
+      const { x, y, z, y0 } = b.at;
+      const shut = b.t - RISE - OPEN - b.hold; // how long ago it began to fold
+      const up = shut > FOLD ? 1 - clamp((shut - FOLD) / 0.8) ** 2 : 1 - (1 - clamp(b.t / RISE)) ** 3;
+      // (springs open a little too far, then settles)
+      const q = clamp((b.t - RISE) / OPEN) - 1;
+      const open = shut > 0 ? 1 - clamp(shut / FOLD) : 1 + 2.7 * q ** 3 + 1.7 * q ** 2;
+      const h = Math.max(0.01, (y - y0) * up);
+      b.ball.position.set(x, y0 + h, z);
+      b.ball.scale.setScalar(b.size * (0.08 + 0.92 * open));
+      b.ball.rotation.y += dt * b.spin;
+      b.stick.position.set(x, y0 + h, z);
+      b.stick.scale.y = h;
+      if (shut > FOLD + 0.8) b.on = b.ball.visible = b.stick.visible = false;
+    }
+    // (they are turned by hand: a few steps a second)
+    const step = Math.floor(sceneryTime.value * 7);
+    this.sparks.forEach((m, i) => m.rotation.set(step * 1.3 + i, step * 2.1 + i * 2, 0));
+  }
+}
+
+/** A ball of n wires, radius 1: every other one shorter, a painted bead on the end of each. */
+function wireBall(n, long, short, bead = 0.075) {
+  const g = stamp([0.5, 0.5], (p) => {
+    for (let k = 0; k < n; k++) {
+      const inc = Math.acos(1 - (2 * (k + 0.5)) / n);
+      const az = k * 2.39996;
+      const r = k % 2 ? 0.66 : 1;
+      const d = [Math.sin(inc) * Math.cos(az) * r, Math.cos(inc) * r, Math.sin(inc) * Math.sin(az) * r];
+      p.ink(BRASS).tube([[0, 0, 0], d], 0.011, 3);
+      p.ink(k % 2 ? short : long).at(d[0], d[1], d[2], 0, (q) => q.ball(bead * (k % 2 ? 0.8 : 1), 7));
+    }
+    p.ink(BRASS).ball(0.07, 7);
+  });
+  return g;
 }

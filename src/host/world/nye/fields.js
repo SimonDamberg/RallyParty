@@ -236,7 +236,7 @@ function blur(src, r, passes) {
 
 // --- the ground plan as a texture ----------------------------------------------------------
 /** Streets (red), trodden paths (green) and squares (blue), painted top-down at `k` texels per metre. */
-export function surfaceMap(plan, k = 3) {
+export function surfaceMap(plan, k = 4) {
   const c = document.createElement('canvas');
   c.width = Math.round((AREA.x1 - AREA.x0) * k);
   c.height = Math.round((AREA.z1 - AREA.z0) * k);
@@ -264,13 +264,13 @@ export function surfaceMap(plan, k = 3) {
       g.stroke();
     }
   }
-  // soften the edges over about a metre, so a shader can break them up with noise
+  // soften the edges over about a metre: a shader can break them up with noise, or cut them clean
   const w = c.width;
   const h = c.height;
   const src = g.getImageData(0, 0, w, h).data;
   let a = new Uint8ClampedArray(src);
   let b = new Uint8ClampedArray(src);
-  for (let pass = 0; pass < 2; pass++)
+  for (let pass = 0; pass < 4; pass++)
     for (const d of [4, w * 4]) {
       for (let j = 1; j < h - 1; j++)
         for (let i = 1; i < w - 1; i++) {

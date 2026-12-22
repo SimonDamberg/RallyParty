@@ -135,7 +135,14 @@ async function startStyles() {
   startStyleLab(app, params);
 }
 
-if (params.has('styles')) startStyles();
+async function startLooks() {
+  // ?looks: the proposed looks for the New Year's Eve map, live (src/host/world/nye)
+  const { startLooks } = await import('./host/lab/looks.js');
+  startLooks(app, params);
+}
+
+if (params.has('looks')) startLooks();
+else if (params.has('styles')) startStyles();
 else if (params.has('funlab')) startFunLab();
 else if (params.has('anna')) startAnna();
 else if (params.has('room')) startController(params.get('room'));

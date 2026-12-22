@@ -1,8 +1,8 @@
-// The fireworks over town. Rockets climb on a trail of gold, burst into peonies, rings,
-// willows and palms, and every spark is drawn as a streak along the way it flies, bright at
-// its head and dying out behind it, the way a camera sees fireworks. (With stretch: 0 the
-// sparks are round beads instead.) One instanced mesh holds them all; one light with no
-// falloff lets each burst tint the whole town for a moment.
+// The fireworks over town. `Launcher` decides when and where the next one goes up; how it looks
+// is up to each look. `Show` draws the ones made of sparks: rockets climb on a trail of gold,
+// burst into peonies, willows and palms, and every spark is a streak along the way it flies,
+// bright at its head and dying out behind it, the way a camera sees fireworks. One instanced
+// mesh holds them all; one light with no falloff lets each burst tint the whole town.
 import * as THREE from 'three';
 import { LOW_FX } from '../../engine.js';
 
@@ -26,15 +26,71 @@ function streak() {
   return out;
 }
 
-export class Show {
+const _v = new THREE.Vector3();
+
+export class Launcher {
+  /** sites: launch points [{ x, z, y = 0, h: [min, max] }], h the height of the bursts above them. */
+  constructor({ sites, camera = null }) {
+    this.sites = sites;
+    this.camera = camera;
+    this.wait = 0.4;
+    this.volley = 0;
+    this.mode = 'calm';
+  }
+  /** 'calm' (now and then), 'party' (often) or 'finale' (the sky full). */
+  setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.wait = Math.min(this.wait, 0.3);
+  }
+  /** A quick volley of n. */
+  cheer(n = 4) {
+    this.volley = Math.max(this.volley, n);
+    this.wait = Math.min(this.wait, 0.1);
+  }
+  /** Launch when it is time to. */
+  tick(dt) {
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    this.launch(this.place());
+    if (this.volley > 0) {
+      this.volley--;
+      this.wait = 0.16 + Math.random() * 0.2;
+    } else if (this.mode === 'finale') {
+      if (Math.random() < 0.5) this.launch(this.place());
+      this.wait = 0.18 + Math.random() * 0.3;
+    } else this.wait = this.mode === 'party' ? 0.55 + Math.random() * 0.8 : 1.8 + Math.random() * 2.2;
+  }
   /**
-   * sites: launch points [{ x, z, y = 0, h: [min, max] }], h the height of the bursts above them.
+   * Where the next one opens, { x, y, z } above y0: over one of the sites, at a height where the
+   * camera sees it against the sky, clear of the roofs and of the edges of the picture.
+   */
+  place() {
+    let at;
+    for (let k = 0; k < 40; k++) {
+      const s = pickOf(this.sites);
+      const y0 = s.y ?? 0;
+      at = { x: s.x + (Math.random() - 0.5) * 12, y0, y: y0 + s.h[0] + Math.random() * (s.h[1] - s.h[0]), z: s.z + (Math.random() - 0.5) * 6 };
+      if (!this.camera) return at;
+      const eye = this.camera.position;
+      const rise = (at.y - eye.y) / Math.hypot(at.x - eye.x, at.z - eye.z);
+      _v.set(at.x, at.y, at.z).project(this.camera);
+      if (_v.z < 1 && Math.abs(_v.x) < 0.88 && _v.y < 0.8 && rise > Math.max(-0.01, (20 - eye.y) / 110)) return at;
+      at.y = y0 + s.h[1]; // (no sky in the picture: high above it, then)
+    }
+    return at;
+  }
+}
+
+export class Show extends Launcher {
+  /**
    * spread / size / density: how wide the bursts are, how thick their sparks, how many.
    * stretch: seconds of flight each streak shows. power: brightness. geometry, material: other
    * sparks (of a solid material they shrink instead of fading); rod: they keep their length.
    */
-  constructor(scene, { sites, max = LOW_FX ? 1100 : 3000, spread = 1, size = 1, density = 1, stretch = 0.3, power = 2.2, flash = 0.5, gold = '#ffcf7a', colors = ['#ff5a5f', '#ffc64a', '#58c7ff', '#7cf2a6', '#c79bff', '#fff0cf', '#ff9a4a', '#ff86c8'], kinds = ['peony', 'peony', 'double', 'ring', 'willow', 'palm', 'crackle'], geometry = null, material = null, rod = false } = {}) {
-    Object.assign(this, { sites, max, spread, size, density, stretch, power, flashPower: flash, gold, colors, kinds, rod });
+  constructor(scene, { sites, camera, max = LOW_FX ? 1100 : 3000, spread = 1, size = 1, density = 1, stretch = 0.3, power = 2.2, flash = 0.5, gold = '#ffcf7a', colors = ['#ff5a5f', '#ffc64a', '#58c7ff', '#7cf2a6', '#c79bff', '#fff0cf', '#ff9a4a', '#ff86c8'], kinds = ['peony', 'peony', 'double', 'willow', 'palm', 'crackle'], geometry = null, material = null, rod = false } = {}) {
+    super({ sites, camera });
+    Object.assign(this, { max, spread, size, density, stretch, power, flashPower: flash, gold, colors, kinds, rod });
     this.pos = new Float32Array(max * 3);
     this.vel = new Float32Array(max * 3);
     this.col = new Float32Array(max * 3);
@@ -44,16 +100,11 @@ export class Show {
     this.drag = new Float32Array(max);
     this.grav = new Float32Array(max);
     this.twinkle = new Uint8Array(max);
-    this.tail = new Float32Array(max);
     this.cursor = 0;
     this.rockets = [];
     this.sparklers = [];
-    this.wait = 0.4;
-    this.volley = 0;
-    this.mode = 'calm';
-    this.round = !stretch;
-    const mat = material || new THREE.MeshBasicMaterial({ vertexColors: !this.round, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.mesh = new THREE.InstancedMesh(geometry || (this.round ? new THREE.IcosahedronGeometry(0.5, 1) : streak()), mat, max);
+    const mat = material || new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.mesh = new THREE.InstancedMesh(geometry || streak(), mat, max);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3);
     this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -70,23 +121,12 @@ export class Show {
     this._c = new THREE.Color();
   }
 
-  /** 'calm' (now and then), 'party' (often) or 'finale' (the sky full). */
-  setMode(mode) {
-    if (mode === this.mode) return;
-    this.mode = mode;
-    this.wait = Math.min(this.wait, 0.3);
-  }
-  /** A quick volley of n rockets. */
-  cheer(n = 4) {
-    this.volley = Math.max(this.volley, n);
-    this.wait = Math.min(this.wait, 0.1);
-  }
   /** Someone in the crowd holding a sparkler. */
   addSparkler(x, y, z) {
     if (this.sparklers.length < (LOW_FX ? 14 : 36)) this.sparklers.push({ x, y, z, acc: Math.random() });
   }
 
-  spark(x, y, z, vx, vy, vz, life, wide, color, drag = 0.9, grav = 1, twinkle = 0, power = this.power, tail = 1) {
+  spark(x, y, z, vx, vy, vz, life, wide, color, drag = 0.9, grav = 1, twinkle = 0, power = this.power) {
     let i = this.cursor;
     for (let k = 0; k < 96 && this.life[i] > 0; k++) i = (i + 1) % this.max;
     if (this.life[i] > 0) i = this.cursor;
@@ -103,27 +143,24 @@ export class Show {
     this.drag[i] = drag;
     this.grav[i] = grav;
     this.twinkle[i] = twinkle;
-    this.tail[i] = tail;
     this._c.set(color);
     this.col[o] = this._c.r * power;
     this.col[o + 1] = this._c.g * power;
     this.col[o + 2] = this._c.b * power;
   }
 
-  launch(site = pickOf(this.sites)) {
-    const h = site.h[0] + Math.random() * (site.h[1] - site.h[0]);
-    const y = site.y ?? 0;
+  launch(at) {
     const c1 = pickOf(this.colors);
     let c2 = pickOf(this.colors);
     if (c2 === c1) c2 = this.gold;
     this.rockets.push({
-      x: site.x + (Math.random() - 0.5) * 8,
-      y,
-      z: site.z + (Math.random() - 0.5) * 6,
+      x: at.x,
+      y: at.y0,
+      z: at.z,
       vx: (Math.random() - 0.5) * 2.4,
-      vy: Math.sqrt(2 * GRAVITY * 0.55 * h) * 1.05,
+      vy: Math.sqrt(2 * GRAVITY * 0.55 * (at.y - at.y0)) * 1.05,
       vz: (Math.random() - 0.5) * 2,
-      top: y + h,
+      top: at.y,
       kind: pickOf(this.kinds),
       c1,
       c2,
@@ -145,21 +182,6 @@ export class Show {
       }
     };
     switch (r.kind) {
-      case 'ring': {
-        const n = Math.round(44 * dens);
-        const tilt = 0.5 + Math.random() * 0.8;
-        const spin = Math.random() * Math.PI;
-        const v = new THREE.Vector3();
-        const X = new THREE.Vector3(1, 0, 0);
-        const Y = new THREE.Vector3(0, 1, 0);
-        for (let k = 0; k < n; k++) {
-          const a = (k / n) * Math.PI * 2;
-          v.set(Math.cos(a), 0, Math.sin(a)).applyAxisAngle(X, tilt).applyAxisAngle(Y, spin).multiplyScalar(14 * big);
-          this.spark(r.x, r.y, r.z, v.x, v.y, v.z, 1.9, 0.34, r.c1, 1.2, 0.7, 0, this.power, 0.28);
-        }
-        sphere(26, 5, r.c2, 1.5, 0.26, 1.4, 0.7);
-        break;
-      }
       case 'willow':
         sphere(64, 11, this.gold, 3.6, 0.22, 1.7, 1.25, 1, 0.2);
         break;
@@ -185,18 +207,7 @@ export class Show {
 
   update(dt) {
     dt = Math.min(dt, 0.05);
-    this.wait -= dt;
-    if (this.wait <= 0) {
-      this.launch();
-      if (this.volley > 0) {
-        this.volley--;
-        this.wait = 0.16 + Math.random() * 0.22;
-      } else if (this.mode === 'finale') {
-        if (Math.random() < 0.6) this.launch();
-        this.wait = 0.18 + Math.random() * 0.3;
-      } else if (this.mode === 'party') this.wait = 0.55 + Math.random() * 0.8;
-      else this.wait = 1.8 + Math.random() * 2.2;
-    }
+    this.tick(dt);
     for (let k = this.rockets.length - 1; k >= 0; k--) {
       const r = this.rockets[k];
       r.vy -= GRAVITY * 0.55 * dt;
@@ -252,33 +263,28 @@ export class Show {
       if (this.twinkle[i] && f < 0.6 && Math.random() < 0.4) k *= 0.15;
       const w = this.wide[i] * (this.lit ? Math.min(1, f * 3) : 0.55 + 0.45 * f);
       const v = Math.hypot(V[a], V[a + 1], V[a + 2]) || 1e-4;
-      if (this.round) {
-        m[o] = m[o + 5] = m[o + 10] = w;
-        m[o + 1] = m[o + 2] = m[o + 4] = m[o + 6] = m[o + 8] = m[o + 9] = 0;
-      } else {
-        // a basis along the flight
-        const yx = V[a] / v;
-        const yy = V[a + 1] / v;
-        const yz = V[a + 2] / v;
-        let xx = yy;
-        let xy = -yx;
-        const l = Math.hypot(xx, xy);
-        xx = l < 1e-3 ? 1 : xx / l;
-        xy = l < 1e-3 ? 0 : xy / l;
-        const zx = -yz * xy;
-        const zy = yz * xx;
-        const zz = yx * xy - yy * xx;
-        const len = this.rod ? w : w * 1.5 + v * this.stretch * this.tail[i] * Math.min(1, (this.span[i] - this.life[i]) / this.stretch);
-        m[o] = xx * w;
-        m[o + 1] = xy * w;
-        m[o + 2] = 0;
-        m[o + 4] = yx * len;
-        m[o + 5] = yy * len;
-        m[o + 6] = yz * len;
-        m[o + 8] = zx * w;
-        m[o + 9] = zy * w;
-        m[o + 10] = zz * w;
-      }
+      // a basis along the flight
+      const yx = V[a] / v;
+      const yy = V[a + 1] / v;
+      const yz = V[a + 2] / v;
+      let xx = yy;
+      let xy = -yx;
+      const l = Math.hypot(xx, xy);
+      xx = l < 1e-3 ? 1 : xx / l;
+      xy = l < 1e-3 ? 0 : xy / l;
+      const zx = -yz * xy;
+      const zy = yz * xx;
+      const zz = yx * xy - yy * xx;
+      const len = this.rod ? w : w * 1.5 + v * this.stretch * Math.min(1, (this.span[i] - this.life[i]) / this.stretch);
+      m[o] = xx * w;
+      m[o + 1] = xy * w;
+      m[o + 2] = 0;
+      m[o + 4] = yx * len;
+      m[o + 5] = yy * len;
+      m[o + 6] = yz * len;
+      m[o + 8] = zx * w;
+      m[o + 9] = zy * w;
+      m[o + 10] = zz * w;
       m[o + 12] = P[a];
       m[o + 13] = P[a + 1];
       m[o + 14] = P[a + 2];

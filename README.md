@@ -170,7 +170,7 @@ a tablet or a phone on its side, the controller is a column on the right.
   frame starts the audio on the first tap and hands it over. The corner buttons turn the music
   and all sound on or off.
 - `?demo` takes the host's URL options too (`&world=`, `&mode=`, `&rounds=`, `&speed=`, `&mg=`,
-  `&rush`, `&fx=low`), plus `&bots=N` and `&level=easy|normal|hard`.
+  `&rush`, `&look=`, `&fx=low`), plus `&bots=N` and `&level=easy|normal|hard`.
 
 ### Minigames
 
@@ -276,6 +276,8 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
 | `&world=bay` | Start in this world (`meadow`, `bay`, `frost`, `nye`, `riviera`, `alpine`, `uppsala`); otherwise the last one picked (Meadow the first time) |
+| `&look=poster` | A proposed look for the New Year's Eve map (with `&world=nye`, also with `?demo`): `film`, `model`, `poster` or `ginger`. Without it the map is the clay one |
+| `?looks` | Flip between those looks live, from the game's cameras: keys 1–5 pick a look, left and right the camera, F sets off fireworks, H hides the buttons. `?looks=poster` opens on one |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
 | `?anna` | Boten Anna viewer: the 3D model on a turntable with pose buttons, and her 2D poses |
@@ -355,6 +357,22 @@ src/
                           one instanced mesh, with a coloured flash; calm, party and finale modes
       world.js            `ClayWorld`: palette, light, island/sea/valley ground, grandstand spots,
                           and the scenery pass that keeps the track, cameras and Anna clear
+    world/nye/            four proposed looks for the New Year's Eve map (`&look=`, `?looks`): one
+                          town and circuit, drawn four ways
+      plan.js             the town plan: streets, squares, rink, market, river, cathedral and its
+                          stairs, castle hill, lamps, people, trees and the shape of the snow
+      pen.js, kit.js      drawing tools, and everything built with them: town houses with shop fronts,
+                          landmarks, stalls, people, trees, the track, spaces and start gantry
+      pictures.js, atlas.js  the drawings on them (shop windows, signs, clock faces), packed in one texture
+      fields.js           baked maps of the ground's height and lamp light, and the one shader every
+                          look paints its materials through (hooks for colour, light, fog and grain)
+      town.js             `TownWorld`, the map itself: builds the plan, follows the race (`onRound`) and
+                          dresses cars and Anna; a look overrides its palette, light and materials
+      show.js             the fireworks: when and where they go up, and the ones made of sparks
+      film.js             Blue Hour: a frame from an animated film
+      model.js            Model Town: handmade on a table, seen through a close-up lens (`host/lens.js`)
+      poster.js           Screen Print: a travel poster printed in ten inks
+      ginger.js           Gingerbread: the whole town baked and iced
     world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
     world/car.js          builds a player's vehicle (Formula car here, others in vehicles.js), smoke, name tags
     world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK

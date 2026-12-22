@@ -9,7 +9,8 @@ import { Kit, TAU, V3 } from './kit.js';
 import { townShader } from './fields.js';
 import { KIND, stamp } from './pen.js';
 import { circle, rect, shape, starShape } from './pictures.js';
-import { TownWorld } from './town.js';
+import { Launcher } from './show.js';
+import { TownWorld, ridge } from './town.js';
 import { mix, noise, rng } from './util.js';
 
 /** The inks. Everything in the picture is one of these, or one of them printed over another. */
@@ -199,7 +200,7 @@ class PosterKit extends Kit {
     const { p, C } = this;
     p.ink(C.snow, { kind: KIND.snow });
     const prof = [[-0.62, -0.05], [-0.4, 0.4], [0.55, 0.4], [0.85, -0.05]];
-    p.sweep(run.pts, prof, { taper: 1.2, along: (i, d) => ({ h: 0.85 + 0.35 * noise(d * 0.16 + run.side * 9, 4), w: 0.9 + 0.25 * noise(d * 0.21, 12) }) });
+    p.sweep(run.pts, prof, { taper: 3, along: (i, d) => ({ h: 0.85 + 0.35 * noise(d * 0.16 + run.side * 9, 4), w: 0.9 + 0.25 * noise(d * 0.21, 12) }) });
   }
   lampPost(x, y, z, h = 3.5) {
     const { p, C } = this;
@@ -635,24 +636,13 @@ export default class PosterWorld extends TownWorld {
   }
   buildHorizon(board) {
     // three flat rows of hills, open in the middle where the moon stands
-    const layer = (z, y1, dy, color, seed, tree) => {
-      const n = 420;
-      const s = new THREE.Shape();
-      s.moveTo(-800, -10);
-      for (let i = 0; i <= n; i++) {
-        const x = (i / n - 0.5) * 1600;
-        const land = (y1 + dy * (noise(x * 0.006 + seed * 9, seed) - 0.5) * 2) * (1 - 0.62 * Math.exp(-((x / 110) ** 2)));
-        s.lineTo(x, land + (i % 2 ? tree * (0.5 + noise(i * 0.7, seed) * 0.6) : 0));
-      }
-      s.lineTo(800, -10);
-      const m = new THREE.Mesh(new THREE.ShapeGeometry(s), new THREE.MeshBasicMaterial({ color, fog: false, toneMapped: false }));
-      m.position.z = z;
-      m.userData.lab = 'sky';
-      board.scene.add(m);
+    const layer = (z, y1, dy, color, seed, trees) => {
+      const land = (x) => (y1 + dy * (noise(x * 0.006 + seed * 9, seed) - 0.5) * 2) * (1 - 0.62 * Math.exp(-((x / 110) ** 2)));
+      board.scene.add(ridge({ z, y0: -10, width: 1600, top: color, land, seed, trees, floor: (x) => this.plan.floor(x, z), toneMapped: false }));
     };
-    layer(-520, 42, 18, '#5b7fae', 3, 0);
-    layer(-400, 28, 13, '#3a5f98', 2, 6);
-    layer(-300, 16, 9, '#24437c', 1, 6);
+    layer(-520, 42, 18, '#5b7fae', 3);
+    layer(-400, 28, 13, '#3a5f98', 2, { size: [5, 13], open: 0.3 });
+    layer(-300, 16, 9, '#24437c', 1, { size: [4, 12], open: 0.26 });
   }
   pictures() {
     const pane = (g, w, h, C, across = [0.36]) => {
@@ -705,20 +695,17 @@ export default class PosterWorld extends TownWorld {
   // ------------------------------------------------------------------------------ fireworks
   /** Drawn, not simulated: starbursts of tapering strokes with a dot at each end. */
   fireworks(board, sparklers) {
-    return new Bursts(board.scene, { sites: this.plan.fireworks, sparklers: sparklers.slice(0, 30) });
+    return new Bursts(board.scene, { sites: this.plan.fireworks, camera: board.camera, sparklers: sparklers.slice(0, 30) });
   }
 }
 
 /** Graphic fireworks: each burst is one instanced fan of strokes, scaled and turned as it opens. */
-class Bursts {
-  constructor(scene, { sites, sparklers }) {
-    this.sites = sites;
+class Bursts extends Launcher {
+  constructor(scene, { sites, camera, sparklers }) {
+    super({ sites, camera });
     this.colors = [INK.mustard, INK.paper, '#e8473c', INK.ice, INK.coral].map((c) => new THREE.Color(c));
     this.turn = Math.floor(Math.random() * 60);
     this.pool = [];
-    this.mode = 'calm';
-    this.wait = 0.4;
-    this.volley = 0;
     this.group = new THREE.Group();
     scene.add(this.group);
     // a stroke: a tapering blade from the middle outwards, and a dot past its end
@@ -742,11 +729,11 @@ class Bursts {
         const m = pos.length / 3;
         const [dx, dy] = [c * long * 0.97, s * long * 0.97];
         pos.push(dx, dy, 0);
-        id.push(long);
+        id.push(long * 0.8); // (a dot goes with the end of its stroke)
         for (let j = 0; j < 10; j++) {
           const b = (j / 10) * TAU;
           pos.push(dx + Math.cos(b) * 0.046, dy + Math.sin(b) * 0.046, 0);
-          id.push(long);
+          id.push(long * 0.8);
           idx.push(m, m + 1 + j, m + 1 + ((j + 1) % 10));
         }
       }
@@ -757,7 +744,7 @@ class Bursts {
       return g;
     };
     this.shapes = [make(24, true), make(32, false), make(16, true)];
-    this.trailGeo = new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0);
+    this.trailGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 0.5, 0, 0, -0.5, 0, 0, -0.5, 0, 0, 0.5, 0, 0, 0, 0.05, 0], 3)); // (thin at its tail)
     this.sparks = sparklers.map((s, i) => {
       const m = new THREE.Mesh(this.shapes[2], new THREE.MeshBasicMaterial({ color: this.colors[i % 2], side: THREE.DoubleSide, toneMapped: false, fog: false }));
       m.position.copy(s);
@@ -767,21 +754,8 @@ class Bursts {
       return m;
     });
   }
-  addSparkler() {}
-  setMode(m) {
-    if (m !== this.mode) {
-      this.mode = m;
-      this.wait = Math.min(this.wait, 0.3);
-    }
-  }
-  cheer(n = 4) {
-    this.volley = Math.max(this.volley, n);
-    this.wait = Math.min(this.wait, 0.1);
-  }
-  launch() {
-    // the next colour, shape and place each time, so that neighbours differ
-    const turn = this.turn++;
-    const site = this.sites[(turn * 3) % this.sites.length];
+  launch(at) {
+    const turn = this.turn++; // the next colour and shape each time, so that neighbours differ
     let b = this.pool.find((q) => q.done);
     if (!b) {
       if (this.pool.length > 22) return;
@@ -794,7 +768,7 @@ class Bursts {
           transparent: true,
           vertexShader: `attribute float reach; varying float vR; void main(){ vR = reach; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
           fragmentShader: `uniform float uK; uniform vec3 uColor; varying float vR;
-            void main(){ if (vR < uK * 1.5 - 0.5) discard; gl_FragColor = vec4(uColor, 1.0);
+            void main(){ if (vR < uK * 1.5 - 0.5 || uK > 0.76) discard; gl_FragColor = vec4(uColor, 1.0);
             #include <colorspace_fragment>
             }`,
         });
@@ -808,10 +782,10 @@ class Bursts {
     }
     b.done = false;
     b.t = 0;
-    b.y0 = site.y ?? 0;
-    b.h = site.h[0] + Math.random() * (site.h[1] - site.h[0]) + 4;
-    b.x = site.x + (Math.random() - 0.5) * 16;
-    b.z = site.z;
+    b.y0 = at.y0;
+    b.h = at.y - at.y0;
+    b.x = at.x;
+    b.z = at.z;
     b.size = 11 + Math.random() * 8;
     b.rise = 0.7 + b.h * 0.012;
     b.a.geometry = this.shapes[turn % 3 === 1 ? 1 : 0];
@@ -822,21 +796,14 @@ class Bursts {
   }
   update(dt) {
     dt = Math.min(dt, 0.05);
-    this.wait -= dt;
-    if (this.wait <= 0) {
-      this.launch();
-      if (this.volley > 0) {
-        this.volley--;
-        this.wait = 0.18;
-      } else this.wait = this.mode === 'finale' ? 0.2 + Math.random() * 0.25 : this.mode === 'party' ? 0.6 + Math.random() * 0.7 : 1.8 + Math.random() * 2;
-    }
+    this.tick(dt);
     for (const b of this.pool) {
       if (b.done) continue;
       b.t += dt;
       if (b.t < b.rise) {
         const k = 1 - (1 - b.t / b.rise) ** 2;
         b.trail.position.set(b.x, b.y0 + b.h * k, b.z);
-        b.trail.scale.set(0.22, Math.max(0.1, b.h * 0.34 * (1 - k * 0.7)), 1);
+        b.trail.scale.set(0.42, Math.max(0.1, b.h * 0.34 * (1 - k * 0.7)), 1);
         continue;
       }
       b.trail.visible = false;

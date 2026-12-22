@@ -63,13 +63,13 @@ export function worldInfo(id) {
 
 /**
  * Other looks for the New Year's Eve map, up for a vote: the same town and circuit, drawn four
- * ways (see ../nye/). Open one with ?world=nye&look=film; ?looks shows them side by side.
+ * ways (see ../nye/). Open one with ?world=nye&look=film; ?looks flips between them live.
  */
 export const NYE_LOOKS = [
-  { id: 'film', name: 'Blue Hour', blurb: 'A frame from an animated film', load: () => import('../nye/film.js') },
-  { id: 'model', name: 'Model Town', blurb: 'Handmade on a table, seen through a close-up lens', load: () => import('../nye/model.js') },
-  { id: 'poster', name: 'Screen Print', blurb: 'A travel poster printed in ten inks', load: () => import('../nye/poster.js') },
-  { id: 'ginger', name: 'Gingerbread', blurb: 'The whole town baked and iced', load: () => import('../nye/ginger.js') },
+  { id: 'film', name: 'Blue Hour', blurb: 'A frame from an animated film', swatch: ['#2a4a98', '#f0948a', '#ffd79a'], load: () => import('../nye/film.js') },
+  { id: 'model', name: 'Model Town', blurb: 'Handmade on a table, seen through a close-up lens', swatch: ['#17336b', '#f7efe0', '#a5122a'], load: () => import('../nye/model.js') },
+  { id: 'poster', name: 'Screen Print', blurb: 'A travel poster printed in ten inks', swatch: ['#16224a', '#fae0a6', '#c8342f'], load: () => import('../nye/poster.js') },
+  { id: 'ginger', name: 'Gingerbread', blurb: 'The whole town baked and iced', swatch: ['#643284', '#f49ab0', '#8a4a24'], load: () => import('../nye/ginger.js') },
 ];
 const lookParam = () => new URLSearchParams(globalThis.location?.search || '').get('look');
 

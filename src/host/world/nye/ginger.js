@@ -7,7 +7,7 @@ import { sceneryTime } from '../scenery/textures.js';
 import { Kit, TAU, V3, densify, numeral } from './kit.js';
 import { KIND, stamp } from './pen.js';
 import { circle, rect, starShape } from './pictures.js';
-import { TownWorld } from './town.js';
+import { TownWorld, woods } from './town.js';
 import { clamp, mix, noise, rng } from './util.js';
 
 // ------------------------------------------------------------------ gingerbread people
@@ -598,7 +598,7 @@ export default class GingerWorld extends TownWorld {
     glow: 1.15,
     wrap: 0.45,
     flood: 0.3,
-    startLights: 3,
+    startLights: 0.95,
   };
 
   skyColors() {
@@ -704,8 +704,8 @@ export default class GingerWorld extends TownWorld {
         vec3 sugar = vec3(1.0, 0.955, 0.94) * (0.93 + 0.08 * d1.g) * (0.95 + 0.1 * knife);
         vec2 bit = vec2(0.4, 0.5);
         if (near > 0.0 && gCrumb > 0.0) {
-          vec2 b1 = crumbs(vWP.xz * 2.1);
-          vec2 b2 = crumbs(vWP.xz * 4.7 + 3.3);
+          vec2 b1 = crumbs(vWP.xz * 3.4);
+          vec2 b2 = crumbs(vWP.xz * 7.1 + 3.3);
           bit = mix(bit, b1.x > 0.12 ? b1 + vec2(0.25, 0.0) : b2 * vec2(0.6, 1.0), near);
         }
         vec3 crumb = mix(vec3(0.41, 0.19, 0.075), vec3(0.72, 0.43, 0.2), bit.y) * mix(0.55, 1.0, smoothstep(0.0, 0.32, bit.x));
@@ -877,22 +877,24 @@ export default class GingerWorld extends TownWorld {
   // ------------------------------------------------------------------ beyond the town
   buildHorizon(board) {
     // hills of whipped cream
-    const hill = (z, y1, dy, top, foot, seed, trees = null) => {
+    const hill = (z, y1, dy, top, foot, seed, wood = null) => {
       const n = 260;
       const a = new THREE.Color(top);
       const b = new THREE.Color(foot);
       const pos = [];
       const col = [];
       const idx = [];
-      for (let i = 0; i <= n; i++) {
-        const x = (i / n - 0.5) * 1600;
+      const land = (x) => {
         const q = x / 34 + seed * 3.7;
         const f = q - Math.floor(q);
-        const y = y1 + dy * (noise(x * 0.007 + seed * 9, seed) - 0.5) * 2 + dy * 0.3 * Math.sqrt(Math.max(0, 1 - (f * 2 - 1) ** 2));
+        return y1 + dy * (noise(x * 0.007 + seed * 9, seed) - 0.5) * 2 + dy * 0.3 * Math.sqrt(Math.max(0, 1 - (f * 2 - 1) ** 2));
+      };
+      for (let i = 0; i <= n; i++) {
+        const x = (i / n - 0.5) * 1600;
+        const y = land(x);
         pos.push(x, -8, z, x, y - dy * 0.9 - 3, z, x, y, z);
         col.push(b.r, b.g, b.b, b.r, b.g, b.b, a.r, a.g, a.b);
         if (i < n) for (const k of [i * 3, i * 3 + 1]) idx.push(k, k + 3, k + 1, k + 1, k + 3, k + 4);
-        if (trees && i % 2 && noise(x * 0.021 + 5, seed) > 0.44) trees.push([x + (noise(i, 2) - 0.5) * 5, y - 0.8, z + 0.5, 5 + 4 * noise(i * 1.7, 8)]);
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -901,18 +903,19 @@ export default class GingerWorld extends TownWorld {
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }));
       m.userData.lab = 'sky';
       board.scene.add(m);
+      if (wood) for (const [x, foot, tip, w] of woods({ land, floor: (x) => this.plan.floor(x, z), seed, ...wood })) trees.push([x, foot, z + 0.5 + trees.length * 0.004, tip - foot, w]);
     };
     const trees = [];
-    hill(-226, 11, 4, '#fbdfe6', '#d9a0c4', 1, trees);
-    hill(-310, 21, 8, '#f0bdd2', '#c583b4', 2, trees);
+    hill(-226, 11, 4, '#fbdfe6', '#d9a0c4', 1, { size: [3.6, 9.5], step: 0.5, open: 0.42, wide: 0.33 });
+    hill(-310, 21, 8, '#f0bdd2', '#c583b4', 2, { size: [3.6, 9], step: 0.55, open: 0.46, wide: 0.33 });
     hill(-420, 35, 13, '#dd9cc2', '#b271a9', 3);
     // iced biscuit trees along them, flat as the props on a stage
     const wood = new THREE.Mesh(
       stamp(this.atlas.white, (p) => {
-        for (const [x, y, z, h] of trees) {
+        for (const [x, y, z, h, half] of trees) {
           const far = z < -260;
           for (let k = 0; k < 3; k++) {
-            const w = h * (0.34 - k * 0.075);
+            const w = half * (1 - k * 0.22);
             const y0 = y + h * (0.06 + k * 0.27);
             p.ink(far ? '#f3c9d8' : '#fbe3e8').poly([[x - w, y0], [x + w, y0], [x, y0 + h * 0.44]], z + k * 0.1);
             p.ink(far ? (k % 2 ? '#a88fae' : '#9c86a8') : k % 2 ? '#86a99c' : '#789d92').poly([[x - w * 0.86, y0 + h * 0.035], [x + w * 0.86, y0 + h * 0.035], [x, y0 + h * 0.42]], z + k * 0.1 + 0.05);
@@ -958,7 +961,7 @@ export default class GingerWorld extends TownWorld {
       spread: 1.2,
       density: 1,
       flash: 0.06,
-      kinds: ['peony', 'double', 'ring', 'palm', 'peony'],
+      kinds: ['peony', 'double'],
       colors: ['#e0294c', '#ffc53d', '#3fb98a', '#ffffff', '#4f9be0', '#f0803c'],
       gold: '#ffd35a',
     };
