@@ -1060,7 +1060,8 @@ export function ridge({ z, y0 = -6, y1, dy = 8, width = 1500, top, foot, seed = 
   for (let i = 0; i <= n; i++) {
     const x = (i / n - 0.5) * width;
     const land = y1 + dy * (noise(x * 0.006 + seed * 9, seed) - 0.5) * 2 + dy * 0.5 * (noise(x * 0.019 + seed * 5, seed + 4) - 0.5);
-    const tip = i % 2 ? tree * (0.45 + 0.55 * noise(i * 0.73, seed)) : 0;
+    // (in clumps, no two trees alike)
+    const tip = i % 2 ? tree * (0.2 + 0.8 * noise(i * 0.73, seed)) * (0.35 + 0.9 * noise(x * 0.06, seed + 9)) : 0;
     pos.push(x, y0, z, x, land + tip, z);
     col.push(b.r, b.g, b.b, a.r, a.g, a.b);
     if (i < n) {

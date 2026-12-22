@@ -496,28 +496,69 @@ export class Kit {
       p.box(0.9, 0.16, 0.16, { y: 47.4 });
     });
   }
-  /** The broad stairs from the quay up to the cathedral, with walls and candles. */
+  /**
+   * The way up to the cathedral: a broad flight to a landing, a narrower one on to the terrace,
+   * between low walls with snow on them, lanterns at every turn and a bed of small firs either side.
+   */
   stairs(o) {
     const { p, C } = this;
-    const n = 16;
-    const dz = (o.z0 - o.z1) / n;
-    const riser = `#${new THREE.Color(C.stoneLight).lerp(new THREE.Color(C.stone), 0.55).getHexString()}`;
-    for (let k = 0; k < n; k++) {
-      const h = ((k + 1) / n) * o.y1;
-      const [x0, x1, z] = [o.x - o.w / 2, o.x + o.w / 2, o.z0 - k * dz];
-      p.ink(riser).quad([x0, h - o.y1 / n - 0.05, z], [x1, h - o.y1 / n - 0.05, z], [x1, h, z], [x0, h, z], null, [0.6, 0.6, 1, 1]);
-      p.ink(C.stoneLight).quad([x0, h, z], [x1, h, z], [x1, h, z - dz - 0.02], [x0, h, z - dz - 0.02], null, [1, 1, 0.75, 0.75]);
-      // snow swept to the sides
-      const drift = 3.1 + 0.9 * noise(k * 0.6, 3);
-      for (const s of [-1, 1]) this.snowOn(drift, dz * 0.95, 0.2, { x: o.x + s * (o.w / 2 - drift / 2), y: h, z: o.z0 - (k + 0.5) * dz });
-    }
-    for (const s of [-1, 1])
-      for (let k = 0; k < 4; k++) {
-        const z = o.z0 - (k + 0.5) * ((o.z0 - o.z1) / 4);
-        const y = ((k + 1) / 4) * o.y1;
-        this.wall(1.0, y + 1, (o.z0 - o.z1) / 4 + 0.05, C.stone, { x: o.x + s * (o.w / 2 + 0.5), y: -0.4, z, skip: 'd', kind: KIND.stone });
-        this.snowOn(1.1, (o.z0 - o.z1) / 4 + 0.1, 0.24, { x: o.x + s * (o.w / 2 + 0.5), y: y + 0.6, z });
+    const blend = (k) => `#${new THREE.Color(C.stoneLight).lerp(new THREE.Color(C.stone), k).getHexString()}`;
+    const masonry = C.terrace || blend(0.35);
+    const riser = blend(0.4);
+    const stone = { kind: KIND.stone };
+    const T = 0.4; // half the thickness of the low walls
+    const flight = (w, n, z0, z1, y0, y1) => {
+      const dz = (z0 - z1) / n;
+      const dy = (y1 - y0) / n;
+      const x = w / 2;
+      for (let k = 0; k < n; k++) {
+        const z = z0 - k * dz;
+        const y = y0 + (k + 1) * dy;
+        p.ink(riser, stone).quad([-x, y - dy - 0.05, z], [x, y - dy - 0.05, z], [x, y, z], [-x, y, z], null, [0.72, 0.72, 1, 1]);
+        p.ink(C.stoneLight, stone).quad([-x, y, z], [x, y, z], [x, y, z - dz - 0.02], [-x, y, z - dz - 0.02], null, [1, 1, 0.8, 0.8]);
       }
+      const line = (at, up) => [V3(at, y0 + dy * 0.4 + up, z0 + 0.2), V3(at, y1 + up, z1 + dz * 0.6), V3(at, y1 + up, z1 - 0.1)];
+      for (const s of [-1, 1]) {
+        p.ink(masonry, stone).sweep(line(s * (x + T), 0.75), [[-T, -7], [-T, 0], [T, 0], [T, -7]]);
+        p.ink(C.snow, { kind: KIND.snow });
+        p.sweep(line(s * (x + T), 0.74), [[-T - 0.06, 0], [-T * 0.8, 0.2], [0, 0.27], [T * 0.8, 0.2], [T + 0.06, 0]], { crease: false });
+        // swept to the sides
+        const drift = [[-1.5, -0.12], [-0.9, 0.16], [-0.3, 0.3], [0.1, 0.34]];
+        p.sweep(line(s * x, 0.16), s > 0 ? drift : drift.map(([a, b]) => [-a, b]).reverse(), { crease: false, along: (i) => ({ w: 0.8 + 0.3 * noise(i * 2.3 + y0, 5) }) });
+      }
+    };
+    const pedestal = (x, y, z, h) => {
+      this.block(1.05, h, 1.05, masonry, { x, y, z, kind: KIND.stone, bevel: 0.06, glow: 0.08 }); // (lit by its own lantern)
+      this.block(1.3, 0.2, 1.3, C.stoneLight, { x, y: y + h - 0.02, z, kind: KIND.stone });
+      this.snowOn(1.24, 1.24, 0.16, { x, y: y + h + 0.18, z });
+    };
+    p.at(o.x, 0, 0, 0, () => {
+      const half = o.w / 2;
+      const depth = o.za - o.z1;
+      this.wall(o.w, o.ym + 1.5, depth, masonry, { y: -1.5, z: (o.za + o.z1) / 2, kind: KIND.stone });
+      this.wall(o.w, o.y1 - o.ym + 0.5, o.z1 - o.z2, masonry, { y: o.ym - 0.5, z: (o.z1 + o.z2) / 2, kind: KIND.stone, footH: 1.6 });
+      flight(o.low.w, o.low.n, o.z0, o.za, 0, o.ym);
+      flight(o.high.w, o.high.n, o.zb, o.z1, o.ym, o.y1);
+      for (const s of [-1, 1]) {
+        // low walls round the landing and along the terrace
+        const rail = (w, d, x, y, z) => {
+          this.block(w, 0.8, d, masonry, { x: s * x, y, z, kind: KIND.stone, bevel: 0.05 });
+          this.snowOn(w + 0.1, d + 0.1, 0.22, { x: s * x, y: y + 0.8, z });
+        };
+        rail(0.6, depth - 0.6, half - 0.3, o.ym, (o.za + o.z1) / 2 - 0.3);
+        rail(half - o.high.w / 2 - 1.1, 0.6, (half + o.high.w / 2 + 1.1) / 2, o.y1, o.z1 - 0.3);
+        // a bed of snow beside the upper flight, and two lit arches in the wall behind it
+        const bed = half - o.high.w / 2 - 1.9;
+        const bx = s * (o.high.w / 2 + 0.95 + bed / 2);
+        this.block(bed, 0.5, o.zb - o.z1 - 0.5, C.stoneLight, { x: bx, y: o.ym, z: (o.zb + o.z1) / 2 - 0.1, kind: KIND.stone });
+        this.snowOn(bed - 0.1, o.zb - o.z1 - 0.6, 0.34, { x: bx, y: o.ym + 0.45, z: (o.zb + o.z1) / 2 - 0.1 });
+        this.snowOn(1.3, 1.9, 0.2, { x: s * (half - 1.3), y: o.ym, z: (o.za + o.zb) / 2 - 0.2 });
+        for (const x of [-0.85, 0.85]) this.arch(bx + x, o.ym + 2.55, o.z1 + 0.03, 0.9, 2.1, C.litWindows[0], { glow: 0.8 });
+        pedestal(s * 7.1, -0.2, o.z0 + 0.3, 1.5);
+        pedestal(s * (half - 0.5), o.ym, o.za - 0.5, 0.8);
+        pedestal(s * (o.high.w / 2 + 0.75), o.y1, o.z1 - 0.4, 0.8);
+      }
+    });
   }
   /** Uppsala castle: a long salmon-pink range with round, domed corner towers. */
   castle(o) {

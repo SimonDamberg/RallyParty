@@ -260,11 +260,11 @@ const PRINT = /* glsl */ `
   }
   // a flat step from 0 to 1 at t, whose edge breaks up into grain over a width w
   float step2(float t, float v, float w) { return smoothstep(t - 0.16 * w, t + 0.16 * w, v + gGrain * w); }
-  // stone and ice: blue by night, and only a little warmer by lamplight
-  vec3 coolInk(vec3 ink, float key, float lampK) {
-    vec3 c = ink * mix(vec3(0.24, 0.37, 0.66), vec3(0.52, 0.72, 0.95), step2(uTone.x, key, 0.16));
-    c = mix(c, ink * vec3(0.96, 0.9, 0.8), step2(uTone.z, lampK, 0.26));
-    return mix(c, ink * vec3(1.18, 1.1, 0.96), step2(uTone.z * 4.2, lampK, 0.8));
+  // stone and ice have inks of their own: by night, by moonlight, under a lamp and right under it
+  vec3 ownInk(vec3 night, vec3 moon, vec3 lamp, vec3 core, float key, float lampK) {
+    vec3 c = mix(night, moon, step2(uTone.x, key, 0.16));
+    c = mix(c, lamp, step2(uTone.z, lampK, 0.26));
+    return mix(c, core, step2(uTone.z * 3.4, lampK, 0.8));
   }
 `;
 const FINAL = /* glsl */ `
@@ -380,7 +380,7 @@ export default class PosterWorld extends TownWorld {
     track: INK.navy,
     pitLane: '#24345f',
     water: INK.navy,
-    rink: '#dcecf0',
+    rink: '#b4dbe8',
   };
   static look = {
     ...TownWorld.look,
@@ -426,7 +426,7 @@ export default class PosterWorld extends TownWorld {
       uHaze1: c('#5a80b0'),
       uHazeAt: { value: new THREE.Vector2(150, 430) },
       uKey: { value: V3(0, 1, 0) },
-      uTone: { value: V3(0.3, 0.44, 0.27) },
+      uTone: { value: V3(0.3, 0.44, 0.4) },
       uSpeck: { value: speckTexture() },
       uGrain: { value: 1 },
     };
@@ -436,7 +436,7 @@ export default class PosterWorld extends TownWorld {
     this.print.uKey.value.copy(this.board._sunOffset).normalize();
   }
   lightOptions() {
-    return { reach: 0.92, colors: { lamp: '#ffffff', window: '#ffffff', shop: '#ffffff', fire: '#ffffff', tree: '#ffffff', rink: '#ffffff' }, power: { window: 0.55, tree: 0.7 }, shade: 0.9 };
+    return { reach: 0.74, colors: { lamp: '#ffffff', window: '#ffffff', shop: '#ffffff', fire: '#ffffff', tree: '#ffffff', rink: '#ffffff' }, power: { window: 0.55, tree: 0.7 }, shade: 0.9 };
   }
   /**
    * Every surface is printed: the light three works out is only used for its shadows.
@@ -488,11 +488,11 @@ export default class PosterWorld extends TownWorld {
           // paving: a pattern of short strokes in a second ink
           float cob = texture2D(uDetail, vWP.xz * 0.16).b;
           float stroke = smoothstep(0.36, 0.28, cob) * (1.0 - smoothstep(0.12, 0.5, fw));
-          vec3 stone = mix(vec3(0.47, 0.5, 0.56), vec3(0.2, 0.24, 0.35), stroke);
+          vec3 stone = mix(vec3(0.53, 0.3, 0.29), vec3(0.27, 0.12, 0.17), stroke);
           kind = pave > 0.5 ? 11.0 : 1.0;
           diffuseColor.rgb = pave > 0.5 ? stone : diffuseColor.rgb * mix(vec3(1.0), vec3(0.84, 0.86, 0.9), path);`,
       },
-      { extra: 'if (kind == 11.0) c = coolInk(ink, key + openP * 0.06, lampK);' },
+      { extra: 'if (kind == 11.0) c = ownInk(ink * vec3(0.3, 0.5, 0.95), ink * vec3(0.52, 0.86, 1.4), ink, ink * vec3(1.3, 1.45, 1.4), key + openP * 0.06, lampK);' },
     );
   }
   trackHooks({ pit = false } = {}) {
@@ -544,7 +544,7 @@ export default class PosterWorld extends TownWorld {
         }
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.97, 0.94), m);`,
       },
-      { extra: 'c = coolInk(ink, key + openP * 0.06, lampK);' },
+      { extra: 'c = ownInk(ink * vec3(0.3, 0.42, 0.66), ink * vec3(0.62, 0.78, 0.95), ink, min(ink * 1.35, vec3(0.95)), key + openP * 0.06, lampK);' },
     );
   }
   surface(kind, hooks, params, options = {}) {
@@ -570,7 +570,7 @@ export default class PosterWorld extends TownWorld {
           float hero = dot(bnP, normalize(vec3(0.0, 0.95, 0.0) + vd * 0.7 + normalize(cross(vd, vec3(0.0, 1.0, 0.0))) * 0.75));
           float tone = step2(0.42, hero, 0.05);
           c = mix(ink * vec3(0.36, 0.42, 0.68), ink * mix(vec3(0.9, 0.95, 1.0), vec3(1.0, 0.96, 0.86), step2(uTone.z, lampK, 0.1)), tone);
-          ${shiny ? 'c = mix(c, mix(ink, vec3(0.97, 0.9, 0.78), 0.62), smoothstep(0.925, 0.935, dot(bnP, normalize(vec3(0.0, 1.0, 0.0) + vd))));' : ''}`,
+          ${shiny ? 'c = mix(c, mix(ink, vec3(0.97, 0.9, 0.78), 0.62), smoothstep(0.95, 0.96, dot(bnP, normalize(vec3(0.0, 1.0, 0.0) + vd))));' : ''}`,
       },
     );
     hooks.final = hooks.final.replace('outgoingLight = c;', 'outgoingLight = c + totalEmissiveRadiance;');
@@ -713,7 +713,8 @@ export default class PosterWorld extends TownWorld {
 class Bursts {
   constructor(scene, { sites, sparklers }) {
     this.sites = sites;
-    this.colors = [INK.paper, INK.mustard, INK.red, INK.coral, INK.mustard].map((c) => new THREE.Color(c));
+    this.colors = [INK.mustard, INK.paper, '#e8473c', INK.ice, INK.coral].map((c) => new THREE.Color(c));
+    this.turn = Math.floor(Math.random() * 60);
     this.pool = [];
     this.mode = 'calm';
     this.wait = 0.4;
@@ -778,7 +779,9 @@ class Bursts {
     this.wait = Math.min(this.wait, 0.1);
   }
   launch() {
-    const site = this.sites[Math.floor(Math.random() * this.sites.length)];
+    // the next colour, shape and place each time, so that neighbours differ
+    const turn = this.turn++;
+    const site = this.sites[(turn * 3) % this.sites.length];
     let b = this.pool.find((q) => q.done);
     if (!b) {
       if (this.pool.length > 22) return;
@@ -809,11 +812,11 @@ class Bursts {
     b.h = site.h[0] + Math.random() * (site.h[1] - site.h[0]) + 4;
     b.x = site.x + (Math.random() - 0.5) * 16;
     b.z = site.z;
-    b.size = 9 + Math.random() * 7;
+    b.size = 11 + Math.random() * 8;
     b.rise = 0.7 + b.h * 0.012;
-    b.a.geometry = this.shapes[Math.floor(Math.random() * 2)];
+    b.a.geometry = this.shapes[turn % 3 === 1 ? 1 : 0];
     b.spin.setFromAxisAngle(V3(0, 0, 1), Math.random() * 3);
-    b.uniforms.uColor.value.copy(this.colors[Math.floor(Math.random() * this.colors.length)]);
+    b.uniforms.uColor.value.copy(this.colors[turn % this.colors.length]);
     b.a.visible = false;
     b.trail.visible = true;
   }

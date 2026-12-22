@@ -517,6 +517,7 @@ export default class GingerWorld extends TownWorld {
     plinth: '#6b3a20',
     stone: '#d6a263',
     stoneLight: '#fff3e2',
+    terrace: '#b8743a',
     brick: '#a4592b',
     brickDark: '#8a4622',
     copper: '#8fd6bd',

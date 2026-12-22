@@ -205,7 +205,17 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
   plan.cathedral = { x: -4, z: -99, y: 8.2, s: 0.62 };
   plan.castleHouse = { x: CASTLE.x, z: CASTLE.z, y: CASTLE.top, ry: 0.32, s: 0.72 };
   plan.bell = { x: CASTLE.x + 24, z: CASTLE.z + 12, y: hill(CASTLE.x + 24, CASTLE.z + 12), ry: 0.4, s: 0.8 };
-  plan.stairs = { x: -4, z0: -76, z1: -90, w: 15, y0: 0, y1: 8.2 };
+  // the way up to it: a broad flight from the quay (z0..za), a landing (..zb), a narrower flight (..z1)
+  const ST = (plan.stairs = { x: -4, z0: -76, za: -81.2, zb: -84.3, z1: -90, z2: -94, w: 17.6, low: { w: 13, n: 8 }, high: { w: 8.4, n: 10 }, ym: 3.7, y1: 8.2 });
+  /** Height of what one stands on: the hill, or the stairs. */
+  plan.floor = (x, z) => {
+    const d = Math.abs(x - ST.x);
+    if (d > ST.w / 2 || z > ST.z0 || z < ST.z2) return hill(x, z);
+    const step = (f, a, b, y0, y1) => y0 + (Math.min(f.n, Math.floor(((a - z) / (a - b)) * f.n) + 1) / f.n) * (y1 - y0);
+    if (z > ST.za) return d < ST.low.w / 2 ? step(ST.low, ST.z0, ST.za, 0, ST.ym) : hill(x, z);
+    if (z < ST.z1) return ST.y1;
+    return z < ST.zb && d < ST.high.w / 2 ? step(ST.high, ST.zb, ST.z1, ST.ym, ST.y1) : ST.ym;
+  };
   plan.bridges = BRIDGES.map((x) => ({ x, z: riverZ(x), w: 4.6, span: RIVER_W + 3 }));
   plan.clock = { x: 1.3, z: -4 };
   plan.rink = { x: -35.5, z: 3.2, rx: 12.6, rz: 7.4 };
@@ -259,7 +269,7 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
     { kind: 'square', x: T.x, z: 0.8, rx: 17.5, rz: 11.6, round: 6 }, // the market
     { kind: 'square', x: -35.5, z: 0.4, rx: 17, rz: 11.8, round: 7 }, // around the rink
     { kind: 'square', x: plan.clock.x, z: plan.clock.z, rx: 7, rz: 6, round: 6 },
-    { kind: 'square', x: -4, z: -81, rx: 13, rz: 9.5, round: 1 }, // the cathedral stairs
+    { kind: 'square', x: -4, z: -73.6, rx: 13, rz: 3.2, round: 1 }, // at the foot of the cathedral stairs
     { kind: 'square', x: -4, z: -96, rx: 15, rz: 5, round: 1 },
     { kind: 'square', x: 0, z: 31, rx: 10, rz: 4.6, round: 4 }, // round the year sign
   ];
@@ -319,7 +329,8 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
   }
   for (const sd of [-1, 1]) {
     for (let z = 30; z > -52; z -= 13) addLamp(sd * 79.6, z, { by: 'street' });
-    for (let k = 0; k < 4; k++) addLamp(-4 + sd * 9.2, -77 - k * 4.6, { by: 'stairs', y: hill(-4 + sd * 9.2, -77 - k * 4.6), h: 2.9 });
+    // on the pedestals of the stairs
+    for (const [x, z, y] of [[7.1, -75.7, 1.5], [8.3, -81.7, ST.ym + 1], [4.95, -90.4, ST.y1 + 1]]) addLamp(ST.x + sd * x, z, { by: 'stairs', y, h: 2.2, over: 1 });
   }
   for (let x = -56; x < 118; x += 15) if (Math.abs(x + 4) > 20) addLamp(x, -82.4, { by: 'street' });
 
@@ -346,6 +357,8 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
     spots.push([x, z, s * 0.85]);
     return true;
   };
+  // in the beds beside the upper flight of the stairs
+  for (const sd of [-1, 1]) for (const [x, z, k] of [[6.9, -86.1, 1.05], [6.5, -88.4, 0.8]]) firs.push({ x: ST.x + sd * x, z, y: ST.ym + 0.55, s: k, ry: x * sd, k: sd > 0 ? 1 : 2 });
   const addTree = (x, z, s, o = {}) => {
     if (!freeOf(x, z, 0.5)) return false;
     if (5.4 * s > maxHeight(x, z) + 2.5) return false;
@@ -432,6 +445,7 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
   for (const r of outerRuns) along(r, 19, 0, (p) => p.z > -40 && crowd(p.x, p.z, 3, 1.5, [p.x * 0.6, p.z * 0.6]), 11);
   crowd(-4, -73, 14, 7, [-4, -40], { wave: 0.6 });
   for (let k = 0; k < 3; k++) crowd(-4 + (k - 1) * 5, -93.6, 4, 2.4, [-4, -40], { y: 8.2 });
+  for (const x of [-10, -5, 1.6]) crowd(x, -82.7, 2, 1.2, [-4, -40], { y: ST.ym, wave: 0.6 });
   for (const b of plan.bridges) crowd(b.x, riverZ(b.x) - 9, 4, 2.4, [b.x, 0]);
   crowd(-33, 41, 5, 4, [-33, 30], { wave: 0.6 });
 
@@ -445,12 +459,12 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
     .map(([x, z]) => ({ x, z, y: Y(x, z) }));
   plan.candles = [];
   for (const sd of [-1, 1]) {
-    for (let k = 0; k < 9; k++) plan.candles.push({ x: -4 + sd * 7.4, z: -75.4 - k * 1.9, stairs: true });
+    for (let k = 0; k < 4; k++) plan.candles.push({ x: ST.x + sd * 4.7, z: ST.z0 - 0.33 - k * 1.3, stairs: true }, { x: ST.x + sd * 2.9, z: ST.zb - 0.28 - k * 1.14, stairs: true });
     for (let k = 0; k < 7; k++) plan.candles.push({ x: sd * 1.9, z: 19.4 + k * 1.25 });
     for (let k = 0; k < 4; k++) plan.candles.push({ x: 35.5 + sd * 1.9, z: 14 + k * 1.5 });
     for (let k = 0; k < 4; k++) plan.candles.push({ x: -35.5 + sd * 1.7, z: 12.4 + k * 1.7 });
   }
-  for (const c of plan.candles) c.y = c.stairs ? hill(c.x, c.z) : Y(c.x, c.z);
+  for (const c of plan.candles) c.y = c.stairs ? plan.floor(c.x, c.z) : Y(c.x, c.z);
   // low clipped hedges with snow on top, between the inner path and the squares
   plan.hedges = [
     [[-54, 9], [-50.5, 14.6], [-45.5, 17.4]],

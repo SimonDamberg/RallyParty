@@ -2,7 +2,26 @@
 // texture noise, thick pillowy snow, a dusk-blue world with warm windows and lamps pooling
 // light on the snow, a dark wet track that mirrors them, haze between the layers of town and
 // hills. Two colours do the work, blue and amber, with burgundy kept for the race itself.
+import * as THREE from 'three';
 import { TownWorld, ridge } from './town.js';
+import { sceneryTime } from '../scenery/textures.js';
+
+/** The last daylight lies over the middle of the town; round the edges the evening has come further. */
+const EVENING = /* glsl */ `
+  { vec2 q = (vWP.xz - vec2(-2.0, -18.0)) / vec2(106.0, 64.0);
+    float pool = smoothstep(1.3, 0.5, length(q) + (texture2D(uDetail, vWP.xz * 0.0045 + 0.2).g - 0.5) * 0.7);
+    reflectedLight.directDiffuse *= mix(0.3, 1.0, pool);
+    reflectedLight.directSpecular *= mix(0.3, 1.0, pool);
+    reflectedLight.indirectDiffuse *= mix(vec3(0.5, 0.62, 0.86), vec3(1.0), pool); }`;
+/** Haze: cool to the sides, and catching the afterglow straight ahead. */
+const HAZE = /* glsl */ `
+  #ifdef USE_FOG
+  { vec3 to = vWP - cameraPosition;
+    float ahead = pow(max(0.0, -normalize(to).z), 10.0);
+    float f = smoothstep(fogNear, fogFar, length(to));
+    f = max(f, 0.26 * smoothstep(105.0, 210.0, length(to)) * smoothstep(26.0, 2.0, vWP.y));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(fogColor, vec3(0.56, 0.33, 0.42), ahead * 0.55), f); }
+  #endif`;
 
 /** Snow and paving, worked out per pixel from the ground plan. */
 const GROUND_DECL = /* glsl */ `
@@ -22,26 +41,26 @@ export default class FilmWorld extends TownWorld {
     sunColor: '#9ab6ff',
     hemiSky: '#4a6fd2',
     hemiGround: '#363c70',
-    hemiIntensity: 1.3,
-    envIntensity: 0.6,
+    hemiIntensity: 1.15,
+    envIntensity: 0.55,
     flakes: { n: 1100, size: 0.075, color: '#dfe9ff', opacity: 0.75 },
     exposure: 1.08,
-    bloom: 0.16,
+    bloom: 0.11,
     bloomRadius: 0.7,
     bloomThreshold: 0.92,
     toneMapping: 'agx',
     saturation: 1.28,
     contrast: 1.18,
     vignette: 0.16,
-    fogColor: '#4c639f',
-    fogNear: 125,
+    fogColor: '#5a70ad',
+    fogNear: 130,
     fogFar: 520,
-    lamp: 1.75,
+    lamp: 1.9,
     glow: 1.6,
     wrap: 0.4,
   };
 
-  static palette = { track: '#5d5a66', pitLane: '#66636f' };
+  static palette = { track: '#474552', pitLane: '#55525e', clockFace: '#ecd3a4' };
 
   skyColors() {
     return {
@@ -56,8 +75,13 @@ export default class FilmWorld extends TownWorld {
     return { reach: 1.05, colors: { lamp: '#ffa336', window: '#ff9c32', shop: '#ffab4a', tree: '#ffb866' }, power: { lamp: 1, window: 1.15, shop: 1.1 } };
   }
 
+  surface(kind, hooks, ...more) {
+    return super.surface(kind, { ...hooks, key: EVENING, fog: HAZE }, ...more);
+  }
   hooks() {
     return {
+      key: EVENING,
+      fog: HAZE,
       albedo: /* glsl */ `
         vec4 dt = texture2D(uDetail, vWP.xz * 0.11 + vWP.y * 0.07);
         if (kind == 3.0) diffuseColor.rgb *= 0.9 + 0.2 * texture2D(uDetail, vec2(dot(vWP.xz, vec2(0.7)), vWP.y) * 0.35).g;
@@ -182,11 +206,72 @@ export default class FilmWorld extends TownWorld {
     };
   }
 
+  /** A painted dusk: the last light behind the cathedral, streaks of cloud lit from below, a thin moon. */
+  buildSky(board) {
+    const c = (h) => new THREE.Color(h);
+    const uniforms = {
+      uDetail: { value: null }, // (comes with the town's other textures, in buildHorizon)
+      uTime: sceneryTime,
+      uCol: { value: ['#ffb27c', '#f0948a', '#a583b4', '#5672ba', '#2a4a98', '#111f52'].map(c) },
+      uStop: { value: [-0.6, 1.4, 4.2, 9, 24, 60] }, // degrees above the horizon
+      uUnder: { value: c('#ffa183') },
+      uOver: { value: c('#7f80bd') },
+    };
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms,
+      vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D uDetail;
+        uniform float uTime, uStop[6];
+        uniform vec3 uCol[6], uUnder, uOver;
+        varying vec3 vDir;
+        float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+        float deck(vec2 uv) { return texture2D(uDetail, uv).g * 0.64 + texture2D(uDetail, uv * vec2(2.3, 2.9) + 0.31).g * 0.36; }
+        void main() {
+          vec3 d = normalize(vDir);
+          float el = degrees(asin(clamp(d.y, -1.0, 1.0)));
+          float az = degrees(atan(d.x, -d.z)); // 0 is straight ahead, over the cathedral
+          float ahead = exp(-pow(az / 58.0, 2.0));
+          // bands of colour, the warm ones sinking away to the sides
+          float e = el + (1.0 - ahead) * 3.4 * smoothstep(-2.0, 3.0, el);
+          vec3 col = uCol[0];
+          for (int i = 1; i < 6; i++) col = mix(col, uCol[i], smoothstep(uStop[i - 1], uStop[i], e));
+          // a deck of thin cloud seen from below: streaks near the horizon, patches overhead
+          vec2 uv = d.xz / (max(d.y, 0.0) + 0.08) * vec2(0.021, 0.05) + vec2(uTime * 0.0005, 0.13);
+          float n = deck(uv);
+          float lit = clamp(0.4 + (n - deck(uv - vec2(0.0, 0.018))) * 5.0, 0.0, 1.0) * (0.4 + 0.6 * ahead) * exp(-max(el, 0.0) * 0.05);
+          float cloud = smoothstep(0.47, 0.62, n) * smoothstep(0.4, 1.8, el) * (1.0 - smoothstep(16.0, 44.0, el));
+          col = mix(col, mix(uOver, uUnder, lit), cloud * 0.8);
+          // a few stars where it's dark, and a young moon near the afterglow
+          vec2 g = vec2(az, el) / 1.7;
+          float h = h12(floor(g));
+          vec2 o = vec2(h12(floor(g) + 7.1), h12(floor(g) + 13.7)) * 0.7 + 0.15;
+          float s = 0.03 + 0.05 * h12(floor(g) + 3.3);
+          col += vec3(0.85, 0.92, 1.0) * step(h, 0.16) * smoothstep(s, s * 0.3, length(fract(g) - o)) * smoothstep(6.0, 18.0, el) * (1.0 - cloud) * (0.8 + 0.2 * sin(uTime * (1.0 + h * 30.0)));
+          vec2 m = vec2(az + 13.5, el - 4.3);
+          float disc = smoothstep(1.02, 0.98, length(m)) * smoothstep(0.94, 1.0, length(m - vec2(-0.42, 0.3)));
+          col = mix(col, vec3(1.35, 1.22, 1.0), disc);
+          col += vec3(0.5, 0.42, 0.4) * exp(-length(m) * 0.9) * 0.3;
+          gl_FragColor = vec4(col, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), mat);
+    this.sky.renderOrder = -1;
+    this.sky.frustumCulled = false;
+    this.sky.userData.lab = 'sky';
+    board.scene.add(this.sky);
+  }
   buildHorizon(board) {
+    this.sky.material.uniforms.uDetail.value = this.uni.uDetail.value;
     const s = board.scene;
-    s.add(ridge({ z: -300, y1: 26, dy: 9, top: '#3a5190', foot: '#4c639f', seed: 1, tree: 4.4 }));
-    s.add(ridge({ z: -390, y1: 40, dy: 14, top: '#5069a6', foot: '#667cb2', seed: 2, tree: 4 }));
-    s.add(ridge({ z: -520, y1: 58, dy: 20, top: '#7183b6', foot: '#8c93bd', seed: 3, tree: 3 }));
+    s.add(ridge({ z: -300, y1: 11, dy: 6, top: '#34508f', foot: '#6d7cb0', seed: 1, tree: 2.6, n: 1300 }));
+    s.add(ridge({ z: -390, y1: 21, dy: 11, top: '#5a6ba8', foot: '#9088b2', seed: 2, tree: 1.6, n: 1500 }));
+    s.add(ridge({ z: -520, y1: 34, dy: 19, top: '#8d83b2', foot: '#c08fa4', seed: 3, tree: 0, n: 500 }));
   }
 
   showStyle() {

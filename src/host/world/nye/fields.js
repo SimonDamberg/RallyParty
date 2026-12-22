@@ -134,7 +134,7 @@ export function bakeFields(plan, { colors = {}, power = {}, reach = 1, shade = 1
     if (y !== null) disc(x, z, 0.95, (k, q) => (emit[k] = Math.max(emit[k], (1 - q * q) ** 2 * Math.min(1, pow * 0.3))));
   };
   const lamp = lin(C.lamp);
-  for (const l of plan.lamps) add(l.x, l.z, l.h, 12.5 * reach, lamp, 3.4 * P.lamp);
+  for (const l of plan.lamps) add(l.x, l.z, l.h + (l.over ?? 0), 12.5 * reach, lamp, 3.4 * P.lamp);
   for (const f of plan.fires) add(f.x, f.z, 1.3, 7, lin(C.fire), 3.2 * P.fire);
   for (const c of plan.candles) add(c.x, c.z, 0.5, 1.7, lin(C.fire), 1.2 * P.fire, { shadows: false, y: null });
   const win = lin(C.window);
@@ -192,7 +192,7 @@ export function bakeFields(plan, { colors = {}, power = {}, reach = 1, shade = 1
       B[k * 4 + 3] = half(emit[k] * edge);
       if (!(i % 3) && !(j % 3)) {
         // the lie of the land is smooth: every third texel is enough
-        const y = half(plan.hill(x, z));
+        const y = half(plan.floor(x, z));
         for (let jj = j; jj < Math.min(FH, j + 3); jj++) for (let ii = i; ii < Math.min(FW, i + 3); ii++) B[(jj * FW + ii) * 4 + 2] = y;
       }
     }

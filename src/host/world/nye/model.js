@@ -315,7 +315,7 @@ export default class ModelWorld extends TownWorld {
     startLights: 3,
     dof: { near: [0.95, 1.4], far: [0.2, 1.25], size: 0.0115 },
   };
-  framing = { target: [0, -10], dist: 124, lift: 8 };
+  framing = { target: [0, -10], dist: 124, lift: 9.5 };
 
   lightOptions() {
     return { reach: 0.8, colors: { lamp: '#ffcf8a', window: '#ffca80', shop: '#ffd08c' }, power: { lamp: 0.8, window: 0.7, shop: 0.8 }, shade: 0.9 };
@@ -724,7 +724,7 @@ export default class ModelWorld extends TownWorld {
       spread: 1.15,
       density: 0.85,
       flash: 0.1,
-      kinds: ['peony', 'double', 'ring', 'peony'],
+      kinds: ['peony', 'double'],
       colors: ['#d9263a', '#f2b62e', '#2f7fd6', '#2fa36a', '#ffffff', '#f07a2e'],
       gold: '#f0b93c',
     };
