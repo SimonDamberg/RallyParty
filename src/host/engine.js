@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { LensPass } from './lens.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -18,9 +19,12 @@ const DEFAULT_POST = {
   contrast: 1,
   vignette: 0,
   warmth: 0,
-  toneMapping: 'aces', // 'aces' (filmic) or 'neutral' (keeps bright cartoon colours as they are)
+  grain: 0, // fine noise, like film
+  paper: 0, // the tooth and flecks of printed paper
+  dof: null, // a lens with shallow focus (see lens.js)
+  toneMapping: 'aces', // 'aces' (filmic), 'agx' (softer), 'neutral' (keeps bright cartoon colours as they are) or 'none'
 };
-const TONE = { aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping };
+const TONE = { aces: THREE.ACESFilmicToneMapping, neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping, none: THREE.NoToneMapping };
 
 /** Final colour grade, applied to the display-ready image. */
 const GradeShader = {
@@ -30,10 +34,14 @@ const GradeShader = {
     contrast: { value: 1 },
     vignette: { value: 0 },
     warmth: { value: 0 },
+    grain: { value: 0 },
+    paper: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float saturation, contrast, vignette, warmth; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float saturation, contrast, vignette, warmth, grain, paper; varying vec2 vUv;
+    float h12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h12(i), h12(i + vec2(1, 0)), f.x), mix(h12(i + vec2(0, 1)), h12(i + vec2(1, 1)), f.x), f.y); }
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
       vec3 col = c.rgb;
@@ -43,6 +51,14 @@ const GradeShader = {
       col *= vec3(1.0 + warmth * 0.07, 1.0 + warmth * 0.01, 1.0 - warmth * 0.07);
       vec2 d = vUv - 0.5;
       col *= 1.0 - vignette * smoothstep(0.15, 0.75, dot(d, d) * 2.0);
+      if (grain > 0.0) col += (h12(gl_FragCoord.xy) - 0.5) * grain * (0.6 + 0.4 * (1.0 - l));
+      if (paper > 0.0) {
+        // ink takes a little unevenly to the tooth of the paper
+        vec2 q = gl_FragCoord.xy;
+        float tooth = vn(q * 0.55) * 0.5 + vn(q * vec2(0.21, 0.27) + 9.0) * 0.3 + h12(q) * 0.2;
+        col *= 1.0 + (tooth - 0.5) * 0.32 * paper;
+        col += smoothstep(0.86, 0.97, vn(q * 0.33 + 40.0)) * 0.1 * paper;
+      }
       gl_FragColor = vec4(clamp(col, 0.0, 1.0), c.a);
     }`,
 };
@@ -103,7 +119,9 @@ export class Engine {
       this.renderPass = new RenderPass(this.scene, this.camera);
       this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 0.97);
       this.grade = new ShaderPass(GradeShader);
+      this.lens = new LensPass();
       this.composer.addPass(this.renderPass);
+      this.composer.addPass(this.lens);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
       this.composer.addPass(this.grade);
@@ -216,8 +234,8 @@ export class Engine {
       else scene.environmentIntensity = scene.userData.envIntensity;
     }
     if (this.renderPass) {
-      this.renderPass.scene = scene;
-      this.renderPass.camera = camera;
+      this.renderPass.scene = this.lens.scene = scene;
+      this.renderPass.camera = this.lens.camera = camera;
     }
     this.resize();
   }
@@ -246,6 +264,13 @@ export class Engine {
       u.contrast.value = post.contrast;
       u.vignette.value = post.vignette;
       u.warmth.value = post.warmth;
+      u.grain.value = post.grain;
+      u.paper.value = post.paper;
+    }
+    if (this.lens) {
+      this.lens.enabled = !!post.dof;
+      if (post.dof) this.lens.set(post.dof);
+      this.needDepth(!!post.dof);
     }
     const env = scene.userData.envScene;
     if (env && scene.userData._envBaked !== scene.userData.envVersion) {
@@ -255,6 +280,16 @@ export class Engine {
       scene.userData.envTexture = scene.environment;
     }
     if (post.envIntensity != null) scene.environmentIntensity = post.envIntensity;
+  }
+
+  /** Let the passes after the scene read its depth (only when something needs it: it isn't free). */
+  needDepth(on) {
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (!!rt.depthTexture === on) continue;
+      rt.dispose();
+      rt.depthTexture?.dispose();
+      rt.depthTexture = on ? new THREE.DepthTexture(rt.width, rt.height) : null;
+    }
   }
 
   /** Freeze (or unfreeze) game time. */

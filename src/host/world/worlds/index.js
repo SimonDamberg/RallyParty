@@ -61,15 +61,29 @@ export function worldInfo(id) {
   return WORLDS.find((w) => w.id === id) || WORLDS.find((w) => w.id === DEFAULT_WORLD);
 }
 
+/**
+ * Other looks for the New Year's Eve map, up for a vote: the same town and circuit, drawn four
+ * ways (see ../nye/). Open one with ?world=nye&look=film; ?looks shows them side by side.
+ */
+export const NYE_LOOKS = [
+  { id: 'film', name: 'Blue Hour', blurb: 'A frame from an animated film', load: () => import('../nye/film.js') },
+  { id: 'model', name: 'Model Town', blurb: 'Handmade on a table, seen through a close-up lens', load: () => import('../nye/model.js') },
+  { id: 'poster', name: 'Screen Print', blurb: 'A travel poster printed in ten inks', load: () => import('../nye/poster.js') },
+  { id: 'ginger', name: 'Gingerbread', blurb: 'The whole town baked and iced', load: () => import('../nye/ginger.js') },
+];
+const lookParam = () => new URLSearchParams(globalThis.location?.search || '').get('look');
+
 const cache = new Map();
 
 /** Load a world's module and models; resolves to a fresh World instance ready to build. */
 export async function loadWorld(id, options) {
   const info = worldInfo(id);
-  let mod = cache.get(info.id);
+  const look = info.id === 'nye' && NYE_LOOKS.find((l) => l.id === (options?.style ?? lookParam()));
+  const key = look ? `${info.id}/${look.id}` : info.id;
+  let mod = cache.get(key);
   if (!mod) {
-    mod = await info.load();
-    cache.set(info.id, mod);
+    mod = await (look || info).load();
+    cache.set(key, mod);
   }
   const world = new mod.default(options);
   world.info = info;

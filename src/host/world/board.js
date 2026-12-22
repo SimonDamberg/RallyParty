@@ -620,10 +620,12 @@ export class Board {
     // Whole circuit in frame, tilted enough to show the world beyond it. The
     // pitch is part of the world's look (the world lab tunes it).
     const pitch = THREE.MathUtils.degToRad(this.world.look?.camOverview ?? 32);
-    const view = this.circuit.view;
+    const view = this.world.framing || this.circuit.view;
     const dist = view?.dist ?? 113;
-    this.camTarget.set(view?.target?.[0] ?? 0, 0, view?.target?.[1] ?? -8);
-    this.camOffset.set(0, Math.sin(pitch) * dist, Math.cos(pitch) * dist);
+    // lift: aim higher from the same place, for more sky and less foreground
+    const lift = view?.lift ?? 0;
+    this.camTarget.set(view?.target?.[0] ?? 0, lift, view?.target?.[1] ?? -8);
+    this.camOffset.set(0, Math.sin(pitch) * dist - lift, Math.cos(pitch) * dist);
   }
 
   /** Unit vector pointing from the start line away from the infield. */

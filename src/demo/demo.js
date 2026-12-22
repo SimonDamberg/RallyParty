@@ -8,7 +8,7 @@ import { annaSvg } from '../shared/annaSvg.js';
 
 /** The host frame is never laid out narrower than this; smaller screens scale it down. */
 const HOST_MIN_WIDTH = 640;
-const PASS = ['world', 'rounds', 'mode', 'speed', 'mg', 'rush', 'fx', 'bots', 'level'];
+const PASS = ['world', 'look', 'rounds', 'mode', 'speed', 'mg', 'rush', 'fx', 'bots', 'level'];
 
 export function startDemo(app, params) {
   document.body.className = 'demo-mode';
