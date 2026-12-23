@@ -443,7 +443,7 @@ export function buildDiorama(K) {
   function restyle(obj, { anna = false } = {}) {
     const conv = new Map();
     obj.traverse((o) => {
-      if (!o.isMesh || Array.isArray(o.material)) return;
+      if (!o.isMesh || Array.isArray(o.material) || o.material.userData.toy) return;
       const m = o.material;
       if (m.isMeshBasicMaterial || m.isShaderMaterial) {
         if (m.side === THREE.BackSide) o.visible = !!K.outline;

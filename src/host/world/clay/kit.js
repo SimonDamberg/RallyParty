@@ -146,6 +146,21 @@ function lift(c, minL, sat) {
   return c;
 }
 
+let toyClay = null;
+/** The vehicles (model/toys.js) moulded in clay: their colours are in the geometry. */
+function clayToy(m) {
+  if (!toyClay) {
+    toyClay = clay('#ffffff', { role: 'decal', map: m.map }).clone();
+    toyClay.vertexColors = true;
+    toyClay.bumpScale = 1.4;
+    if (toyClay.sheen) {
+      toyClay.sheen = 0.35;
+      toyClay.sheenColor.set('#9a918c');
+    }
+  }
+  return toyClay;
+}
+
 /**
  * Turn the materials of a car, Anna or the dice into clay. Reversible with
  * unclay(), because the same objects move between worlds in the lobby.
@@ -176,6 +191,7 @@ export function clayify(obj, { anna = false } = {}) {
       if (anna && m.color.getHexString() === '76767c') color = new THREE.Color('#9b9ba1');
       if (role === 'glass') color = new THREE.Color('#2d3550');
       if (role === 'lamp') nm = m;
+      else if (m.userData.toy) nm = clayToy(m);
       else {
         nm = clay(color, { role: role === 'decal' ? 'decal' : role, map: m.map, transparent: m.transparent, opacity: m.opacity, side: m.side });
         if (m.polygonOffset) {

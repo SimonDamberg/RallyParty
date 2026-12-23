@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, makeShake, chipsHud } from './common.js';
-import { createCar } from '../world/car.js';
+import { rankBy, makeConfetti, makeParticles, makeShake, chipsHud } from './common.js';
+import { createCar, makeLabel } from '../world/car.js';
 import { palette } from '../../shared/palette.js';
-import { kerbTexture } from '../world/textures.js';
-import { Arena } from './arena.js';
+import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
+import { noise } from '../world/nye/util.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -44,6 +44,141 @@ const BOOST_T = 0.32;
 const DROP_CD = 2.6;
 const TYRE_FALL = 0.8;
 
+const SEA = -2.4;
+const QUAY = -0.6; // the top of the quay
+const PARTS = 8; // a ring breaks into so many pieces when it drops
+
+/** One row of the sea: a long strip of paper cut into waves that lean the way they roll. */
+const waves = (k) => {
+  const L = 2.5 + k * 0.35;
+  const pts = [[-48, -1.3], [48, -1.3]];
+  for (let i = 300; i >= 0; i--) {
+    const x = (i / 300 - 0.5) * 96;
+    const u = (((x / L + k * 0.31) % 1) + 1) % 1;
+    const crest = u < 0.68 ? u / 0.68 : (1 - u) / 0.32;
+    pts.push([x, 0.02 + crest ** 1.9 * (0.42 + 0.42 * noise(x * 0.19 + k * 9, k * 3.1))]);
+  }
+  return pts;
+};
+
+/** The harbour: a stone quay with people, crates and a crane, islands of card, a lighthouse of turned wood. */
+function buildHarbour(S, R0) {
+  const { pen: p, kit: K, C } = S;
+  const F = -19.4; // the front of the quay
+  p.ink('#1b4257').quad([-60, -3.4, 24], [60, -3.4, 24], [60, -3.4, F], [-60, -3.4, F]);
+  K.slab(R0 * 2.1, R0 * 2.1, 0.7, 0, 0);
+  K.block(120, 3, 40, C.stone, { y: QUAY - 3, z: F - 20, kind: KIND.stone, bevel: 0.1 });
+  p.ink(C.snow, { kind: KIND.snow }).quad([-60, QUAY + 0.02, F - 1.9], [60, QUAY + 0.02, F - 1.9], [60, QUAY + 0.02, F - 40], [-60, QUAY + 0.02, F - 40]);
+  for (let x = -57; x < 58; x += 3.06) K.block(3, 0.14, 2.1, C.wood, { x, y: QUAY - 0.02, z: F - 0.96, kind: KIND.wood, bevel: 0.03 });
+  for (let x = -40; x <= 40; x += 5) {
+    p.at(x, QUAY - 0.75, F + 0.24, { rx: Math.PI / 2 }, () => K.tyre(0, 0, 0, { s: 0.85 }));
+    p.at(x + 2.5, QUAY + 0.12, F - 0.5, 0, () => K.turned([[0.3, 0], [0.2, 0.12], [0.18, 0.42], [0.34, 0.5], [0.3, 0.64], [0, 0.68]], '#3a3436', { seg: 14, gloss: 0.5 }));
+  }
+  const crate = (x, y, z, color, { w = 5.6, h = 2.1, d = 2.3, snow = false } = {}) => {
+    K.block(w, h, d, color, { x, y, z, bevel: 0.05, gloss: 0.3 });
+    const pale = new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.16).toArray();
+    for (let k = 1; k < 9; k++) p.ink(pale).box(0.13, h - 0.36, 0.05, { x: x - w / 2 + (k * w) / 9, y: y + 0.18, z: z + d / 2 + 0.02 });
+    if (snow) K.snowOn(w, d, 0.18, { x, y: y + h, z });
+  };
+  p.at(0, QUAY, 0, 0, () => {
+    K.grandstand(-9.6, F - 5, 0, 14);
+    K.crowd(2.2, F - 3.2, { n: 10, spread: 1.9, fz: 1, wave: 0.5 });
+    K.crowd(-20.4, F - 3.2, { n: 9, spread: 1.8, fz: 1, wave: 0.4 });
+    K.crowd(15.8, F - 3.2, { n: 8, spread: 1.6, fz: 1, wave: 0.4 });
+    for (const [x, c] of [[-17.6, C.gold], [-1.4, C.brand], [5.8, '#2f6f86'], [18.6, C.gold], [36, C.brand]]) K.flag(x, F - 2.6, { color: c, h: 4, w: 1.7 });
+    for (const x of [-24, -15.2, 0.2, 12.8, 20]) K.lamp(x, F - 2.7, 3.4, 1);
+    const inks = ['#b3402f', '#2f6f86', '#d99a2b', '#3f7d5b', '#7a4a7f', '#e9e0d0', C.brand];
+    [[24.6, 0], [30.6, 0], [36.6, 0], [-28.4, 0], [-34.4, 0], [-40.4, 0]].forEach(([x], i) => {
+      const n = 1 + ((i * 5) % 3);
+      for (let k = 0; k < n; k++) crate(x + ((k * 7 + i) % 3) * 0.22, k * 2.12, F - 5 - (i % 2) * 0.5, inks[(i * 2 + k * 3) % 7], { snow: k === n - 1 });
+    });
+    p.at(0, 0, 0, 0, () => K.matchbox(6.6, 0, F - 5.6, 0.12, { out: 0 }));
+    K.street([-46, F - 10], [-19, F - 10], { seed: 23, detail: 1, shops: 0.4 });
+    K.street([-1, F - 9], [44, F - 9], { seed: 29, detail: 1, shops: 0.4 });
+    K.brush(-22.4, F - 5.4, 1.1);
+    K.brush(20.4, F - 5.6, 1.2);
+    // a crane of matchsticks
+    p.at(10.4, 0, F - 3.4, 0, () => {
+      for (const a of [-1, 1]) for (const b of [-1, 1]) K.rod([a * 1.7, 0, b * 1.4], [a * 0.8, 9, b * 0.8], 0.16, '#e0a030', { seg: 8, kind: KIND.wood, gloss: 0.3 });
+      for (const y of [2.6, 5.4]) for (const b of [-1, 1]) K.rod([-1.4, y, b * 1.2], [1.4, y + 1.4, b * 1.1], 0.09, '#e0a030', { seg: 6, kind: KIND.wood });
+      K.block(2.2, 1.7, 2.2, C.brand, { y: 8.6, bevel: 0.08, gloss: 0.4 });
+      K.block(0.5, 0.5, 15, '#e0a030', { y: 10.2, z: 3, bevel: 0.05, kind: KIND.wood });
+    });
+  });
+  // islands of card, with trees; one has the lighthouse on it
+  const island = (x, z, rx, rz, seed) => K.layers(x, z, { rx, rz, h: 2.1, n: 4, y: SEA - 0.7, seed, power: 0.4, colors: ['#b79c78', '#d8c7a4', C.snow, C.snow] });
+  const top = SEA + 1.38;
+  island(-25.6, -8.4, 5.6, 4.2, 3);
+  K.brush(-27.6, -9.2, 1.3, { y: top });
+  K.brush(-24.8, -10, 0.95, { y: top });
+  p.at(-25, top, -7.6, 0.4, () => K.cottage(0, 0, 0, { w: 3.6, d: 3, floors: 1, hue: 1, seed: 71 }));
+  p.at(-22.6, top, -7, 0, () => K.lamp(0, 0, 2.6, 0.8));
+  island(26, -7.4, 5.2, 4.2, 6);
+  p.at(26, top, -7.8, 0, () => {
+    const o = { seg: 26, gloss: 0.45, crease: 0.5 };
+    for (let k = 0; k < 6; k++) K.turned([[1.75 - k * 0.12, k * 1.3], [1.63 - k * 0.12, (k + 1) * 1.3]], k % 2 ? C.brand : CARD, o);
+    K.turned([[1.03, 7.8], [1.5, 7.9], [1.5, 8.12], [0.9, 8.14]], C.woodDark, { ...o, kind: KIND.wood });
+    p.ink('#ffe2a0', { glow: 1.2 }).at(0, 8.1, 0, 0, (q) => q.cyl(0.74, 0.74, 1.2, 18));
+    for (let k = 0; k < 8; k++) K.rod([Math.cos(k * 0.785) * 0.8, 8.1, Math.sin(k * 0.785) * 0.8], [Math.cos(k * 0.785) * 0.8, 9.3, Math.sin(k * 0.785) * 0.8], 0.05, BRASS, { seg: 6, kind: KIND.metal });
+    K.turned([[1.05, 9.3], [0.98, 9.42], [0.2, 10.2], [0, 10.24]], C.brand, o);
+    K.orb(0, 10.36, 0, 0.18, BRASS, { kind: KIND.metal, gloss: 0.8 });
+    K.shine(0, 8, 2, { r: 12, power: 1.1 });
+    K.dot(2.2, 0.8);
+  });
+  K.brush(29, -6.6, 0.95, { y: top });
+  K.rock(23, -5.4, { s: 0.7, y: top - 0.1 });
+  island(-29, 7.6, 4.2, 3.4, 9);
+  K.twigs(-28.6, 7.4, 0.95, { y: top });
+  K.rock(-26.4, 8.8, { s: 0.7, y: top - 0.2 });
+  island(28.6, 9, 4, 3, 12);
+  K.brush(28, 8.6, 1, { y: top });
+  for (const [x, z, s] of [[-17.8, -13.6, 0.8], [18.6, -12.6, 0.7], [20.4, 1.6, 0.7]]) K.rock(x, z, { s, y: SEA - 0.4 });
+  // what the turntable turns on
+  K.turned([[4.6, -3.4], [4.6, -2.7], [3.4, -2.5], [2.3, -2.1], [1.7, -1.5], [2.1, -1.0], [2.9, -0.7]], C.woodDark, { seg: 40, kind: KIND.wood, gloss: 0.3, crease: 0.7 });
+  K.turned([[1.86, -1.62], [2.0, -1.5], [1.86, -1.38]], BRASS, { seg: 34, kind: KIND.metal, gloss: 0.75 });
+}
+
+/** A gull folded from paper, its wing tips dipped in the driver's colour. userData.wings flap. */
+function foldGull(stage, color) {
+  const paper = stage.surface({ vertexColors: true, side: THREE.DoubleSide, flatShading: true, roughness: 0.85 }, { aux: false });
+  const shape = (tris) => {
+    const at = [];
+    const ink = [];
+    for (const [hex, ...pts] of tris) for (const q of pts) {
+      at.push(...q);
+      ink.push(...new THREE.Color(hex).toArray());
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(ink, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, paper);
+    m.castShadow = true;
+    return m;
+  };
+  const W = '#f8f4ea';
+  const gull = new THREE.Group();
+  const [nose, tail, keel, back] = [[0, 0.1, 0.95], [0, 0.16, -1.05], [0, -0.3, 0.1], [0, 0.26, 0.05]];
+  gull.add(shape([1, -1].flatMap((s) => [
+    [W, nose, [s * 0.24, 0.08, 0.05], keel], [W, tail, keel, [s * 0.24, 0.08, 0.05]],
+    [W, nose, back, [s * 0.24, 0.08, 0.05]], [W, tail, [s * 0.24, 0.08, 0.05], back],
+    [color, [0, 0.16, -0.75], [s * 0.42, 0.12, -1.35], [0, 0.18, -1.2]],
+    ['#e8862a', [0, 0.1, 1.26], [s * 0.07, 0.12, 0.88], [0, 0.03, 0.86]],
+  ])));
+  gull.userData.wings = [1, -1].map((s) => {
+    const wing = shape([
+      [W, [0, 0, 0.42], [s * 0.95, 0.34, 0.12], [0, 0, -0.4]],
+      ['#e7e0d2', [0, 0, -0.4], [s * 0.95, 0.34, 0.12], [s * 0.9, 0.3, -0.42]],
+      [color, [s * 0.95, 0.34, 0.12], [s * 1.95, 0.08, -0.45], [s * 0.9, 0.3, -0.42]],
+    ]);
+    wing.position.set(s * 0.1, 0.12, 0.05);
+    wing.userData.side = s;
+    gull.add(wing);
+    return wing;
+  });
+  return gull;
+}
+
 /**
  * Bumper cars on the harbour's car-ferry turntable. Push the others into the sea with the
  * joystick and a BOOST ram. The turntable spins faster and drops its outer rings one by one.
@@ -54,14 +189,21 @@ class TurntableTumble {
     this.ctx = ctx;
     this.T = { ...TUNING, ...ctx.tuning };
     const n = ctx.players.length;
-    const { scene, camera, lights } = makeScene({ shadowSize: 18 });
+    const { scene, camera, stage } = makeSet({
+      sim: ctx.sim,
+      box: [-42, 42, -48, 18],
+      sun: { size: 25, elev: 50, target: [0, 0, -5] },
+      pool: [0, -5, 40, 34],
+      lens: { near: [0.4, 1.1], far: [0.34, 1] },
+      floor: (x, z) => (z < -19.4 ? QUAY : SEA),
+    });
     this.scene = scene;
     this.camera = camera;
-    lights.sun.position.set(-14, 30, 12);
+    this.stage = stage;
     this.R0 = 8.2 + n * 0.45;
     // Rings from the outside in; each drops into the sea in turn.
     this.rings = [];
-    for (let r = this.R0; r > CORE + 0.4; r -= RING_W) this.rings.push({ outer: r, inner: Math.max(CORE, r - RING_W), state: 'up', t: 0 });
+    for (let r = this.R0; r > CORE + 0.4; r -= RING_W) this.rings.push({ outer: r, inner: r - RING_W > CORE + 0.4 ? r - RING_W : CORE, state: 'up', t: 0 });
     this.radius = this.R0;
     this.angle = 0;
     this.spin = this.T.spin0;
@@ -102,7 +244,7 @@ class TurntableTumble {
       };
       return car;
     });
-    for (const c of this.cars) this.placeMesh(c, 0);
+    for (const c of this.cars) this.placeMesh(c);
     this.tyres = [];
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 220 });
@@ -116,128 +258,125 @@ class TurntableTumble {
   // ------------------------------------------------------------------ scene
 
   buildWorld() {
-    const { scene } = this;
-    // Sea: a gently heaving low-poly plane
-    const seaGeo = new THREE.PlaneGeometry(220, 220, 60, 60);
-    seaGeo.rotateX(-Math.PI / 2);
-    this.seaBase = seaGeo.attributes.position.array.slice();
-    this.sea = new THREE.Mesh(seaGeo, new THREE.MeshStandardMaterial({ color: '#2f7f9a', roughness: 0.35, metalness: 0.1, flatShading: true }));
-    this.sea.position.y = -2.4;
-    this.sea.receiveShadow = true;
-    scene.add(this.sea);
-    // Pier, cranes and container stacks around the harbour
-    const concrete = new THREE.MeshStandardMaterial({ color: '#b9b2a8', roughness: 0.9 });
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(90, 2, 14), concrete);
-    pier.position.set(0, -1.6, -30);
-    pier.receiveShadow = true;
-    scene.add(pier);
-    const cols = ['#c0392b', '#2471a3', '#d68910', '#1e8449', '#7d3c98', '#ecf0f1', '#830017'];
-    const box = new THREE.BoxGeometry(6, 2.5, 2.4);
-    for (let i = 0; i < 26; i++) {
-      const m = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.7 }));
-      const stack = Math.floor(i / 3);
-      m.position.set(-36 + stack * 7.5 + (i % 2) * 0.4, -0.6 + (i % 3) * 2.5, -31 + ((i * 7) % 3) * 0.3);
-      m.castShadow = true;
+    const { scene, stage, R0 } = this;
+    const { C } = stage;
+    buildHarbour(stage, R0);
+    stage.finish();
+
+    // the sea: rows of paper waves that roll to and fro, as in a toy theatre
+    const inks = [['#2f7892', '#cfe9ec'], ['#418fa6', '#e3f4f4'], ['#26657f', '#b9dde3'], ['#5aa6b8', '#f2fbfa']];
+    const strips = inks.map(([color, edge], k) => stage.stamp((p, K) => K.upright(waves(k), 0, 0.11, color, { edge, gloss: 0.15 })));
+    this.waves = Array.from({ length: 28 }, (_, i) => {
+      const m = new THREE.Mesh(strips[(i * 3) % 4], stage.material);
+      m.position.set(0, SEA, -18.6 + i * 1.36);
+      m.rotation.x = -0.55;
+      m.receiveShadow = true;
       scene.add(m);
-    }
-    const yellow = new THREE.MeshStandardMaterial({ color: '#f1c40f', roughness: 0.6 });
-    for (const x of [-22, 18]) {
-      const crane = new THREE.Group();
-      for (const dx of [-2, 2])
-        for (const dz of [-2, 2]) {
-          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 14, 0.5), yellow);
-          leg.position.set(dx, 7, dz);
-          crane.add(leg);
-        }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 22), yellow);
-      beam.position.set(0, 14.5, 6);
-      crane.add(beam);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2, 2.6), new THREE.MeshStandardMaterial({ color: '#ecf0f1' }));
-      cab.position.set(0, 12.5, 0);
-      crane.add(cab);
-      crane.position.set(x, -0.6, -33);
-      crane.traverse((o) => (o.castShadow = true));
-      scene.add(crane);
-    }
-    // Lighthouse on a rock
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(5, 0), new THREE.MeshStandardMaterial({ color: '#6d6a66', flatShading: true }));
-    rock.position.set(34, -3, -12);
-    scene.add(rock);
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.8, 10, 12), new THREE.MeshStandardMaterial({ color: '#f4f1ec' }));
-    tower.position.set(34, 5, -12);
-    scene.add(tower);
-    for (const y of [2.5, 6.5]) {
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.62, 1.4, 12), new THREE.MeshStandardMaterial({ color: palette.brand[600] }));
-      band.position.set(34, y, -12);
-      scene.add(band);
-    }
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 1.4, 12), new THREE.MeshStandardMaterial({ color: '#ffe9a8', emissive: '#ffd36b', emissiveIntensity: 0.8 }));
-    lamp.position.set(34, 10.7, -12);
-    scene.add(lamp);
-    // Buoys bobbing around the turntable
-    this.buoys = [];
+      return m;
+    });
+    // what floats on it: turned buoys round the turntable, and boats folded from paper
+    const buoy = (color) => stage.stamp((p, K) => {
+      const o = { seg: 20, gloss: 0.55, crease: 0.6 };
+      K.turned([[0, -0.5], [0.5, -0.3], [0.62, 0], [0.56, 0.24]], color, o);
+      K.turned([[0.56, 0.24], [0.42, 0.72]], CARD, o);
+      K.turned([[0.42, 0.72], [0.22, 1.3], [0.12, 1.4]], color, o);
+      K.turned([[0.12, 1.4], [0.05, 1.5], [0.05, 1.62]], BRASS, { seg: 10, kind: KIND.metal, gloss: 0.8 });
+      K.bulb(0, 1.74, 0, 0.14);
+    });
+    const [port, starboard] = [buoy(C.brand), buoy('#2f7a52')];
+    this.floats = [];
+    const float = (geo, x, z, { ry = 0, s = 1, y = 0.1, roll = 0.12 } = {}) => {
+      const m = new THREE.Mesh(geo, stage.material);
+      m.position.set(x, SEA + y, z);
+      m.rotation.y = ry;
+      m.scale.setScalar(s);
+      m.castShadow = m.receiveShadow = true;
+      scene.add(m);
+      this.floats.push({ m, y: SEA + y, roll, k: this.floats.length * 1.7 });
+    };
     for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 8), new THREE.MeshStandardMaterial({ color: i % 2 ? '#e5333f' : '#22b573' }));
-      b.position.set(Math.cos(a) * (this.R0 + 7), -2, Math.sin(a) * (this.R0 + 7));
-      b.userData.phase = i;
-      scene.add(b);
-      this.buoys.push(b);
+      const a = ((i + 0.5) / 8) * Math.PI * 2;
+      float(i % 2 ? port : starboard, Math.cos(a) * (R0 + 5.6), Math.sin(a) * (R0 + 5.6));
     }
+    const boats = [[null, '#f4efe4'], [C.brand, '#f4efe4'], [null, '#e9c46a'], ['#2f6f86', '#f4efe4']].map(([band, color]) => stage.stamp((p, K) => K.paperBoat({ color, band })));
+    for (const [k, x, z, ry, s] of [[1, -15.6, -15.4, 0.3, 1.1], [2, 15.4, -14.6, 2.7, 0.9], [3, -20.6, 1, 0.9, 1.2], [0, 21.6, 6.4, -0.6, 1.2], [0, -32, -14.6, 0.2, 1], [1, 32.6, -14.4, 3.3, 1.1]]) float(boats[k], x, z, { ry, s, y: 0, roll: 0.09 });
+    // the crate on the crane's hook
+    const hook = stage.solid((p, K) => {
+      K.rod([0, 0, 0], [0, -4.6, 0], 0.05, '#d9cdb8', { seg: 5 });
+      for (const s of [-1, 1]) K.rod([0, -4.6, 0], [s * 1.2, -5.6, 0], 0.04, '#d9cdb8', { seg: 5 });
+      K.block(2.7, 1.5, 1.6, C.woodLight, { y: -7.1, bevel: 0.04, kind: KIND.wood });
+      for (const y of [-6.9, -6.4, -5.9]) p.ink(C.wood, { kind: KIND.wood }).box(2.74, 0.1, 1.64, { y });
+    }, { at: [10.4, QUAY + 10.2, -13.4] });
+    stage.updaters.push((dt, t) => {
+      hook.rotation.z = Math.sin(t * 0.9) * 0.07;
+      hook.rotation.y = Math.sin(t * 0.35) * 0.5;
+    });
 
-    this.dress();
-
-    // The turntable: a texture painted once across the whole deck, cut into rings
-    const deck = deckTexture(this.R0, this.rings.length);
-    const deckMat = new THREE.MeshStandardMaterial({ map: deck, roughness: 0.55, metalness: 0.35 });
-    const kerb = kerbTexture().clone();
-    kerb.wrapS = kerb.wrapT = THREE.RepeatWrapping;
-    kerb.needsUpdate = true;
-    const wallMat = (r) => {
-      const t = kerb.clone();
-      t.repeat.set(1, Math.round(r * 3));
-      t.rotation = Math.PI / 2;
-      t.needsUpdate = true;
-      return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 });
-    };
-    const steel = new THREE.MeshStandardMaterial({ color: '#4a4f57', roughness: 0.5, metalness: 0.6 });
-    const planar = (geo) => {
-      const p = geo.attributes.position;
-      const uv = geo.attributes.uv;
-      for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / (2 * this.R0) + 0.5, p.getY(i) / (2 * this.R0) + 0.5);
-      return geo;
-    };
-    const makeBand = (outer, inner) => {
-      const g = new THREE.Group();
-      const top = new THREE.Mesh(planar(inner > 0 ? new THREE.RingGeometry(inner, outer, 96, 1) : new THREE.CircleGeometry(outer, 96)), deckMat);
-      top.rotation.x = -Math.PI / 2;
-      top.receiveShadow = true;
-      g.add(top);
-      const wall = new THREE.Mesh(new THREE.CylinderGeometry(outer, outer, 0.7, 96, 1, true), wallMat(outer));
-      wall.position.y = -0.35;
-      g.add(wall);
-      const under = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.01, inner), outer, 64, 1), steel);
-      under.rotation.x = Math.PI / 2;
-      under.position.y = -0.7;
-      g.add(under);
-      const warn = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.01, inner), outer, 96, 1), new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0, depthWrite: false }));
-      warn.rotation.x = -Math.PI / 2;
-      warn.position.y = 0.02;
-      g.add(warn);
-      g.userData.warn = warn;
-      return g;
+    // The turntable: inlaid wood, one picture painted across the whole deck, cut into rings and the rings into pieces
+    const deck = deckTexture(R0, this.rings.length);
+    this.ringMaterial = () => stage.surface({ map: deck, emissive: '#ff3018', emissiveIntensity: 0 });
+    const piece = (outer, inner, a0, a1, material) => {
+      const mid = (a0 + a1) / 2;
+      const whole = a1 - a0 > 6;
+      const c = whole ? [0, 0, 0] : [(Math.cos(mid) * (outer + inner)) / 2, 0, (-Math.sin(mid) * (outer + inner)) / 2];
+      const geo = stage.stamp((p) => {
+        const n = Math.max(4, Math.round((a1 - a0) * 9));
+        const at = (u, r, y) => {
+          const a = a0 + (a1 - a0) * u;
+          return [Math.cos(a) * r, y, -Math.sin(a) * r];
+        };
+        const dark = { kind: KIND.wood, gloss: 0.2 };
+        p.ink('#ffffff', { gloss: 0.4 }).sheet(n, [0, 1], (u, v) => at(u, v ? inner : outer, 0));
+        const m = Math.max(2, Math.round(((a1 - a0) * outer) / 0.95 / 2) * 2);
+        for (let k = 0; k < m; k++) p.ink(k % 2 ? CARD : C.brand, { gloss: 0.4 }).sheet(3, [0, 1], (u, v) => at((k + u) / m, outer, v ? 0 : -0.46));
+        p.ink(C.wood, dark).sheet(n, [0, 1], (u, v) => at(u, outer - 0.03, v ? -0.46 : -0.72));
+        p.ink(C.woodDark, dark).sheet(n, [0, 1], (u, v) => at(u, v ? outer : inner, -0.72));
+        if (!whole) {
+          p.sheet(n, [0, 1], (u, v) => at(u, inner, v ? -0.72 : 0));
+          p.quad(at(0, inner, -0.72), at(0, outer, -0.72), at(0, outer, 0), at(0, inner, 0));
+          p.quad(at(1, outer, -0.72), at(1, inner, -0.72), at(1, inner, 0), at(1, outer, 0));
+        }
+      }, [0.004, 0.004]);
+      // the top shows its part of the picture
+      const { position, normal, uv } = geo.attributes;
+      for (let i = 0; i < position.count; i++) if (normal.getY(i) > 0.9) uv.setXY(i, position.getX(i) / (2 * R0) + 0.5, -position.getZ(i) / (2 * R0) + 0.5);
+      geo.translate(-c[0], 0, -c[2]);
+      const mesh = new THREE.Mesh(geo, material);
+      mesh.position.set(...c);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.home = { x: c[0], z: c[2], a: mid };
+      return mesh;
     };
     for (const ring of this.rings) {
-      ring.mesh = makeBand(ring.outer, ring.inner);
+      ring.material = this.ringMaterial();
+      ring.mesh = new THREE.Group();
+      for (let k = 0; k < PARTS; k++) ring.mesh.add(piece(ring.outer, ring.inner, (k / PARTS) * Math.PI * 2, ((k + 1) / PARTS) * Math.PI * 2, ring.material));
       this.turntable.add(ring.mesh);
     }
-    this.core = makeBand(CORE, 0);
+    this.core = new THREE.Group();
+    this.core.add(piece(CORE, 0.01, 0, Math.PI * 2, this.ringMaterial()));
+    this.core.add(stage.solid((p, K) => {
+      for (let k = 0; k < 16; k++) p.at(Math.cos((k / 16) * Math.PI * 2) * (CORE - 0.22), 0, Math.sin((k / 16) * Math.PI * 2) * (CORE - 0.22), 0, () => K.turned([[0.09, 0], [0.09, 0.03], [0, 0.07]], BRASS, { seg: 9, kind: KIND.metal, gloss: 0.8 }));
+    }, { parent: null }));
     this.turntable.add(this.core);
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3, 4, 16), steel);
-    pillar.position.y = -2.7;
-    scene.add(pillar);
-    // Gull sprite pool for ghosts
-    this.gullGeo = buildGullGeometry();
+    stage.focus.set(0, 0, 0);
+  }
+
+  /** A ring that drops breaks up, and its pieces tumble into the sea one after another. */
+  dropRing(ring) {
+    ring.mesh.children.forEach((m, k) => {
+      const t = Math.max(0, ring.t - ((k * 5) % PARTS) * 0.045);
+      const { x, z, a } = m.userData.home;
+      const y = -9 * t * t;
+      m.position.set(x + Math.cos(a) * t * 1.6, y, z - Math.sin(a) * t * 1.6);
+      m.rotation.set(-Math.sin(a) * -t * 1.5, 0, -Math.cos(a) * t * 1.5);
+      if (y < SEA && !m.userData.wet) {
+        m.userData.wet = true;
+        const at = m.getWorldPosition(new THREE.Vector3());
+        this.fx.emit({ pos: { x: at.x, y: SEA + 0.2, z: at.z }, vel: { x: 0, y: 6, z: 0 }, spread: 2.2, color: '#eaf8fb', size: 0.7, grow: 1.5, life: 0.8, gravity: 12, count: 9 });
+      }
+      if (y < SEA - 3) m.visible = false;
+    });
   }
 
   // ------------------------------------------------------------------ input and views
@@ -466,17 +605,13 @@ class TurntableTumble {
 
   makeTyre(c) {
     if (this.ctx.sim) return null;
+    const { stage } = this;
     const g = new THREE.Group();
-    const tyre = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.28, 10, 20), new THREE.MeshStandardMaterial({ color: '#1b1a1d', roughness: 0.8 }));
-    tyre.rotation.x = Math.PI / 2;
-    tyre.castShadow = true;
-    g.add(tyre);
-    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 6, 24), new THREE.MeshStandardMaterial({ color: c.p.color }));
-    stripe.rotation.x = Math.PI / 2;
-    stripe.position.y = 0.26;
-    g.add(stripe);
-    const marker = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.7, 32), new THREE.MeshBasicMaterial({ color: c.p.color, transparent: true, opacity: 0.8, depthWrite: false }));
-    marker.rotation.x = -Math.PI / 2;
+    g.add(new THREE.Mesh((this.tyreGeo ||= stage.stamp((p, K) => K.tyre(0, 0, 0, { s: 1.25 }))), stage.material));
+    const paint = stage.tint(c.p.color);
+    g.add(new THREE.Mesh((this.bandGeo ||= stage.stamp((p, K) => K.turned([[0.6, 0.4], [0.66, 0.47], [0.74, 0.47], [0.8, 0.4]], '#ffffff', { seg: 26, gloss: 0.4 }))), paint));
+    for (const m of g.children) m.castShadow = true;
+    const marker = new THREE.Mesh((this.ringGeo ||= stage.stamp((p, K) => K.hoop(1.32, 1.72, 0, '#ffffff', { glow: 0.3 }))), paint);
     this.scene.add(g, marker);
     g.userData.marker = marker;
     return g;
@@ -507,7 +642,7 @@ class TurntableTumble {
           }
           if (this.fx) this.fx.emit({ pos: { x: ty.x, y: 0.3, z: ty.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 3, color: '#cfc6bb', size: 0.8, grow: 2, life: 0.6, count: 10 });
         } else if (this.fx) {
-          this.fx.emit({ pos: { x: ty.x, y: -2.3, z: ty.z }, vel: { x: 0, y: 5, z: 0 }, spread: 2, color: '#d8f1ff', size: 0.6, grow: 1.5, life: 0.8, gravity: 10, count: 14 });
+          this.fx.emit({ pos: { x: ty.x, y: -2.3, z: ty.z }, vel: { x: 0, y: 5, z: 0 }, spread: 2, color: '#eaf8fb', size: 0.6, grow: 1.5, life: 0.8, gravity: 10, count: 14 });
         }
       }
       if (ty.mesh) {
@@ -517,7 +652,8 @@ class TurntableTumble {
         ty.mesh.rotation.z = ty.t * 6;
         const m = ty.mesh.userData.marker;
         m.position.set(ty.x, 0.05, ty.z);
-        m.material.opacity = ty.landed ? 0 : 0.4 + 0.4 * Math.sin(ty.t * 20);
+        m.scale.setScalar(1.5 - 0.5 * fallK + 0.06 * Math.sin(ty.t * 30));
+        m.visible = !ty.landed;
       }
     }
     for (const ty of this.tyres.filter((x) => x.t > TYRE_FALL + 0.7)) {
@@ -541,13 +677,18 @@ class TurntableTumble {
     if (left > 1) {
       c.ghost = { x: c.x * 0.6, z: c.z * 0.6, cd: 1.2, mesh: null };
       if (!this.ctx.sim) {
-        const gull = new THREE.Mesh(this.gullGeo, new THREE.MeshStandardMaterial({ color: '#f4f1ec', flatShading: true, side: THREE.DoubleSide }));
-        gull.scale.setScalar(1.2);
-        const tag = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: c.p.color }));
-        tag.position.set(0, 0.25, 0.3);
-        gull.add(tag);
+        const gull = foldGull(this.stage, c.p.color);
+        gull.scale.setScalar(1.3);
+        const load = new THREE.Mesh((this.tyreGeo ||= this.stage.stamp((p, K) => K.tyre(0, 0, 0, { s: 1.25 }))), this.stage.material);
+        load.scale.setScalar(0.62);
+        load.position.y = -0.72;
+        load.castShadow = true;
+        const tag = makeLabel(c.p.name, c.p.color, 1.25);
+        tag.position.set(0, 1.1, 0);
+        gull.add(load, tag);
         this.scene.add(gull);
         c.ghost.mesh = gull;
+        c.ghost.load = load;
         const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.6, 20), new THREE.MeshBasicMaterial({ color: c.p.color, transparent: true, opacity: 0.45, depthWrite: false }));
         shadow.rotation.x = -Math.PI / 2;
         this.scene.add(shadow);
@@ -595,7 +736,7 @@ class TurntableTumble {
 
   // ------------------------------------------------------------------ presentation
 
-  placeMesh(c, t) {
+  placeMesh(c) {
     const m = c.mesh;
     m.position.set(c.x, c.y, c.z);
     m.rotation.y = c.heading;
@@ -604,26 +745,6 @@ class TurntableTumble {
       m.rotation.z += 0.05;
     }
     if (m.userData.state) m.userData.state.moving = c.alive && !c.falling ? c.moving || 0 : 0;
-  }
-
-  /**
-   * The harbour: a grandstand and fans along the pier's edge, flags; islets with trees and
-   * sailing boats out on the water, all clear of the buoys.
-   */
-  dress() {
-    const A = new Arena(this.scene, { seed: 23 });
-    const SEA = -2.4;
-    const PIER = -0.6; // top of the pier
-    A.stand(-6, -23.6, 0, 1, 16, { y: PIER });
-    for (const [x, n] of [[-30, 8], [11, 7], [27, 9]]) A.people(x, -24.2, { n, spread: 2.2, fx: 0, fz: 1, flags: 0.45, y: PIER });
-    for (const x of [-40, -19, 4, 20, 38]) A.flag(x, -23.6, { y: PIER, h: 4.2, color: x > 0 ? '#f0c34a' : null });
-    // Islets sit above the swell (it heaves ±0.45) and keep still; buoys ring the deck at ~17 m.
-    for (const [x, z, r, trees] of [[-25, -15, 3.4, 2], [-21.5, -4.5, 2.4, 1], [21, -16.5, 2.4, 1], [-33, 8, 4, 3], [27, 6, 3, 2]]) A.islet(x, SEA + 0.45, z, { r, trees, top: '#86cf5a', side: '#c98153', bob: 0 });
-    for (const [x, z, sail] of [[8.5, -20.5, true], [-16.5, -20, true], [-19.5, 5.5, false], [21, 15, true], [-29, -25, false]]) A.boat(x, z, { y: SEA, sail });
-    A.lifted(SEA, () => {
-      for (const [x, z, s] of [[-30, -6, 1.5], [-31.4, -4.6, 0.9], [27.5, -3.5, 1.3], [-8, -21.5, 0.8], [16, 9.5, 0.9]]) A.rock(x, z, { s, color: '#8d8579', sink: 0.1 });
-    });
-    A.done();
   }
 
   placeCamera(k, dt = 0) {
@@ -637,43 +758,34 @@ class TurntableTumble {
 
   animate(dt, t) {
     for (const c of this.cars) {
-      this.placeMesh(c, t);
+      this.placeMesh(c);
       c.mesh.userData.tick?.(dt, t);
       if (c.ghost?.mesh) {
         const g = c.ghost;
         g.mesh.position.set(g.x, 7 + Math.sin(t * 3 + g.x) * 0.3, g.z);
         g.mesh.rotation.y = Math.atan2(c.input.x, -c.input.y || 0.001);
-        g.mesh.rotation.z = Math.sin(t * 10) * 0.15;
+        g.mesh.rotation.z = Math.sin(t * 2.2) * 0.12;
+        for (const w of g.mesh.userData.wings) w.rotation.z = w.userData.side * (Math.sin(t * 9 + g.x) * 0.42 + 0.08);
+        g.load.visible = g.cd <= 0;
         g.shadow.position.set(g.x, 0.04, g.z);
         g.shadow.material.opacity = g.cd > 0 ? 0.2 : 0.5;
       }
     }
     for (const ring of this.rings) {
       if (!ring.mesh) continue;
-      const warn = ring.mesh.userData.warn;
-      if (ring.state === 'warn') warn.material.opacity = 0.25 + 0.25 * Math.sin(t * 18);
-      else warn.material.opacity = 0;
-      if (ring.state === 'falling') {
-        ring.mesh.position.y = -ring.t * ring.t * 9;
-        ring.mesh.rotation.x = Math.sin(ring.t * 2) * 0.05 * ring.t;
-        if (ring.mesh.position.y < -6) ring.mesh.visible = false;
-      } else if (ring.state === 'warn') {
-        ring.mesh.position.y = Math.sin(t * 40) * 0.03;
-      }
+      ring.material.emissiveIntensity = ring.state === 'warn' ? 0.34 + 0.3 * Math.sin(t * 18) : 0;
+      if (ring.state === 'falling') this.dropRing(ring);
+      else if (ring.state === 'warn') ring.mesh.position.y = Math.sin(t * 40) * 0.03;
     }
-    if (this.sea) {
-      const pos = this.sea.geometry.attributes.position;
-      const base = this.seaBase;
-      for (let i = 0; i < pos.count; i++) {
-        const x = base[i * 3];
-        const z = base[i * 3 + 2];
-        pos.array[i * 3 + 1] = Math.sin(x * 0.18 + t * 1.3) * 0.25 + Math.cos(z * 0.22 + t * 0.9) * 0.2;
-      }
-      pos.needsUpdate = true;
-      this.sea.geometry.computeVertexNormals();
-      for (const b of this.buoys) {
-        b.position.y = -1.7 + Math.sin(t * 1.6 + b.userData.phase) * 0.2;
-        b.rotation.z = Math.sin(t * 1.2 + b.userData.phase) * 0.15;
+    if (this.waves) {
+      this.waves.forEach((m, i) => {
+        m.position.x = Math.sin(t * 0.55 + i * 1.3) * 0.9;
+        m.position.y = SEA + Math.sin(t * 1.15 + i * 0.85) * 0.13;
+      });
+      for (const { m, y, roll, k } of this.floats) {
+        m.position.y = y + Math.sin(t * 1.5 + k) * 0.16;
+        m.rotation.z = Math.sin(t * 1.2 + k) * roll;
+        m.rotation.x = Math.sin(t * 0.9 + k * 2) * roll * 0.6;
       }
     }
     this.placeCamera(Math.min(1, dt * 1.5), dt);
@@ -702,105 +814,97 @@ class TurntableTumble {
 
 const esc2 = (s) => String(s).replace(/[&<>"']/g, '');
 
-/** The deck, painted once: steel sectors, ring seams, rotation chevrons and a roundel. */
+/** The deck, painted once: inlaid sectors of pale and dark wood, ring seams, chevrons and a roundel. */
 function deckTexture(R0, rings) {
-  const S = 1024;
+  const S = 2048;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d');
   const k = S / (2 * R0);
   const cx = S / 2;
-  g.fillStyle = '#5d636b';
+  g.fillStyle = '#ffffff'; // (the corners stay white, for the parts that have a colour of their own)
   g.fillRect(0, 0, S, S);
-  // alternating sectors so the spin reads at a glance
-  for (let i = 0; i < 16; i++) {
+  const wedge = (a0, a1, r0, r1) => {
     g.beginPath();
-    g.moveTo(cx, cx);
-    g.arc(cx, cx, S / 2, (i / 16) * Math.PI * 2, ((i + 1) / 16) * Math.PI * 2);
+    g.arc(cx, cx, r1, a0, a1);
+    g.arc(cx, cx, r0, a1, a0, true);
     g.closePath();
-    g.fillStyle = i % 2 ? '#6b727b' : '#555b63';
-    g.fill();
-  }
-  // diamond tread plate
-  g.fillStyle = 'rgba(255,255,255,0.07)';
-  for (let y = 0; y < S; y += 14)
-    for (let x = (y / 14) % 2 ? 7 : 0; x < S; x += 14) {
+  };
+  const TAU = Math.PI * 2;
+  // alternating woods, the other way round in every other ring, so the spin reads at a glance
+  const woods = [['#d9ab70', '#b97f48'], ['#cf9c60', '#a56b3a']];
+  for (let ring = 0; ring <= rings; ring++) {
+    const r1 = Math.max(CORE, R0 - ring * RING_W) * k;
+    const r0 = ring === rings ? 0 : Math.max(CORE, R0 - (ring + 1) * RING_W) * k;
+    for (let i = 0; i < 16; i++) {
+      const [a0, a1] = [(i / 16) * TAU, ((i + 1) / 16) * TAU];
+      wedge(a0 - 0.002, a1 + 0.002, r0, r1);
+      g.fillStyle = woods[ring % 2][(i + ring) % 2];
+      g.fill();
+      // the grain runs outwards
       g.save();
-      g.translate(x, y);
-      g.rotate(Math.PI / 4);
-      g.fillRect(-3, -1, 6, 2);
+      g.clip();
+      for (let q = 0; q < 26; q++) {
+        const a = a0 + Math.random() * (a1 - a0);
+        const w = a + (Math.random() - 0.5) * 0.05;
+        g.strokeStyle = Math.random() < 0.5 ? 'rgba(90,45,15,.13)' : 'rgba(255,225,170,.13)';
+        g.lineWidth = 2 + Math.random() * 5;
+        g.beginPath();
+        g.moveTo(cx + Math.cos(a) * r0, cx + Math.sin(a) * r0);
+        g.lineTo(cx + Math.cos(w) * r1, cx + Math.sin(w) * r1);
+        g.stroke();
+      }
       g.restore();
     }
-  // seams between rings, with hazard paint just inside each seam
+  }
+  // the seams between the rings, a line of cream paint inside each
   for (let i = 0; i <= rings; i++) {
     const r = Math.max(CORE, R0 - i * RING_W) * k;
-    g.strokeStyle = 'rgba(0,0,0,0.55)';
-    g.lineWidth = 5;
+    g.strokeStyle = '#4d2b17';
+    g.lineWidth = 11;
     g.beginPath();
-    g.arc(cx, cx, r - 2, 0, Math.PI * 2);
+    g.arc(cx, cx, r - 4, 0, TAU);
     g.stroke();
-    g.strokeStyle = i === 0 ? palette.flag.yellow : 'rgba(255, 194, 26, 0.35)';
-    g.lineWidth = 3;
-    g.setLineDash(i === 0 ? [18, 12] : [6, 10]);
+    g.strokeStyle = i ? 'rgba(255,242,214,.55)' : '#fff2d6';
+    g.lineWidth = i ? 5 : 11;
     g.beginPath();
-    g.arc(cx, cx, r - 9, 0, Math.PI * 2);
+    g.arc(cx, cx, r - (i ? 18 : 24), 0, TAU);
     g.stroke();
-    g.setLineDash([]);
   }
   // chevrons pointing the way the deck turns
-  g.fillStyle = 'rgba(255, 194, 26, 0.75)';
   for (let ring = 0; ring < rings; ring += 2) {
     const r = (R0 - ring * RING_W - RING_W / 2) * k;
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + ring;
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * TAU + ring;
       g.save();
       g.translate(cx + Math.cos(a) * r, cx + Math.sin(a) * r);
-      g.rotate(a);
+      g.rotate(a - Math.PI / 2);
       g.beginPath();
-      g.moveTo(-10, -12);
-      g.lineTo(4, 0);
-      g.lineTo(-10, 12);
-      g.lineTo(-4, 0);
+      for (const [x, y] of [[-26, -34], [14, 0], [-26, 34], [-2, 34], [38, 0], [-2, -34]]) g.lineTo(x, y);
       g.closePath();
+      g.fillStyle = '#8c1420';
       g.fill();
       g.restore();
     }
   }
-  // roundel in the middle
-  g.fillStyle = palette.brand[600];
-  g.beginPath();
-  g.arc(cx, cx, CORE * k * 0.85, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = palette.gold[400];
-  g.lineWidth = 8;
-  g.stroke();
-  g.fillStyle = palette.ivory;
-  g.font = `italic 800 ${Math.round(CORE * k * 0.38)}px Saira, sans-serif`;
+  // the roundel in the middle
+  const R = CORE * k * 0.84;
+  for (const [r, color] of [[R + 22, '#4d2b17'], [R + 14, '#f0c768'], [R, palette.brand[600]], [R - 16, '#f0c768'], [R - 21, palette.brand[600]]]) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(cx, cx, r, 0, TAU);
+    g.fill();
+  }
+  g.fillStyle = '#fff2d6';
+  g.font = `italic 800 ${Math.round(R * 0.46)}px Saira, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('RALLY', cx, cx - CORE * k * 0.2);
-  g.fillText('PARTY', cx, cx + CORE * k * 0.22);
+  g.fillText('RALLY', cx, cx - R * 0.23);
+  g.fillText('PARTY', cx, cx + R * 0.27);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-
-/** A folded-paper gull: body plus two wings. */
-function buildGullGeometry() {
-  const v = new Float32Array([
-    // body
-    0, 0, 0.7, -0.12, 0, -0.5, 0.12, 0, -0.5,
-    0, 0, 0.7, 0, 0.15, -0.3, -0.12, 0, -0.5,
-    0, 0, 0.7, 0.12, 0, -0.5, 0, 0.15, -0.3,
-    // wings
-    0, 0.05, 0.25, -1.2, 0.3, -0.05, 0, 0.05, -0.2,
-    0, 0.05, 0.25, 0, 0.05, -0.2, 1.2, 0.3, -0.05,
-  ]);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(v, 3));
-  geo.computeVertexNormals();
-  return geo;
 }
 
 /** Bot: hunt the nearest rival, ram when lined up, and keep away from the edge. */

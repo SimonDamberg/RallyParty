@@ -19,7 +19,7 @@ import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal, plural } from './hud.js';
 import { sfx, initAudio, toggleMute, keepAudioAlive, audioState, isMuted } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
-import { clayMinigame } from './minigames/clayLook.js';
+import { runStage } from './world/model/stage.js';
 import { hostRoom, randomRoomCode, netMode } from '../net/transport.js';
 import { palette } from '../shared/palette.js';
 import { icons } from '../shared/carSvg.js';
@@ -1519,7 +1519,7 @@ export class HostGame {
         console.warn(`${def.id}: no practice`, e);
       }
     let mg = practice ? practice.mg : def.create(ctx);
-    let offClay = practice ? () => {} : clayMinigame(mg.scene, engine); // the clay maps' look, in every minigame
+    let offStage = practice ? () => {} : runStage(mg.scene, engine);
     engine.setView(mg.scene, mg.camera);
     hud.renderPlayers(this.players, null, { hidden: true });
 
@@ -1556,7 +1556,7 @@ export class HostGame {
       await this.practiceRun(def, practice);
       this.sendAll(() => ({ screen: 'wait', title: 'Now for real!', text: 'Coins on the line this time. Get ready…' }));
       mg = def.create(ctx);
-      offClay = clayMinigame(mg.scene, engine);
+      offStage = runStage(mg.scene, engine);
       engine.setView(mg.scene, mg.camera);
       disposeScene(practice.mg.scene, { materials: false });
       hud.banner('Now for real!', this.doublePrizes ? 'Double prizes!' : 'Coins on the line');
@@ -1617,7 +1617,7 @@ export class HostGame {
     hud.hidePanel();
     hud.mg('');
     mg.dispose?.();
-    offClay();
+    offStage();
     engine.setView(this.board.scene, this.board.camera);
     // Free the arena's GPU memory, or fifteen rounds of dressed arenas pile up.
     disposeScene(mg.scene, { materials: false });

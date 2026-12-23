@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { preloadVehicles } from '../../world/vehicles.js';
 import { STYLES, styleById } from './kits.js';
 import { buildDiorama } from './diorama.js';
 import { skyTexture } from '../../world/clay/toolkit.js';
@@ -45,7 +44,6 @@ export async function startStyleLab(app, params) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   const camera = new THREE.PerspectiveCamera(40, 1, 0.5, 800);
-  await preloadVehicles();
 
   const scenes = new Map();
   function sceneFor(K) {

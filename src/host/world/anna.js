@@ -249,6 +249,7 @@ export function createAnna() {
   const tmp = V(0, 0, 0);
 
   // worlds can dress her up (a party hat on New Year's Eve)
+  root.userData.anna = true; // (the model sets dress her for their light: see model/stage.js)
   root.userData.head = head;
   root.userData.tick = (dt, t) => {
     st.t += dt;

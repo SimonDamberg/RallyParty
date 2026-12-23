@@ -1,14 +1,11 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeParticles, makeConfetti, makeShake, textSign } from './common.js';
+import { rankBy, makeParticles, makeConfetti, makeShake } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { checkerTexture } from '../world/textures.js';
-import { Flora } from '../world/worlds/flora.js';
-import { sceneryTime } from '../world/scenery/textures.js';
+import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
+import { noise, rng } from '../world/nye/util.js';
 import { HillCar, makeTerrain, VEHICLE_PHYS, wrap } from './hillPhysics.js';
-import { Arena } from './arena.js';
-import * as P from '../world/clay/props.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -26,6 +23,290 @@ const TIME_LIMIT = 50;
 const FINISH_GRACE = 10;
 const CRASH_TIME = 1.3;
 
+const mix = (a, b, t) => a + (b - a) * t;
+const SHELVES = [
+  // the sheets of card the hill is cut from, behind the lanes: [how far back it begins, how much higher, the card's colour]
+  [3.2, 1.3, '#e3ebe9'],
+  [10, 2.7, '#c3d5da'],
+  [18, 3.4, '#93b0bd'],
+  [27, 4.6, '#6a8fa3'],
+];
+const SHEETS = ['#bfd8df', '#86b1c1', '#5890a6', '#3a6f89', '#28546c', '#1c3f55', '#132d41']; // and in front of them, from the top down
+
+/**
+ * The hill is cut from sheets of card, one behind the other, and the lanes are strips of a wooden
+ * toy road laid over its top edge. A gondola lift goes up behind them, all the way to the summit.
+ */
+function buildHill(S, { terrain: ter, zFront, zBack, lanes }) {
+  const { pen: p, kit: K, C } = S;
+  const L = ter.length;
+  const [X0, X1] = [-36, L + 52];
+  const N = Math.ceil(X1 - X0);
+  const h = (x) => ter.height(Math.min(L + 40, Math.max(0, x)));
+  const part = (x) => p.chunk(`hill${Math.floor((x - X0) / 48)}`);
+  // the lie of the land, metre by metre, smoothed over 2w metres
+  const profile = (w, fn) => Array.from({ length: N + 1 }, (_, i) => {
+    let s = 0;
+    for (let k = -4; k <= 4; k++) s += h(X0 + i + (k * w) / 4);
+    return fn(X0 + i, s / 9, i);
+  });
+  const read = (list) => (x) => {
+    const u = Math.min(N - 0.001, Math.max(0, x - X0));
+    const i = Math.floor(u);
+    return mix(list[i], list[i + 1], u - i);
+  };
+  const back = [];
+  SHELVES.forEach(([dz, up], k) => {
+    const under = back[k - 1]?.list;
+    const list = profile(5 + k * 5, (x, y, i) => Math.max((under ? under[i] : y) + up + (noise(x * 0.07 + k * 9, k * 3.1) - 0.5) * (1.6 + k * 1.1), (under ? under[i] : h(x)) + 0.8));
+    back.push({ list, y: read(list), z: zBack - dz });
+  });
+  const front = [];
+  for (let k = 0; k < SHEETS.length; k++) {
+    const above = front[k - 1]?.list;
+    const list = profile(1.5 + k * 2.5, (x, y, i) => Math.min(y - 1.05 - k * 1.5 - k * k * 0.1 + (noise(x * 0.09 + k * 7, k * 5.3) - 0.5) * (0.5 + k * 0.5), (above ? above[i] : h(x)) - 0.75));
+    front.push({ list, y: read(list), z: zFront + 0.8 * (k + 1) });
+  }
+  const isPit = (x, r = 0) => ter.pits.some((q) => x > q.x0 - 0.3 - r && x < q.x1 + 0.3 + r);
+
+  // -------------------------------------------------------------- the strips it is all made of
+  /** Every stretch of 48 m and every pit begins a strip of its own: fn(a, b, xs, inPit). */
+  const cuts = [X0, X1, ...ter.pits.flatMap((q) => [q.x0 - 0.3, q.x1 + 0.3])];
+  for (let x = X0 + 48; x < X1; x += 48) cuts.push(x);
+  cuts.sort((a, b) => a - b);
+  const stretch = (step, fn) => {
+    for (let i = 1; i < cuts.length; i++) {
+      const [a, b] = [cuts[i - 1], cuts[i]];
+      if (b - a < 0.01) continue;
+      const pit = isPit((a + b) / 2);
+      const n = Math.max(1, Math.round((b - a) / (pit ? 0.2 : step)));
+      part((a + b) / 2);
+      fn(a, b, Array.from({ length: n + 1 }, (_, k) => mix(a, b, k / n)), pit);
+    }
+  };
+  /** Lying: from z1 at the front to z0 at the back. Standing: from y0(x) up to y1(x), facing the front. */
+  const lie = (xs, z1, z0, y, color, o) => p.ink(color, o).sheet(xs, [z1, z0], (x, z) => [x, y(x), z]);
+  const stand = (xs, z, y0, y1, color, o) => p.ink(color, o).sheet(xs, [0, 1], (x, v) => [x, v ? y1(x) : y0(x), z]);
+  const snow = { kind: KIND.snow };
+
+  // -------------------------------------------------------------- the top: snow, and a wooden road for every lane
+  stretch(0.5, (a, b, xs, pit) => {
+    const ground = (x) => h(x) - 0.07;
+    if (pit) {
+      lie(xs, zFront, zBack - 1.4, h, '#6d4a34');
+    } else {
+      let z = zFront;
+      for (let i = 0; i < lanes; i++) {
+        const c = -i * LANE;
+        lie(xs, z, c + 0.98, ground, C.snow, snow);
+        stand(xs, c + 0.98, ground, h, C.woodDark, { kind: KIND.wood });
+        lie(xs, c + 0.98, c + 0.84, h, C.woodDark, { kind: KIND.wood });
+        lie(xs, c + 0.84, c - 0.84, h, i % 2 ? '#c99c64' : '#d2a76f', { kind: KIND.wood, gloss: 0.3 });
+        for (const s of [-1, 1]) lie(xs, c + s * 0.48 + 0.13, c + s * 0.48 - 0.13, (x) => h(x) + 0.008, '#8a5e3a', { kind: KIND.wood });
+        lie(xs, c - 0.84, c - 0.98, h, C.woodDark, { kind: KIND.wood });
+        z = c - 0.98;
+        // the joints between the pieces of road
+        for (let x = Math.ceil(a / 6) * 6; x < b; x += 6) {
+          const [y0, y1] = [h(x - 0.04) + 0.012, h(x + 0.04) + 0.012];
+          p.ink('#7a5233').quad([x - 0.04, y0, c + 0.84], [x + 0.04, y1, c + 0.84], [x + 0.04, y1, c - 0.84], [x - 0.04, y0, c - 0.84]);
+        }
+      }
+      lie(xs, z, zBack - 1.4, ground, C.snow, snow);
+    }
+    // the cut edge: plies of pale and dark wood
+    ['#ead2a6', '#a87848', '#ead2a6', '#a87848', '#ead2a6'].forEach((c, k) => stand(xs, zFront, (x) => h(x) - 0.07 - 0.13 * (k + 1), (x) => h(x) - 0.07 - 0.13 * k, c, { kind: KIND.wood }));
+    stand(xs, zFront, (x) => front[0].y(x) - 0.3, (x) => h(x) - 0.72, SHEETS[0]);
+  });
+  // the sheets in front, each a little lower and a little darker
+  front.forEach(({ y, z }, k) => {
+    const next = front[k + 1];
+    const color = SHEETS[k];
+    const c = new THREE.Color(color);
+    const edge = c.clone().lerp(new THREE.Color(CARD), 0.5).toArray();
+    stretch(1, (a, b, xs) => {
+      lie(xs, z, z - 0.8, y, k ? c.clone().lerp(new THREE.Color('#ffffff'), 0.12).toArray() : C.snow, k ? {} : snow);
+      stand(xs, z, (x) => y(x) - 0.11, y, edge);
+      stand(xs, z, (x) => (next ? next.y(x) - 0.3 : y(x) - 9), (x) => y(x) - 0.11, color);
+    });
+  });
+  // the sheets behind, with snow on them
+  back.forEach(({ y, z }, k) => {
+    const under = back[k - 1]?.y || ((x) => h(x) - 0.07);
+    const to = back[k + 1]?.z ?? z - 14;
+    const edge = new THREE.Color(SHELVES[k][2]).lerp(new THREE.Color(CARD), 0.6).toArray();
+    stretch(1, (a, b, xs) => {
+      if (!k) lie(xs, zBack - 1.4, z, (x) => h(x) - 0.07, C.snow, snow);
+      stand(xs, z, (x) => under(x) - 0.1, (x) => y(x) - 0.14, SHELVES[k][2]);
+      stand(xs, z, (x) => y(x) - 0.14, y, edge);
+      lie(xs, z, to, y, C.snow, snow);
+    });
+  });
+  const ground = (x, z) => {
+    if (z > zFront) return front[Math.min(SHEETS.length - 1, Math.floor((z - zFront) / 0.8))].y(x);
+    let y = h(x);
+    for (const b of back) if (z < b.z) y = b.y(x);
+    return y;
+  };
+
+  // -------------------------------------------------------------- what stands on it
+  const on = (x, z, fn, ry = 0) => {
+    part(x);
+    p.at(x, ground(x, z), z, ry, fn);
+  };
+  const R = rng(lanes * 3 + Math.round(ter.pits[0]?.x0 || 1));
+  /** A fir cut from card, for the sheets in front. */
+  const paperFir = (x, k, s) => on(x, front[k].z - 0.35, () => {
+    const c = new THREE.Color(SHEETS[Math.min(k + 1, SHEETS.length - 1)]).lerp(new THREE.Color('#2f6a5c'), 0.35);
+    const right = [];
+    for (let i = 0; i < 4; i++) right.push([(0.62 - i * 0.13) * s, (0.3 + i * 0.48) * s], [(0.3 - i * 0.06) * s, (0.72 + i * 0.48) * s]);
+    const line = [[0.07 * s, -0.4], [0.07 * s, 0.3 * s], ...right, [0, 2.5 * s], ...right.map(([a, b]) => [-a, b]).reverse(), [-0.07 * s, 0.3 * s], [-0.07 * s, -0.4]];
+    K.upright(line, 0, 0.08, c.toArray(), { edge: c.clone().lerp(new THREE.Color(CARD), 0.4).toArray() });
+  });
+  for (let x = X0 + 2; x < X1 - 2; x += 0.7 + R() * 1.5) {
+    const k = Math.floor(R() * 6);
+    const s = 0.5 + k * 0.1 + R() * 0.35;
+    if (front[k].y(x) + s * 2.5 < h(x) - 0.25) paperFir(x, k, s);
+  }
+  // metre marks on the first sheet, just under the lanes
+  for (let d = 50; d < L - 10; d += 50) on(d, zFront + 0.4, () => K.banner(`${d} m`, { w: 2, h: 0.72, y: 0.12, bg: CARD, fg: C.brand, legs: false }));
+  // a rope along the back of the lanes, and people behind it
+  for (let x = X0 + 4; x < X1 - 6; x += 4) {
+    if (isPit(x, 1) || isPit(x + 4, 1)) continue;
+    on(x, zBack - 0.6, () => K.pole(0, 0, 0.95, { r: 0.055 }));
+    p.ink(C.brand).tube(Array.from({ length: 7 }, (_, i) => [x + (i / 6) * 4, h(x + (i / 6) * 4) + 0.78 - Math.sin((i / 6) * Math.PI) * 0.14, zBack - 0.6]), 0.032, 5);
+  }
+  for (let x = 6, k = 0; x < L + 34; x += 15 + R() * 8, k++) {
+    if (isPit(x, 3)) continue;
+    part(x);
+    p.at(0, h(x), 0, 0, () => K.crowd(x, zBack - 1.9, { n: 7 + (k % 3), spread: 1.7, fx: 0, fz: 1, wave: 0.4, lod: 1, seed: k }));
+    on(x + 3.4, zBack - 1.6, () => K.flag(0, 0, { color: [C.brand, C.gold, '#2f6f86'][k % 3], h: 3.6, w: 1.5 }));
+    if (k % 2) on(x - 4.4, zBack - 2, () => K.lamp(0, 0, 3.2, 0.9));
+  }
+  // houses with their lamps lit, and woods between and above them
+  const homes = [];
+  for (let x = -20, k = 0; x < L + 48; x += 21 + R() * 12, k++) {
+    const row = k % 3 === 2 ? 1 : 0;
+    const w = 4.6 + (k % 2);
+    if (!row && x > L + 3 && x < L + 36) continue; // (the tree and the church stand there)
+    homes.push([x, row]);
+    on(x, back[row].z - 3.3, () => {
+      p.at(0, -0.5, 0, 0, () => K.cottage(0, 0, (R() - 0.5) * 0.3, { w, d: 4, floors: 1 + (k % 2), hue: k, seed: 30 + k, detail: 1, roof: k % 3 ? 'gable' : 'front' }));
+      K.shine(0, 1, 2.6, { r: 6, power: 0.5 });
+    });
+  }
+  for (let x = X0 + 2; x < X1 - 2; x += 1.7) {
+    const row = Math.floor(R() * 4);
+    const near = back[row];
+    const z = near.z - (row ? 1.6 : 3.4) - R() * (row === 3 ? 9 : row ? 6 : 2.8);
+    if (homes.some(([a, b]) => b === row && Math.abs(a - x) < 4.4)) continue;
+    part(x);
+    K.brush(x, z, (0.85 + R() * 0.75) * (row ? 1.15 : 0.8), { y: near.y(x) - 0.1, lod: row ? 1 : 2 });
+  }
+  // mountains a long way off, and clouds on threads
+  for (let x = -20, k = 0; x < L + 90; x += 27, k++) {
+    part(x);
+    const y = back[3].y(x) - 6;
+    K.layers(x, zBack - 46 - (k % 2) * 8, { rx: 19 + R() * 5, rz: 9, h: 15 + R() * 9, n: 11, seed: 5 + k, y, colors: ['#4d7186', '#86a6b6', C.snow, C.snow] });
+  }
+  for (let x = -14, k = 0; x < L + 50; x += 19 + R() * 9, k++) {
+    part(x);
+    K.paperCloud(x, back[0].y(x) + 12.5 + R() * 4, zBack - 13 - R() * 9, { w: 5 + R() * 3, h: 1.9 + R() * 0.7, seed: k + 2, thread: 16 });
+  }
+
+  // -------------------------------------------------------------- the gates, the mud, the summit
+  /** A gate across the lanes, seen from the side: a post at either end, a beam with bulbs, and a sign that faces us. */
+  const gate = (x, text, w) => on(x, zBack - 0.5, () => {
+    const D = zFront + 0.35 - (zBack - 0.5);
+    for (const z of [0, D]) p.at(0, 0, z, 0, () => {
+      K.turned([[0.42, -0.1], [0.42, 0.12], [0.24, 0.26]], C.woodDark, { seg: 16, kind: KIND.wood });
+      for (let k = 0; k < 8; k++) K.turned([[0.16, 0.2 + k * 0.64], [0.16, 0.2 + (k + 1) * 0.64]], k % 2 ? CARD : C.brand, { seg: 14, gloss: 0.5 });
+      K.orb(0, 5.55, 0, 0.26, C.gold, { kind: KIND.metal, gloss: 0.8, seg: 14 });
+    });
+    K.block(0.3, 0.36, D, C.brand, { y: 4.95, z: D / 2, bevel: 0.04, gloss: 0.4 });
+    for (let k = 1; k < D / 0.6; k++) for (const s of [-1, 1]) K.bulb(s * 0.2, 5.13, k * 0.6, 0.07);
+    p.at(0, 0, D + 0.3, 0, () => {
+      K.banner(text, { w, h: 1.15, y: 4.75, legs: false });
+      for (let k = 0; k < w / 0.42; k++) K.bulb((k + 0.5) * 0.42 - w / 2, 6.03, 0, 0.085);
+      for (const s of [-1, 1]) p.at(s * (w / 2 + 0.05), 5.32, 0.1, 0, () => K.star(C.gold, { R: 0.62, d: 0.1, kind: KIND.metal, gloss: 0.7, glow: 0.1 }));
+    });
+    K.shine(0, 4, D / 2, { r: 9, power: 0.8 });
+  });
+  gate(7.5, 'START', 4);
+  gate(L, 'SUMMIT', 5);
+  part(L);
+  for (let i = 0; i < lanes; i++) p.at(0, h(L + 0.5) + 0.02, 0, 0, () => K.chequers(L - 0.1, L + 1.1, -i * LANE - 0.84, -i * LANE + 0.84, { size: 0.42 }));
+  for (const q of ter.pits) {
+    const y = q.floor + 0.35;
+    part(q.x0);
+    // the mud fills the dip in the road, whose cut edge runs on underneath it
+    const wet = Array.from({ length: 97 }, (_, k) => mix(q.x0, q.x1, k / 96)).filter((x) => h(x) - 0.07 < y);
+    const xs = Array.from({ length: 33 }, (_, k) => mix(wet[0], wet.at(-1), k / 32));
+    lie(xs, zFront + 0.02, zBack - 1.4, () => y, '#4f3220', { gloss: 0.95 });
+    stand(xs, zFront + 0.02, (x) => Math.min(y, h(x) - 0.07), () => y, '#5d3c27', { gloss: 0.8 });
+    for (let k = 0; k < 14; k++) K.orb(mix(q.x0, q.x1, R()), y - 0.02, mix(zBack, zFront - 0.3, R()), 0.1 + R() * 0.16, '#5c3b26', { sy: 0.55, gloss: 0.95, seg: 10 });
+    const x = q.x0 - 13;
+    on(x, zBack - 0.9, () => {
+      K.banner('JUMP!', { w: 3.4, h: 1.2, y: 1.5, bg: '#f0b92e', fg: '#4a1a10' });
+      for (let k = 0; k < 9; k++) K.bulb((k - 4) * 0.38, 2.84, 0.05, 0.08);
+      K.shine(0, 1.8, 1, { r: 5, power: 0.6 });
+    });
+    on(x, zFront + 0.4, () => K.banner('JUMP!', { w: 1.9, h: 0.72, y: 0.12, bg: '#f0b92e', fg: '#4a1a10', legs: false }));
+  }
+  on(L + 9.5, back[0].z - 3.2, () => {
+    K.bigTree({ x: 0, y: -0.1, z: 0, r: 2.6, h: 8.6 });
+    K.shine(0, 3, 1.5, { r: 12, power: 1.2 });
+  });
+  part(L + 22);
+  K.chapel(L + 22, back[0].z - 3.6, { y: back[0].y(L + 22) - 0.1, s: 0.8 });
+  for (let k = 0; k < 3; k++) on(L + 4 + k * 5.5, zBack - 2.2, () => K.crowd(0, 0, { n: 10, spread: 2, fz: 1, wave: 0.6, lod: 1, seed: 40 + k }));
+
+  // -------------------------------------------------------------- the lift
+  const masts = [];
+  for (let x = X0 + 8; x < X1; x += 40) if (!masts.length || x < X1 - 4) masts.push(x);
+  const zl = back[0].z - 2;
+  const tops = masts.map((x) => back[0].y(x) + 8.4);
+  const cable = (x) => {
+    const u = Math.min(masts.length - 1.001, Math.max(0, (x - masts[0]) / 40));
+    const i = Math.floor(u);
+    return mix(tops[i], tops[i + 1], u - i) - Math.sin((u - i) * Math.PI) * 0.7;
+  };
+  masts.forEach((x, i) => on(x, zl, () => {
+    K.turned([[0.5, -0.2], [0.5, 0.2], [0.26, 0.4], [0.17, 8.3], [0.24, 8.5], [0, 8.6]], C.brand, { seg: 14, gloss: 0.4, crease: 0.6 });
+    K.block(0.24, 0.24, 1.9, CARD, { y: 8.35, bevel: 0.04 });
+    if (i < masts.length - 1) p.at(-x, -ground(x, zl), -zl, 0, () => {
+      p.ink('#3d3634', { gloss: 0.4 }).tube(Array.from({ length: 13 }, (_, k) => [x + (k / 12) * 40, cable(x + (k / 12) * 39.99), zl + 0.8]), 0.035, 5);
+    });
+  }));
+  const span = masts.at(-1) - masts[0] - 6;
+  const count = Math.floor(span / 21);
+  const cabins = S.many((q, k) => {
+    k.rod([0, 0, 0], [0, -0.9, 0], 0.045, BRASS, { seg: 6, kind: KIND.metal });
+    k.block(0.5, 0.12, 0.2, BRASS, { y: -0.06, kind: KIND.metal, bevel: 0.03 });
+    k.block(1.7, 1.45, 1.2, C.brand, { y: -2.4, bevel: 0.16, gloss: 0.6 });
+    q.ink('#ffe3a0', { glow: 0.75 }).box(1.44, 0.6, 1.23, { y: -1.75 }).box(1.73, 0.6, 0.9, { y: -1.75 });
+    q.ink(CARD, { gloss: 0.3 }).box(1.74, 0.1, 1.24, { y: -2.02 });
+    k.snowOn(1.5, 1, 0.12, { y: -0.95 });
+  }, count);
+  const o = new THREE.Object3D();
+  let went = 0;
+  S.updaters.push((dt, t) => {
+    went = (went + dt * 1.9) % 21;
+    for (let i = 0; i < count; i++) {
+      const x = masts[0] + 3 + i * 21 + went;
+      o.position.set(x, cable(x) - 0.02, zl + 0.8);
+      o.rotation.z = Math.sin(t * 1.3 + i * 2) * 0.05;
+      cabins.set(i, o);
+    }
+    cabins.done();
+  });
+  const stars = [];
+  for (let x = -20, k = 0; x < L + 50; x += 13 + R() * 8, k++) stars.push([x, back[0].y(x) + 13 + R() * 6, zBack - 9 - R() * 10, 0.9 + R() * 0.6, k % 3 ? 'gold' : 'white']);
+  stars.push([L + 16, back[0].y(L + 16) + 17, zBack - 24, 2.4, 'moon']);
+  S.hang(stars, { top: 26 });
+  p.chunk('main');
+  return { ground, sky: S.sky({ r: 130, h: 84, arc: 2.6, seed: 21 }) };
+}
+
 /**
  * Side-on hill climb, everyone in their own lane on the same hill. Hold GAS to climb; in the
  * air GAS tips the nose up and BRAKE tips it down. Land on your roof and you restart a bit
@@ -35,24 +316,33 @@ class HillClimb {
   constructor(ctx) {
     this.ctx = ctx;
     this.T = { ...TUNING, ...ctx.tuning };
-    const { scene, camera, lights } = makeScene({ shadowSize: 34 });
-    this.scene = scene;
-    this.camera = camera;
-    camera.fov = 40;
-    camera.far = 900;
-    camera.updateProjectionMatrix();
-    this.lights = lights;
-    lights.sun.position.set(-20, 40, 30);
     const n = ctx.players.length;
     this.terrain = makeTerrain(Math.random, { length: this.T.length, steep: this.T.steep, kick: this.T.kick });
     this.zBack = -(n - 1) * LANE - 3.2;
     this.zFront = 1.6;
-    if (!ctx.sim) this.buildWorld();
+    const { scene, camera, stage } = makeSet({
+      fov: 40,
+      sim: ctx.sim,
+      box: [-36, this.terrain.length + 52, this.zBack - 32, this.zFront + 6],
+      sun: { size: 25, elev: 42 },
+      pool: [0, 0, 46, 40],
+      lens: { near: [0.4, 1], far: [0.36, 0.9] },
+      floor: (x, z) => this.hill?.ground(x, z) ?? 0,
+    });
+    this.scene = scene;
+    this.camera = camera;
+    this.stage = stage;
+    if (!ctx.sim) {
+      this.hill = buildHill(stage, { terrain: this.terrain, zFront: this.zFront, zBack: this.zBack, lanes: n });
+      stage.snow([-26, 26, -12, 16, -20, 14], 150, { round: camera.position });
+    }
+    stage.finish();
     this.racers = ctx.players.map((p, i) => {
       const type = VEHICLE_PHYS[p.car.type] ? p.car.type : 'f1';
       const car = new HillCar(type, this.terrain, 4, { power: this.T.power, airTorque: this.T.airTorque });
       const pivot = new THREE.Group();
       const mesh = createCar(p, { label: true, labelScale: 1.3 });
+      mesh.userData.ground = false; // (it flies: no soft shade that goes up with it)
       mesh.rotation.y = Math.PI / 2; // nose along +x
       const inner = new THREE.Group();
       inner.position.set(-car.spec.com[0], -car.spec.com[1], 0);
@@ -77,194 +367,6 @@ class HillClimb {
     this.placeCamera(1);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
     this.sync();
-  }
-
-  buildWorld() {
-    const { scene, terrain } = this;
-    const ter = terrain;
-    const step = 0.5;
-    const xs = [];
-    for (let x = -30; x <= ter.length + 50; x += step) xs.push(x);
-    const hOf = (x) => (x < 0 ? ter.height(0) : x > ter.length + 40 ? ter.height(ter.length + 40) : ter.height(x));
-    const minH = Math.min(...xs.map(hOf));
-    const base = minH - 14;
-    // Top: grass with a dirt rut down every lane (vertex colours, flat shaded: low poly)
-    const lanes = this.ctx.players.length;
-    const zs = [this.zFront];
-    for (let i = 0; i < lanes; i++) {
-      const zc = -i * LANE;
-      zs.push(zc + 0.85, zc + 0.55, zc - 0.55, zc - 0.85);
-    }
-    // the hillside carries on behind the lanes, for the fans and the trees to stand on
-    zs.push(this.zBack, this.zBack - 1.2, this.zBack - 6, this.zBack - 16);
-    zs.sort((a, b) => b - a);
-    const pos = [];
-    const col = [];
-    const c = new THREE.Color();
-    const grassA = new THREE.Color('#6fae47');
-    const grassB = new THREE.Color('#5d9c3e');
-    const rut = new THREE.Color('#8a6a45');
-    const rutD = new THREE.Color('#77583a');
-    const inRut = (z) => {
-      for (let i = 0; i < lanes; i++) if (Math.abs(z - -i * LANE) < 0.56) return true;
-      return false;
-    };
-    const mud = new THREE.Color('#4e3826');
-    const isPit = (x) => ter.pits.some((p) => x > p.x0 - 0.3 && x < p.x1 + 0.3);
-    for (let i = 0; i < xs.length - 1; i++) {
-      const x0 = xs[i];
-      const x1 = xs[i + 1];
-      for (let j = 0; j < zs.length - 1; j++) {
-        const za = zs[j];
-        const zb = zs[j + 1];
-        const zm = (za + zb) / 2;
-        const quad = [
-          [x0, hOf(x0), za],
-          [x1, hOf(x1), za],
-          [x1, hOf(x1), zb],
-          [x0, hOf(x0), za],
-          [x1, hOf(x1), zb],
-          [x0, hOf(x0), zb],
-        ];
-        const pit = isPit((x0 + x1) / 2);
-        const k = (i * 7 + j * 3) % 5;
-        if (pit) c.copy(mud).multiplyScalar(0.9 + (k % 2) * 0.12);
-        else if (inRut(zm)) c.copy(k % 2 ? rut : rutD);
-        else c.copy(k % 3 ? grassA : grassB);
-        for (const v of quad) {
-          pos.push(...v);
-          col.push(c.r, c.g, c.b);
-        }
-      }
-    }
-    // Front cut: layered earth, like a slice of cake
-    const strata = ['#7a5a3a', '#6a4c31', '#8c6a46', '#5b4330', '#735438'].map((h) => new THREE.Color(h));
-    for (let i = 0; i < xs.length - 1; i++) {
-      const x0 = xs[i];
-      const x1 = xs[i + 1];
-      const h0 = hOf(x0);
-      const h1 = hOf(x1);
-      let top0 = h0;
-      let top1 = h1;
-      for (let s = 0; s < 5; s++) {
-        const d = s === 0 ? 0.5 : 2.6;
-        const b0 = s === 4 ? base : top0 - d;
-        const b1 = s === 4 ? base : top1 - d;
-        c.copy(strata[s]);
-        for (const v of [
-          [x0, top0, this.zFront],
-          [x0, b0, this.zFront],
-          [x1, b1, this.zFront],
-          [x0, top0, this.zFront],
-          [x1, b1, this.zFront],
-          [x1, top1, this.zFront],
-        ]) {
-          pos.push(...v);
-          col.push(c.r, c.g, c.b);
-        }
-        top0 = b0;
-        top1 = b1;
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const hill = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
-    hill.receiveShadow = true;
-    scene.add(hill);
-    // Distant land below the slab so the horizon isn't empty
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1400), new THREE.MeshStandardMaterial({ color: '#7fae5a', roughness: 1 }));
-    far.rotation.x = -Math.PI / 2;
-    far.position.set(ter.length / 2, base - 1, -500);
-    scene.add(far);
-    this.dress(hOf, base);
-    // Tufts along the edges
-    const flora = new Flora({ grass: { base: '#3d7a2c', tip: '#a6cf5e' }, seed: 31 });
-    for (let x = -10; x < ter.length + 30; x += 1.2) {
-      const zf = this.zFront - 0.25 - Math.random() * 0.4;
-      if (Math.random() < 0.6 && !isPit(x)) flora.tuft(x, hOf(x), zf, 0.9);
-      if (Math.random() < 0.08 && !isPit(x)) flora.flowers(x, hOf(x), zf - 0.2, ['#f7f5ef', '#f3cf3a', '#e0453a'][Math.floor(Math.random() * 3)], 0.9);
-      if (Math.random() < 0.5) flora.tuft(x, hOf(x), this.zBack - 0.6 - Math.random() * 1.5, 1.1);
-    }
-    flora.build(scene);
-    // Start gate and summit arch
-    const metal = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.5, roughness: 0.4 });
-    const arch = (x, text, check) => {
-      const y = hOf(x);
-      for (const z of [this.zFront + 0.2, this.zBack - 0.4]) {
-        const pole = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5, 0.3), metal);
-        pole.position.set(x, y + 2.5, z);
-        pole.castShadow = true;
-        scene.add(pole);
-      }
-      const w = this.zFront - this.zBack + 0.6;
-      const sign = textSign(text, { w: 6, h: 1.1, bg: check ? palette.brand[600] : palette.carbon[900], fg: palette.ivory });
-      sign.position.set(x, y + 5.2, this.zFront + 0.4);
-      scene.add(sign);
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, w), check ? new THREE.MeshStandardMaterial({ map: checkerTexture(8) }) : metal);
-      beam.position.set(x, y + 4.8, (this.zFront + this.zBack) / 2);
-      scene.add(beam);
-    };
-    arch(7.5, 'START', false); // just ahead of the grid, so the front pole doesn't cover the cars
-    arch(ter.length, 'SUMMIT', true);
-    // Distance boards along the front edge
-    for (let d = 50; d < ter.length; d += 50) {
-      const b = textSign(`${d} m`, { w: 1.6, h: 0.7, bg: palette.ivory, fg: palette.carbon[900], font: 'italic 800 96px Saira, sans-serif', px: 256 });
-      b.position.set(d, hOf(d) + 1.2, this.zFront + 0.3);
-      scene.add(b);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1, 0.1), metal);
-      post.position.set(d, hOf(d) + 0.5, this.zFront + 0.25);
-      scene.add(post);
-    }
-    // Mud in every pit, with a warning board
-    for (const p of ter.pits) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(p.x1 - p.x0 + 1, this.zFront - this.zBack), new THREE.MeshStandardMaterial({ color: '#3b2a1c', roughness: 0.25, metalness: 0.1 }));
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((p.x0 + p.x1) / 2, p.floor + 0.35, (this.zFront + this.zBack) / 2);
-      scene.add(m);
-      const warn = textSign('JUMP!', { w: 1.6, h: 0.7, bg: palette.flag.yellow, fg: palette.carbon[900], font: 'italic 800 96px Saira, sans-serif', px: 256 });
-      warn.position.set(p.x0 - 14, hOf(p.x0 - 14) + 1.3, this.zFront + 0.3);
-      scene.add(warn);
-    }
-  }
-
-  /**
-   * The hillside behind the lanes, all the way up: fans in groups with flags, the clay maps'
-   * trees, a cabin or two, hay bales and rocks; balloons over the valley, rolling hills and far mountains
-   * beyond it.
-   */
-  dress(hOf, base) {
-    const ter = this.terrain;
-    const A = new Arena(this.scene, { seed: 31 });
-    const back = this.zBack - 1.6;
-    const R = A.R;
-    const isPit = (x) => ter.pits.some((p) => x > p.x0 - 1.5 && x < p.x1 + 1.5);
-    // fans every 24 m or so, just behind the last lane; flags among them
-    for (let x = 4, k = 0; x < ter.length + 20; x += 20 + R() * 10, k++) {
-      if (isPit(x)) continue;
-      A.people(x, back - 1.2, { n: 7 + (k % 3), spread: 1.6, fx: 0, fz: 1, flags: 0.4, y: hOf(x) });
-    }
-    // trees, cabins, hay bales and rocks further up the bank
-    for (let x = -24; x < ter.length + 44; x += 3.5 + R() * 5) {
-      const z = back - 4 - R() * 9;
-      const y = hOf(x);
-      const roll = R();
-      A.lifted(y, () => {
-        if (roll < 0.62) A.tree(x, z, { kind: P.pick(R, ['pine', 'pine', 'round', 'birch', 'poplar']) });
-        else if (roll < 0.8) A.bush(x, z);
-        else if (roll < 0.9) A.rock(x, z);
-        else A.haybale(x, z);
-      });
-    }
-    for (const x of [ter.length * 0.3, ter.length * 0.72]) A.lifted(hOf(x), () => A.house(x, back - 7.5, 0, 1, { chimney: false }));
-    A.lifted(hOf(ter.length + 6), () => A.tent(ter.length + 6, back - 3.5, 0, 1, { w: 4.4, d: 3.8 }));
-    // the valley beyond: balloons, clouds and mountains
-    for (let i = 0; i < 4; i++) A.balloon(20 + i * (ter.length / 3.2), hOf(i * 80) + 16 + R() * 8, back - 40 - R() * 30, { s: 1.4 });
-    for (let i = 0; i < 10; i++) A.hill(-50 + i * ((ter.length + 100) / 9) + R() * 14, back - 55 - R() * 30, { r: 22 + R() * 14, h: 9 + R() * 8, y: base - 1 });
-    for (let i = 0; i < 9; i++) A.mountain(-70 + i * ((ter.length + 160) / 8) + R() * 20, back - 175 - R() * 50, { r: 48 + R() * 22, h: 38 + R() * 24, y: base - 1, color: '#97a2c2' });
-    A.clouds(10, { x0: -40, x1: ter.length + 60, z0: back - 90, z1: back - 50, y: [hOf(ter.length / 2) + 18, hOf(ter.length) + 30] });
-    A.done();
   }
 
   view() {
@@ -304,10 +406,14 @@ class HillClimb {
     const zMid = (this.zFront + this.zBack) / 2;
     this.camera.position.set(this.cam.x - 2 + o.x, this.cam.y + 3.5 + this.cam.d * 0.12 + o.y, zMid + this.cam.d + o.z);
     this.camera.lookAt(this.cam.x, this.cam.y + 0.6, zMid);
+    this.stage.focus.set(this.cam.x, this.cam.y, zMid);
+    this.stage.follow(this.cam.x, this.cam.y, zMid);
+    // the painted sky stays far behind, whichever way you drive
+    this.hill?.sky.position.set(this.cam.x * 0.96 + 6, this.cam.y * 0.97 + 24, zMid + 10);
   }
 
   play() {
-    const { engine, hud, sfx } = this.ctx;
+    const { engine, hud } = this.ctx;
     this.running = true;
     return new Promise((resolve) => {
       this.offPlay = engine.onUpdate((dt) => {
@@ -377,7 +483,7 @@ class HillClimb {
         sfx.lucky();
       }
       if (wasAir && r.air > 0.5) {
-        this.fx.emit({ pos: { x: car.x, y: car.y - 0.4, z: r.z }, vel: { x: car.vx * 0.2, y: 1.5, z: 0 }, spread: 1.4, color: '#b89b74', size: 0.9, grow: 2, life: 0.7, count: 6 });
+        this.fx.emit({ pos: { x: car.x, y: car.y - 0.4, z: r.z }, vel: { x: car.vx * 0.2, y: 1.5, z: 0 }, spread: 1.4, color: '#f6f2ea', size: 0.9, grow: 2, life: 0.7, count: 6 });
         this.shake.kick(Math.min(0.5, r.air * 0.25));
       }
       r.air = 0;
@@ -386,7 +492,7 @@ class HillClimb {
     r.lastA = car.a;
     // dust from the driven wheels
     if (car.gas && !air && Math.random() < dt * 25) {
-      this.fx.emit({ pos: { x: car.x - 1, y: car.y - 0.3, z: r.z }, vel: { x: -2, y: 1.2, z: 0 }, spread: 0.6, color: '#c9b08a', size: 0.5, grow: 2.2, life: 0.6 });
+      this.fx.emit({ pos: { x: car.x - 1, y: car.y - 0.3, z: r.z }, vel: { x: -2, y: 1.2, z: 0 }, spread: 0.6, color: '#f1e9dc', size: 0.5, grow: 2.2, life: 0.6 });
     }
     if (car.crashed) {
       r.crashes++;
@@ -394,7 +500,9 @@ class HillClimb {
       sfx.crash();
       this.shake.kick(0.6);
       float(new THREE.Vector3(car.x, car.y, r.z), 'CRASH!', palette.flag.red);
-      this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: 0, y: 2, z: 0 }, spread: 1.6, color: '#3a3438', size: 1.1, grow: 2.5, life: 1.2, count: 14 });
+      this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: car.vx * 0.2, y: 3, z: 0 }, spread: 3, color: '#a39a9c', size: 0.7, grow: 1.9, life: 1.1, count: 8 });
+      this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: 0, y: 1.6, z: 0 }, spread: 3.4, color: '#f1e9dc', size: 0.7, grow: 1.8, life: 0.9, count: 7 });
+      this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z + 0.4 }, vel: { x: 0, y: 3.4, z: 0.6 }, spread: 3.4, color: palette.gold[400], size: 0.5, grow: 1, life: 0.9, gravity: 6, count: 9, additive: true });
       r.mesh.userData.sad(1.2);
       return;
     }
@@ -450,7 +558,6 @@ class HillClimb {
 
   animate(dt, t) {
     if (!this.running) for (const r of this.racers) if (r.finish == null && !this.ended) r.car.step(dt); // settle before GO
-    sceneryTime.value = t;
     this.sync();
     for (const r of this.racers) {
       r.mesh.userData.state.moving = Math.min(1, r.car.speed / 6);

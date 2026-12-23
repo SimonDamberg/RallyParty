@@ -560,7 +560,7 @@ export default class PosterWorld extends TownWorld {
     const o = Object.fromEntries(['color', 'map', 'transparent', 'opacity', 'side', 'emissive', 'emissiveMap', 'emissiveIntensity', 'vertexColors', 'alphaTest', 'polygonOffset', 'polygonOffsetFactor'].map((k) => [k, m[k]]));
     const c = new THREE.MeshStandardMaterial({ ...o, roughness: 0.9 });
     c.name = m.name;
-    const shiny = m.clearcoat > 0.3;
+    const shiny = m.clearcoat > 0.3 || m.userData.toy;
     const hooks = this.printed(
       {},
       {
@@ -575,7 +575,7 @@ export default class PosterWorld extends TownWorld {
       },
     );
     hooks.final = hooks.final.replace('outgoingLight = c;', 'outgoingLight = c + totalEmissiveRadiance;');
-    return townShader(c, this.uni, hooks, { aux: false, key: `posterCar${shiny ? 1 : 0}` });
+    return townShader(c, this.uni, hooks, { aux: !!m.userData.toy, key: `posterCar${shiny ? 1 : 0}` });
   }
 
   // ------------------------------------------------------------------------------ the sky

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, textSign, pairTeams, addBoards, addGrass } from './common.js';
+import { rankBy, makeConfetti, makeParticles, pairTeams } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { asphaltTexture } from '../world/textures.js';
-import { Arena } from './arena.js';
+import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
+import { lettering } from '../world/nye/pictures.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -49,6 +49,133 @@ const ROLES = [
   ['gun', 'jack'],
   ['off', 'on', 'go'],
 ];
+// Where the crew stand round the car, which faces +x: one at each wheel, in the order of WHEELS
+const POSTS = [[1.0, 1.5], [1.0, -1.5], [-0.85, 1.55], [-0.85, -1.55]];
+const FRONT = -5; // the front of the garages
+/** White or ink, whichever can be read on this colour. */
+const inkOn = (color) => {
+  const { r, g, b } = new THREE.Color(color);
+  return 0.21 * r + 0.72 * g + 0.07 * b > 0.42 ? '#3a1a14' : '#ffffff';
+};
+
+/** The pit lane: a row of garages built of card and wood, with the town behind them. */
+function buildPits(S, crews, { half, wallZ }) {
+  const { kit: K, pen: p, C } = S;
+  const H = 5; // the height of the terrace
+  const D = 4.8; // how deep the garages are
+  p.ink(C.snow, { kind: KIND.snow }).quad([-half - 8, -0.01, 30], [half + 8, -0.01, 30], [half + 8, -0.01, -44], [-half - 8, -0.01, -44]);
+  K.road(-half - 6, half + 6, FRONT + 0.1, wallZ + 6, { along: 'x', lines: 0, trim: false });
+  for (let x = -half; x < half; x += 2.2) K.stripe([x, 2.62], [x + 1.2, 2.62], 0.13, 0.03, CARD);
+  K.stripe([-half, FRONT + 0.5], [half, FRONT + 0.5], 0.14, 0.03, CARD);
+
+  const chest = (x, z, ry, color) => p.at(x, 0, z, ry, () => {
+    K.block(1.5, 1.02, 0.72, color, { y: 0.14, bevel: 0.04, gloss: 0.5 });
+    for (let k = 0; k < 3; k++) {
+      K.block(1.32, 0.24, 0.06, CARD, { y: 0.24 + k * 0.3, z: 0.37, bevel: 0.02, gloss: 0.4 });
+      for (const s of [-1, 1]) K.orb(s * 0.36, 0.36 + k * 0.3, 0.43, 0.045, BRASS, { kind: KIND.metal, gloss: 0.8, seg: 8 });
+    }
+    K.block(1.58, 0.07, 0.8, C.woodLight, { y: 1.16, bevel: 0.02, kind: KIND.wood });
+    for (const s of [-1, 1]) K.orb(s * 0.6, 0.08, 0.2, 0.08, '#2a2527', { seg: 8 });
+    K.slab(1.7, 0.9, 0.9);
+  });
+  const bay = (x, k, crew) => p.at(x, 0, 0, 0, () => {
+    const tint = new THREE.Color(crew?.color || ['#b3402f', '#2f6f86', '#d99a2b', '#3f7d5b'][k & 3]);
+    const pale = tint.clone().lerp(new THREE.Color('#fff4dc'), 0.62).toArray();
+    const ink = tint.toArray();
+    const B = FRONT - D;
+    // walls between the garages, the lintel, and the terrace on top
+    for (const s of [-1, 1]) {
+      K.block(0.34, H, D, '#efe2c8', { x: s * (BOX / 2 - 0.17), z: FRONT - D / 2, bevel: 0, gloss: 0.1 });
+      K.block(0.62, 3.5, 0.5, '#f6ecd8', { x: s * (BOX / 2 - 0.31), z: FRONT + 0.02, bevel: 0.03, gloss: 0.2 });
+      for (let j = 0; j < 4; j++) K.block(0.66, 0.2, 0.54, j % 2 ? CARD : C.brand, { x: s * (BOX / 2 - 0.31), y: j * 0.2, z: FRONT + 0.02, bevel: 0, gloss: 0.4 });
+    }
+    K.block(BOX, H, 0.24, pale, { z: B, bevel: 0 });
+    K.block(BOX, 1.62, 0.5, '#f6ecd8', { y: 3.4, z: FRONT + 0.02, bevel: 0.03, gloss: 0.2 });
+    p.ink(ink, { gloss: 0.4 }).box(BOX, 0.16, 0.56, { y: 3.36, z: FRONT + 0.02 });
+    K.block(BOX, 0.2, D + 0.5, C.woodLight, { y: H, z: FRONT - D / 2 + 0.1, bevel: 0.03, kind: KIND.wood });
+    K.snowOn(BOX, D - 1.5, 0.14, { y: H + 0.2, z: FRONT - D / 2 - 0.6 });
+    // a railing with bulbs, and people behind it
+    K.rod([-BOX / 2, H + 0.72, FRONT + 0.2], [BOX / 2, H + 0.72, FRONT + 0.2], 0.05, C.woodDark, { seg: 7, kind: KIND.wood });
+    for (let j = 0; j < 6; j++) {
+      K.rod([(j - 2.5) * 1.03, H + 0.1, FRONT + 0.2], [(j - 2.5) * 1.03, H + 0.72, FRONT + 0.2], 0.04, C.woodDark, { seg: 6, kind: KIND.wood });
+      K.bulb((j - 2.5) * 1.03, H + 0.82, FRONT + 0.2, 0.085);
+    }
+    K.crowd(0, FRONT - 1.4, { n: 7, spread: 2, fz: 1, y: H + 0.24, wave: 0.45, lod: 1, seed: k });
+    if (!crew) {
+      // closed for the winter: a shutter with a painted star
+      for (let j = 0; j < 9; j++) K.block(BOX - 1.24, 0.35, 0.1, j % 2 ? ink : tint.clone().multiplyScalar(0.86).toArray(), { y: 0.05 + j * 0.37, z: FRONT - 0.1, bevel: 0.03, gloss: 0.35 });
+      p.at(0, 1.75, FRONT - 0.02, 0, () => K.star(CARD, { R: 0.86, d: 0.1, gloss: 0.3 }));
+      K.banner(['GRAND PRIX', 'RALLYPARTY', 'PIT LANE', 'FULL SEND'][k & 3], { z: FRONT + 0.34, w: BOX - 1.6, h: 0.9, y: 3.82, bg: ink, legs: false });
+      return;
+    }
+    // open: a shutter rolled up under the lintel, a swept floor, a bench and tools
+    K.rod([-BOX / 2 + 0.6, 3.24, FRONT - 0.12], [BOX / 2 - 0.6, 3.24, FRONT - 0.12], 0.2, '#c9c2b6', { seg: 14, gloss: 0.4 });
+    p.ink('#b9ad9b', { kind: KIND.plain }).quad([-BOX / 2 + 0.3, 0.03, FRONT + 0.2], [BOX / 2 - 0.3, 0.03, FRONT + 0.2], [BOX / 2 - 0.3, 0.03, B], [-BOX / 2 + 0.3, 0.03, B]);
+    K.chequers(-BOX / 2 + 0.34, BOX / 2 - 0.34, FRONT - 0.7, FRONT + 0.1, { size: 0.4, y: 0.04 });
+    p.ink(ink).quad([-1.5, 0.04, FRONT - 1.2], [1.5, 0.04, FRONT - 1.2], [1.5, 0.04, B + 1.2], [-1.5, 0.04, B + 1.2]);
+    K.shine(0, 3, FRONT - 2.4, { r: 6.5, power: 1.5 });
+    for (const s of [-1, 1]) K.bulb(s * 1.3, 3.1, FRONT - 1.4, 0.13);
+    chest(-1.75, B + 0.7, 0, ink);
+    chest(1.9, B + 0.7, 0, C.brand);
+    K.tyres(0.1, B + 0.8, { n: 3 });
+    K.tyres(-BOX / 2 + 1.12, FRONT + 0.72, { n: 4 });
+    K.person({ x: 0.9, y: 0.04, z: FRONT - 1.9, ry: 0.3, s: 1.1, hue: k * 7 + 3, coat: crew.color, wave: true });
+    K.person({ x: -0.5, y: 0.04, z: FRONT - 2.5, ry: -0.2, s: 1.1, hue: k * 11 + 5, coat: crew.color });
+    // air hoses to the wheel guns
+    for (const s of [-1, 1]) p.ink(s > 0 ? '#d99a2b' : '#b3402f').tube([[s * 2.1, 0.05, FRONT + 0.2], [s * 2.35, 0.06, -3.4], [s * 1.7, 0.06, -2.7], [s * 1.55, 0.06, -2.1]], 0.05, 6);
+    // the box, marked out in the crew's colour
+    const [w, d] = [BOX / 2 - 0.42, 2.24];
+    p.ink('#403a3c', { gloss: 0.1 }).quad([-w, 0.026, d], [w, 0.026, d], [w, 0.026, -d], [-w, 0.026, -d]);
+    for (const s of [-1, 1]) {
+      K.stripe([-w, s * d], [w, s * d], 0.2, 0.034, ink);
+      K.stripe([s * w, -d], [s * w, d], 0.2, 0.034, ink);
+    }
+    K.stripe([1.72, -1], [1.72, 1], 0.2, 0.036, CARD); // stop here
+  });
+  crews.forEach((c, i) => bay(c.x0, i, c));
+  const end = (crews.length * BOX) / 2;
+  const more = Math.ceil((half - end) / BOX);
+  for (let k = 0; k < more; k++) for (const s of [-1, 1]) bay(s * (end + (k + 0.5) * BOX), k * 2 + (s > 0), null);
+  for (const s of [-1, 1]) {
+    chest(s * (end + 1.5), FRONT + 1, s * -0.1, s < 0 ? C.brand : '#2f6f86');
+    K.tyres(s * (end + 3.3), FRONT + 1.1, { n: 5, colors: ['#312c2e', C.brand] });
+    K.tyres(s * (end + 4.6), FRONT + 1.2, { n: 3 });
+    K.crowd(s * (end + 8), FRONT + 1.4, { n: 7, spread: 1.4, fx: -s, fz: 0.5, wave: 0.4 });
+    K.cone(s * (end + 1.6), 1.8);
+    K.cone(s * (end + 2.4), 0.6);
+    K.cone(s * (end + 2.9), -0.8);
+  }
+  // signs and flags on the roof
+  for (const [x, text, bg] of [[-end - 1.4, 'PIT LANE', C.brand], [end + 1.4, 'GRAND PRIX', '#2e3f5c']]) K.banner(text, { x, z: FRONT - D + 0.4, w: 7.4, h: 1.4, y: H + 1.3, bg });
+  // (flags beside the signs, not in front of them)
+  for (let k = 0; k <= crews.length; k++) {
+    const x = k === 0 ? -end - 6.6 : k === crews.length ? end + 5.5 : -end + k * BOX;
+    K.flag(x, FRONT - 0.3, { y: H + 0.2, h: 2.9, w: 1.3, color: k % 2 ? C.gold : C.brand });
+  }
+  // the pit wall, and those who sit at it with their screens
+  K.pitWall({ x: 0, z: wallZ, ry: 0, len: half * 2 });
+  for (let k = 0; k < crews.length; k++) p.at(crews[k].x0 + BOX / 2 - 0.6, 0, wallZ + 0.95, 0, () => {
+    if (k === crews.length - 1) return;
+    K.block(2.3, 0.1, 0.5, C.woodLight, { y: 0.86, z: -0.62, kind: KIND.wood, bevel: 0.02 });
+    for (const s of [-1, 1]) {
+      K.block(0.72, 0.46, 0.07, '#2b2730', { x: s * 0.52, y: 1.0, z: -0.66, bevel: 0.02 });
+      p.at(s * 0.52, 0.46, 0.05, 0, () => K.person({ x: 0, y: 0, z: 0, ry: Math.PI, s: 1.05, hue: k * 9 + s + 3, coat: crews[k].color }));
+      K.turned([[0.3, 0], [0.12, 0.06], [0.1, 0.4], [0.28, 0.46]], C.woodDark, { seg: 12, kind: KIND.wood });
+    }
+  });
+  // the town
+  K.street([-half - 4, -17], [half + 4, -17], { seed: 61, detail: 1 });
+  K.forest([-half - 4, half + 4, -15.4, -11.4], Math.round(half * 0.8), { s: [0.9, 1.5], lod: 1, seed: 4 });
+  K.forest([-half - 4, half + 4, -40, -24], Math.round(half * 1.4), { s: [1.2, 2.2], lod: 1, seed: 9 });
+}
+
+/** A peg doll of the pit crew, 1.6 tall, with a wheel gun in its hands. */
+const buildMechanic = (stage, color, hue) => stage.solid((p, K) => {
+  K.person({ x: 0, y: 0, z: 0, ry: 0, s: 1.16, hue, coat: color, hat: '#f4f1ec', scarf: '#2a2527', still: true });
+  K.rod([0.1, 0.62, 0.22], [0.1, 0.62, 0.6], 0.075, '#3a3436', { seg: 10, gloss: 0.6 });
+  K.rod([0.1, 0.62, 0.6], [0.1, 0.62, 0.76], 0.045, BRASS, { seg: 8, kind: KIND.metal, gloss: 0.8 });
+  K.rod([0.1, 0.62, 0.32], [0.1, 0.36, 0.3], 0.05, '#3a3436', { seg: 8 });
+});
 
 /**
  * Pit Stop Panic. Your car pulls into the box: for each wheel, hold the WHEEL GUN, pull the
@@ -64,17 +191,24 @@ class PitStop {
     const teams = pairTeams(ctx.players);
     this.teamMode = !!teams;
     const groups = teams || ctx.players.map((p) => [p]);
-    const { scene, camera, lights } = makeScene({ shadowSize: 24 });
+    const n = groups.length;
+    const half = (Math.max(4, n) * BOX) / 2 + 20;
+    const { scene, camera, stage } = makeSet({
+      sim: ctx.sim,
+      box: [-half - 4, half + 4, -32, 12],
+      sun: { size: Math.max(17, (n * BOX) / 2 + 7), elev: 50, target: [0, 0, -2] },
+      pool: [0, -2, half + 2, 24],
+      lens: { near: [0.34, 1.1], far: [0.42, 1] },
+    });
     this.scene = scene;
     this.camera = camera;
-    lights.sun.position.set(-10, 26, 18);
+    this.stage = stage;
     this.time = 0;
     this.stats = { fumbles: 0, unsafe: 0, stuck: 0, reaction: [], stopTimes: [], heatLeaders: [] };
     this.heat = 0;
     this.heatOrder = [];
     this.heatEnd = null;
     this.heatT0 = 0;
-    const n = groups.length;
     this.crews = groups.map((members, i) => {
       const lead = members[0];
       const name = members.map((m) => m.name).join(' & ');
@@ -115,148 +249,99 @@ class PitStop {
       };
       return crew;
     });
-    if (!ctx.sim) this.buildWorld();
+    // 3/4 view: step cues clear of the HUD, boxes filling the frame; pulls back for big grids
+    const extra = Math.max(0, n * BOX - 3 * BOX);
+    camera.position.set(0, 11.6 + extra * 0.4, 13 + extra * 0.6);
+    camera.lookAt(0, 1.4, -3);
+    if (!ctx.sim) {
+      buildPits(stage, this.crews, { half, wallZ: 4.9 + extra * 0.22 });
+      for (const c of this.crews) this.buildCrew(c);
+    }
+    stage.finish();
+    stage.focus.set(0, 0.8, -1);
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 240 });
     for (const c of this.crews) this.placeLap(c, 0);
-    const span = n * BOX;
-    // 3/4 view: step cues clear of the HUD, boxes filling the frame; pulls back for big grids
-    const extra = Math.max(0, span - 3 * BOX);
-    camera.position.set(0, 11.6 + extra * 0.4, 13 + extra * 0.6);
-    camera.lookAt(0, 0.8, -3);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
 
-  buildWorld() {
-    const { scene } = this;
-    const n = this.crews.length;
-    const width = Math.max(4, n) * BOX + 40;
-    const tex = asphaltTexture().clone();
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(width / 6, 4);
-    tex.needsUpdate = true;
-    const lane = new THREE.Mesh(new THREE.PlaneGeometry(width, 22), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-    lane.rotation.x = -Math.PI / 2;
-    lane.position.z = 2;
-    lane.receiveShadow = true;
-    scene.add(lane);
-    // Garages along the back, one per crew in its colour
-    const wall = new THREE.MeshStandardMaterial({ color: '#d9d4cd', roughness: 0.8 });
-    const dark = new THREE.MeshStandardMaterial({ color: '#2b2427', roughness: 0.9 });
-    const garages = new THREE.Mesh(new THREE.BoxGeometry(width, 6, 1), wall);
-    garages.position.set(0, 3, -5.5);
-    garages.receiveShadow = true;
-    scene.add(garages);
-    for (const c of this.crews) {
-      const door = new THREE.Mesh(new THREE.BoxGeometry(BOX - 1.2, 3.6, 0.2), dark);
-      door.position.set(c.x0, 1.8, -4.95);
-      scene.add(door);
-      const banner = textSign(c.name.toUpperCase(), { w: BOX - 1, h: 0.8, bg: c.color, fg: '#fff', px: 768, font: 'italic 800 84px Saira, sans-serif' });
-      banner.position.set(c.x0, 4.4, -4.9);
-      scene.add(banner);
-      // box markings: a painted rectangle and the crew's tyre rack
-      const paint = new THREE.MeshBasicMaterial({ color: c.color, transparent: true, opacity: 0.85 });
-      for (const [w, h, x, z] of [
-        [BOX - 1, 0.12, 0, -2.2],
-        [BOX - 1, 0.12, 0, 2.2],
-        [0.12, 4.4, -(BOX - 1) / 2, 0],
-        [0.12, 4.4, (BOX - 1) / 2, 0],
-      ]) {
-        const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), paint);
-        m.rotation.x = -Math.PI / 2;
-        m.position.set(c.x0 + x, 0.012, z);
-        scene.add(m);
-      }
-      const rack = new THREE.Group();
-      for (let k = 0; k < 4; k++) {
-        const ty = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.14, 8, 16), new THREE.MeshStandardMaterial({ color: '#1b1a1d', roughness: 0.8 }));
-        ty.position.set((k % 2) * 0.75 - 0.37, 0.35 + Math.floor(k / 2) * 0.62, 0);
-        rack.add(ty);
-      }
-      rack.position.set(c.x0 - BOX / 2 + 1.1, 0, -4);
-      scene.add(rack);
-      // lollipop: a crew member out front holding a round sign
-      const lolly = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2, 6), dark);
-      pole.position.y = 1;
-      lolly.add(pole);
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24), new THREE.MeshStandardMaterial({ color: palette.flag.red, side: THREE.DoubleSide, emissive: palette.flag.red, emissiveIntensity: 0.3 }));
-      disc.position.y = 2.1;
-      lolly.add(disc);
-      lolly.position.set(c.x0 + 2.4, 0, 0.6);
-      scene.add(lolly);
-      c.sign = disc;
-      // floating cue above the box
-      c.cue = textSign('', { w: 3.6, h: 0.9, bg: 'rgba(20,15,17,0.85)', fg: palette.gold[300], px: 512, font: 'italic 800 76px Saira, sans-serif' });
-      c.cue.material.transparent = true;
-      c.cue.position.set(c.x0, 3.1, 0);
-      scene.add(c.cue);
-      c.cueText = '';
-      // simple crew figures at each wheel
-      c.crewMen = [];
-      const suit = new THREE.MeshStandardMaterial({ color: c.color, roughness: 0.7 });
-      for (const [dx, dz] of [
-        [1.0, 1.25],
-        [1.0, -1.25],
-        [-0.85, 1.3],
-        [-0.85, -1.3],
-      ]) {
-        const man = new THREE.Group();
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), suit);
-        body.position.y = 0.6;
-        man.add(body);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), new THREE.MeshStandardMaterial({ color: '#f4f1ec', roughness: 0.4 }));
-        head.position.y = 1.18;
-        man.add(head);
-        man.position.set(c.x0 + dx, 0, dz);
-        man.userData.base = man.position.clone();
-        scene.add(man);
-        c.crewMen.push(man);
-      }
-    }
-    addBoards(scene, { z: 12.5, from: -width / 2 + 6, to: width / 2 - 6, words: ['PIT LANE', 'SPEED LIMIT 60', 'RALLYPARTY', 'GRAND PRIX'] });
-    const wallLow = new THREE.Mesh(new THREE.BoxGeometry(width, 0.9, 0.5), new THREE.MeshStandardMaterial({ color: '#efe9e2' }));
-    wallLow.position.set(0, 0.45, 9.8);
-    scene.add(wallLow);
-    addGrass(scene);
-    this.dress(width);
-  }
+  /** What moves in a box: the crew, their loose wheels, the jack, the lollipop and the sign with the next job. */
+  buildCrew(c) {
+    const { stage, scene } = this;
+    const { C } = stage;
+    const door = stage.sign(c.name.toUpperCase(), { w: BOX - 1.5, h: 0.92, px: 768, bg: c.color, fg: inkOn(c.color), glow: 0.35 });
+    door.position.set(c.x0, 4.28, FRONT + 0.36);
+    scene.add(door);
 
-  /**
-   * Above and behind the garages: the hospitality floor with its windows and a roof terrace of
-   * fans, flags and a banner; trees, hills and balloons beyond. Tool chests and tyres at the
-   * ends of the lane.
-   */
-  dress(width) {
-    const A = new Arena(this.scene, { seed: 13 });
-    const len = width - 6;
-    const h = 9.4;
-    A.pitBuilding(0, -6.2, 0, 1, { len, h, color: '#f4e7d3' });
-    for (let x = -len / 2 + 3; x <= len / 2 - 3; x += 4.6) A.poster(x, 7.7, -6.12, 0, 1, { w: 3.4, h: 1.7, color: '#bfe3f0', frame: '#f4ede1' });
-    A.banner(-9, -8.6, 0, 1, { text: 'PIT LANE', w: 9, h: 1.3, y: h + 0.3, lift: 0.5 });
-    A.banner(11, -8.6, 0, 1, { text: 'RALLYPARTY', w: 9, h: 1.3, y: h + 0.3, lift: 0.5, bg: '#3a3236' });
-    for (const x of [-len / 2 + 1, -2, 18, len / 2 - 1]) A.flag(x, -7, { y: h + 0.3, h: 3.4, color: x > 0 ? '#f0c34a' : null });
-    A.balloon(-26, 22, -40).balloon(24, 25, -52, { s: 0.9 });
-    A.scatter({ x0: -70, x1: 70, z0: -70, z1: -15, density: 1, hills: 4, flowers: 10 });
-    // The garage wall: a red trim along the top, team colours between the doors, sponsor
-    // boards beyond the last box.
-    A.poster(0, 5.72, -4.96, 0, 1, { w: width - 0.4, h: 0.45, color: '#b8323f', frame: '#b8323f' });
-    const end = (this.crews.length * BOX) / 2;
-    for (let i = 0; i <= this.crews.length; i++) {
-      const x = -end + i * BOX;
-      A.poster(x, 2.4, -4.96, 0, 1, { w: 0.7, h: 3.6, color: ['#f0c34a', '#4b86c7', '#e4503f', '#6cb84a'][i % 4], frame: '#f4ede1' });
-    }
-    for (const sx of [-1, 1]) {
-      A.poster(sx * (end + 5.5), 4.2, -4.96, 0, 1, { w: 6, h: 1.3, text: sx < 0 ? 'GRAND PRIX' : 'RALLYPARTY', color: sx < 0 ? '#3a3236' : '#b8323f' });
-      A.poster(sx * (end + 5.5), 2.2, -4.96, 0, 1, { w: 4, h: 1.6, color: '#bfe3f0', frame: '#f4ede1' });
-      // the ends of the lane, against the wall
-      A.toolChest(sx * (end + 2.6), -4.1, 0, 1, { color: sx < 0 ? '#d6533f' : '#4b86c7' });
-      A.tyres(sx * (end + 4.8), -3.9, { n: 4, cluster: 2, band: sx < 0 ? '#e4503f' : '#f4ede1' });
-      A.people(sx * (end + 8), -3.4, { n: 5, spread: 1.3, fx: -sx, fz: 0.4, flags: 0.4 });
-      A.cone(sx * (end + 2.4), 2.6).cone(sx * (end + 3.6), 3.4);
-    }
-    A.clouds(5, { x0: -80, x1: 80, z0: -110, z1: -50, y: [18, 26] });
-    A.done();
+    c.crewMen = POSTS.map(([dx, dz], k) => {
+      const man = buildMechanic(stage, c.color, c.i * 5 + k * 3 + 1);
+      man.position.set(c.x0 + dx, 0, dz);
+      man.rotation.y = dz > 0 ? Math.PI : 0;
+      Object.assign(man.userData, { x: c.x0 + dx, z: dz, near: dz > 0, turn: man.rotation.y, bob: 0 });
+      return man;
+    });
+    this.wheelGeo ||= stage.stamp((p, K) => {
+      p.at(0, 0, 0, { rx: Math.PI / 2 }, () => K.tyre(0, -0.17, 0, { s: 0.46 }));
+      p.at(0, 0, 0, { rx: Math.PI / 2 }, () => K.turned([[0, -0.1], [0.2, -0.1], [0.2, 0.1], [0, 0.1]], BRASS, { seg: 14, kind: KIND.metal, gloss: 0.7 }));
+    });
+    c.loose = WHEELS.map((_, k) => {
+      const m = new THREE.Mesh(this.wheelGeo, stage.material);
+      m.castShadow = true;
+      m.visible = false;
+      scene.add(m);
+      return { m, k: 0, on: false, side: POSTS[k][1] > 0 ? 1 : -1 };
+    });
+
+    // the jack at the nose, and the one who works it
+    c.jack = stage.solid((p, K) => {
+      K.block(0.72, 0.14, 0.34, C.brand, { y: 0.06, bevel: 0.03, gloss: 0.5 });
+      K.block(0.2, 0.16, 0.3, '#3a3436', { x: -0.24, y: 0.2, bevel: 0.02 });
+      K.rod([0.3, 0.16, 0], [0.98, 0.86, 0], 0.035, BRASS, { seg: 7, kind: KIND.metal, gloss: 0.7 });
+      for (const s of [-1, 1]) for (const x of [-0.24, 0.26]) K.orb(x, 0.07, s * 0.19, 0.075, '#2a2527', { seg: 8 });
+      K.person({ x: 1.12, y: 0, z: 0, ry: -Math.PI / 2, s: 1.12, hue: c.i * 5 + 2, coat: c.color, hat: '#f4f1ec', scarf: '#2a2527', still: true });
+    }, { at: [c.x0 + 2.05, 0, 0] });
+
+    // the lollipop: red on one side, green on the other
+    const disc = new THREE.Group();
+    stage.solid((p, K) => {
+      for (const [r, color, text] of [[0, '#c3182f', 'STOP'], [Math.PI, '#1f9a4f', 'GO!']]) p.at(0, 0, 0, r, () => {
+        p.at(0, 0, 0, { rx: Math.PI / 2 }, () => {
+          K.turned([[0.62, 0], [0.62, 0.05], [0.55, 0.07]], C.woodLight, { seg: 30, kind: KIND.wood });
+          K.turned([[0.55, 0.05], [0.5, 0.055], [0, 0.055]], CARD, { seg: 30 });
+          K.turned([[0.49, 0.062], [0, 0.062]], color, { seg: 30, gloss: 0.4 });
+        });
+        const uv = stage.picture(`lolly:${text}`, 180, 84, (g, w, h) => {
+          g.fillStyle = color;
+          g.fillRect(0, 0, w, h);
+          lettering(g, text, w / 2, h / 2, w * 0.96, h * 0.86, CARD, { font: 'Saira, sans-serif', weight: 800 });
+        });
+        p.ink('#ffffff', { glow: 0.3 }).picture(0, 0, 0.07, 0.86, 0.4, uv);
+      });
+    }, { parent: disc });
+    disc.bulbs = stage.lamp((p, K) => {
+      for (let k = 0; k < 12; k++) K.orb(Math.cos(k * 0.5236) * 0.68, Math.sin(k * 0.5236) * 0.68, 0, 0.065, '#ffffff', { seg: 8 });
+    }, '#7dffb0', { off: '#6d5a48', parent: disc, bright: 1.2 });
+    disc.position.set(0, 2.72, 0.16);
+    disc.rotation.x = -0.35;
+    const lolly = stage.solid((p, K) => {
+      K.person({ x: 0, y: 0, z: -0.1, ry: 0, s: 1.16, hue: c.i * 5 + 4, coat: c.color, hat: '#f4f1ec', scarf: '#2a2527', still: true });
+      K.rod([0, 0.5, 0.16], [0, 2.16, 0.16], 0.045, C.woodLight, { seg: 8, kind: KIND.wood });
+    }, { at: [c.x0 + 2.45, 0, -1.25] });
+    lolly.add(disc);
+    c.disc = disc;
+    c.lolly = lolly;
+
+    // the next job, on a sign that hangs over the box by two threads
+    c.cue = stage.sign('', { w: 3.5, h: 0.86, bg: '#2a1c1a', fg: palette.gold[300], px: 512, glow: 0.7, frame: C.woodDark });
+    stage.solid((p, K) => {
+      for (const s of [-1, 1]) K.rod([s * 1.5, 0.5, 0], [s * 1.5, 12, 0], 0.012, '#f0e2c4', { seg: 3 });
+    }, { parent: c.cue, shadow: false });
+    c.cue.position.set(c.x0, 3.1, 0.3);
+    c.cue.rotation.x = -0.3;
+    c.cue.visible = false;
+    c.cuePop = 0;
+    scene.add(c.cue);
+    c.cueText = '';
   }
 
   // ------------------------------------------------------------------ crew logic
@@ -308,8 +393,13 @@ class PitStop {
     else sfx.click();
     if (!this.ctx.sim && wi >= 0) {
       const wheel = crew.mesh.userData.wheels?.[wi];
-      if (s.act === 'off' && wheel) wheel.spin.visible = false;
-      if (s.act === 'on' && wheel) wheel.spin.visible = true;
+      const loose = crew.loose[wi];
+      if (s.act === 'off' && wheel) {
+        wheel.spin.visible = false;
+        Object.assign(loose, { k: 0, on: true });
+        loose.m.visible = true;
+      }
+      if (s.act === 'on') loose.on = false; // (rolls back to the car, and is a wheel again: see animate)
       const wp = this.wheelPos(crew, wi);
       if (s.act === 'gun') this.fx.emit({ pos: wp, vel: { x: 0, y: 1, z: 0 }, spread: 2, color: palette.gold[300], size: 0.25, grow: 0.3, life: 0.3, count: 8, additive: true });
       const man = crew.crewMen?.[wi];
@@ -372,6 +462,7 @@ class PitStop {
     crew.lapT = LEAVE;
     this.heatOrder.push(crew);
     const place = this.heatOrder.length - 1;
+    this.fx.emit({ pos: { x: crew.x0 - 1.2, y: 0.25, z: 0 }, vel: { x: -3.4, y: 1.2, z: 0 }, spread: 1.1, color: '#f0eae0', size: 0.6, grow: 2.4, life: 0.8, count: 10 });
     sfx.boost();
     float(crew.mesh.position, place === 0 ? `FASTEST STOP! ${st.toFixed(2)}s` : `${st.toFixed(2)}s`, place === 0 ? palette.gold[300] : palette.ivory);
     if (place === 0) {
@@ -654,45 +745,84 @@ class PitStop {
     }
     m.position.x = x;
     m.position.z = z;
-    m.position.y = crew.lift * 0.14;
+    crew.raise = (crew.raise ?? 0) + (crew.lift - (crew.raise ?? 0)) * 0.3;
+    m.position.y = crew.raise * 0.14;
     if (m.userData.state) m.userData.state.moving = speed;
     m.visible = Math.abs(x - crew.x0) < 45;
-    if ((crew.phase === 'lap' || crew.phase === 'out') && m.userData.wheels) for (const w of m.userData.wheels) w.spin.visible = true;
+    if ((crew.phase === 'lap' || crew.phase === 'out') && m.userData.wheels) {
+      for (const w of m.userData.wheels) w.spin.visible = true;
+      for (const l of crew.loose || []) l.m.visible = l.on = false;
+    }
   }
 
   animate(dt, t) {
     for (const crew of this.crews) {
       this.placeLap(crew);
       crew.mesh.userData.tick?.(dt, t);
-      if (crew.sign) {
-        const green = crew.phase === 'go';
-        crew.sign.material.color.set(green ? palette.flag.green : palette.flag.red);
-        crew.sign.material.emissive.set(green ? palette.flag.green : palette.flag.red);
-        crew.sign.rotation.y = crew.phase === 'lolly' || green ? 0 : Math.PI / 2;
-      }
-      if (crew.cue) {
-        const s = crew.phase === 'work' ? this.cur(crew) : null;
-        const text =
-          crew.phase === 'work' ? (crew.lock > 0 ? 'FUMBLE!' : s.act === 'gun' ? (crew.stuckShown ? 'STUCK NUT!' : 'WHEEL GUN') : ACT[s.act]) : crew.phase === 'lolly' ? 'WAIT…' : crew.phase === 'go' ? 'GO!' : crew.phase === 'held' ? 'HELD' : '';
-        if (text !== crew.cueText) {
-          crew.cueText = text;
-          crew.cue.userData.draw(text, { bg: 'rgba(20,15,17,0.85)', fg: text === 'GO!' ? '#3be08f' : text === 'FUMBLE!' || text === 'HELD' ? '#ff6b74' : palette.gold[300] });
-          crew.cue.visible = !!text;
-        }
-        crew.cue.position.y = 3.1 + Math.sin(t * 3 + crew.i) * 0.08;
-      }
-      if (crew.crewMen) {
-        crew.crewMen.forEach((man, k) => {
-          man.userData.bob = Math.max(0, (man.userData.bob || 0) - dt * 5);
-          man.position.y = man.userData.bob * 0.25;
-          const s = crew.phase === 'work' ? this.cur(crew) : null;
-          const active = s && WHEELS[k].id === s.wheel;
-          man.rotation.z = active ? Math.sin(t * 30) * 0.05 : 0;
-        });
-      }
+      if (crew.cue) this.animateCrew(crew, dt, t);
     }
     this.confetti.update(dt);
     this.fx.update(dt);
+  }
+
+  animateCrew(crew, dt, t) {
+    const s = crew.phase === 'work' ? this.cur(crew) : null;
+    const here = ['work', 'lolly', 'go', 'held'].includes(crew.phase);
+    const green = crew.phase === 'go';
+    const ease = (k) => 1 - Math.exp(-dt * k);
+    // the lollipop swings down in front of the car, and flips to green
+    const { disc, lolly } = crew;
+    disc.rotation.y += ((green || crew.phase === 'out' ? Math.PI : 0) - disc.rotation.y) * ease(18);
+    lolly.rotation.z += ((here ? 0 : -0.22) - lolly.rotation.z) * ease(9);
+    lolly.position.y = green ? Math.abs(Math.sin(t * 13)) * 0.16 : 0;
+    if (crew.lit !== green) disc.bulbs.userData.set((crew.lit = green));
+    // the next job
+    const text =
+      crew.phase === 'work' ? (crew.lock > 0 ? 'FUMBLE!' : s.act === 'gun' ? (crew.stuckShown ? 'STUCK NUT!' : 'WHEEL GUN') : ACT[s.act]) : crew.phase === 'lolly' ? 'WAIT…' : green ? 'GO!' : crew.phase === 'held' ? 'HELD' : '';
+    if (text !== crew.cueText) {
+      crew.cueText = text;
+      const bad = text === 'FUMBLE!' || text === 'HELD';
+      crew.cue.userData.draw(text, { bg: green ? '#1f7a45' : bad ? '#a3142c' : '#2a1c1a', fg: green || bad ? '#ffffff' : palette.gold[300] });
+      crew.cue.visible = !!text;
+      crew.cuePop = 1;
+    }
+    crew.cuePop = Math.max(0, crew.cuePop - dt * 5);
+    crew.cue.scale.setScalar(1 + crew.cuePop * 0.14);
+    crew.cue.position.y = 3.1 + Math.sin(t * 2 + crew.i) * 0.06;
+    crew.cue.rotation.z = Math.sin(t * 1.3 + crew.i * 2) * 0.02 + (crew.lock > 0 ? Math.sin(t * 40) * 0.03 : 0);
+    // the jack comes when the car does, and gets out of its way
+    const jx = crew.lift ? 2.05 : here ? 2.5 : 3.1;
+    crew.jack.position.x += (crew.x0 + jx - crew.jack.position.x) * ease(10);
+    crew.jack.position.z += ((here ? 0 : -1.5) - crew.jack.position.z) * ease(8);
+    // the crew hop to their wheels, and out of the way when the car comes and goes
+    const won = crew.phase === 'out' && this.heatOrder[0] === crew;
+    crew.crewMen.forEach((man, k) => {
+      const u = man.userData;
+      const back = u.near ? [crew.phase === 'lap' ? 1.7 + (k ? 0 : 0.9) : -1.4 - (k ? 0.9 : 0), 2.25] : [u.x - crew.x0, -2.05];
+      const [tx, tz] = here ? [u.x, u.z] : [crew.x0 + back[0], back[1]];
+      const [dx, dz] = [tx - man.position.x, tz - man.position.z];
+      man.position.x += dx * ease(9);
+      man.position.z += dz * ease(9);
+      const far = Math.min(1, Math.hypot(dx, dz) * 2);
+      const active = s && WHEELS[k].id === s.wheel;
+      u.bob = Math.max(0, u.bob - dt * 5);
+      man.position.y = u.bob * 0.25 + Math.abs(Math.sin(t * 15 + k)) * 0.2 * far + (won ? Math.abs(Math.sin(t * 9 + k * 1.3)) * 0.4 : 0);
+      man.rotation.z = active ? Math.sin(t * 30) * 0.05 : 0;
+      man.rotation.x = active ? (u.near ? 1 : 1) * 0.16 : 0;
+    });
+    // wheels that are off the car: out beside it, and back on
+    crew.loose.forEach((l, k) => {
+      if (!l.m.visible) return;
+      l.k = Math.min(1, Math.max(0, l.k + (l.on ? 1 : -1) * dt * 6));
+      const at = this.wheelPos(crew, k);
+      l.m.position.set(at.x + l.k * 0.62, at.y + Math.sin(l.k * Math.PI) * 0.3, at.z + l.side * l.k * 0.72);
+      l.m.rotation.set(0, l.k * 0.5 * l.side, -l.k * 5);
+      if (l.k <= 0 && !l.on) {
+        l.m.visible = false;
+        const wheel = crew.mesh.userData.wheels?.[k];
+        if (wheel) wheel.spin.visible = true;
+      }
+    });
   }
 
   labState() {

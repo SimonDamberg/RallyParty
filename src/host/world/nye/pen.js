@@ -575,6 +575,40 @@ export class Pen {
     return this;
   }
 
+  /** A copy of something stamped earlier (see stamp), placed where the pen is. */
+  paste(g) {
+    const { position, normal, uv, color, aux } = g.attributes;
+    const c = this.c;
+    const n = position.count;
+    let cap = c.cap;
+    while (c.n + n > cap) cap *= 2;
+    if (cap > c.cap) c.grow(cap);
+    let icap = c.icap;
+    while (c.i + g.index.count > icap) icap *= 2;
+    if (icap > c.icap) c.growIndex(icap);
+    const e = this.m.elements;
+    const s = Math.hypot(e[0], e[1], e[2]) || 1;
+    const P = position.array;
+    const N = normal.array;
+    for (let i = 0, a = c.n * 3, k = 0; i < n; i++, a += 3, k += 3) {
+      const [x, y, z] = [P[k], P[k + 1], P[k + 2]];
+      c.pos[a] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      c.pos[a + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      c.pos[a + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const [u, v, w] = [N[k] / s, N[k + 1] / s, N[k + 2] / s];
+      c.nor[a] = e[0] * u + e[4] * v + e[8] * w;
+      c.nor[a + 1] = e[1] * u + e[5] * v + e[9] * w;
+      c.nor[a + 2] = e[2] * u + e[6] * v + e[10] * w;
+    }
+    c.uv.set(uv.array, c.n * 2);
+    c.col.set(color.array, c.n * 4);
+    c.aux.set(aux.array, c.n * 4);
+    const I = g.index.array;
+    for (let i = 0; i < I.length; i++) c.idx[c.i++] = I[i] + c.n;
+    c.n += n;
+    return this;
+  }
+
   // --- snow ---------------------------------------------------------------------------------------
   /** A soft pillow of snow on a flat top: w × d, t thick, standing on y. */
   cap(w, d, t, { x = 0, y = 0, z = 0, n = 0, wave = null } = {}) {

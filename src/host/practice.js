@@ -3,7 +3,7 @@
 // minigame with its own sandboxed clock, so whatever it started stops when the practice
 // ends; the real one is built fresh afterwards. Mixed into HostGame (see game.js).
 import { MINIGAMES } from './minigames/index.js';
-import { clayMinigame } from './minigames/clayLook.js';
+import { runStage } from './world/model/stage.js';
 import { sfx } from './sfx.js';
 
 /** Seconds of practice, in game time (a minigame can ask for another length with `practice`). */
@@ -68,7 +68,7 @@ export const practiceRules = {
       setView: (p, view) => live && this.sendView(p, view && { ...view, practice: true }),
       float: (...args) => live && ctx.float(...args),
     });
-    const offClay = clayMinigame(mg.scene, sb);
+    const offStage = runStage(mg.scene, sb);
     return {
       mg,
       sb,
@@ -79,7 +79,7 @@ export const practiceRules = {
         try {
           mg.dispose?.();
         } catch {}
-        offClay();
+        offStage();
       },
     };
   },

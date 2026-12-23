@@ -1,4 +1,4 @@
-// ?looks: the New Year's Eve map in each of its proposed looks, live, from the cameras the game
+// ?looks: the New Year's Eve map in each of the looks it was drawn in, live, from the cameras the game
 // uses. Buttons, or keys: 1-5 pick a look, left and right change the camera, F sets off fireworks,
 // H hides the buttons. ?looks=poster&view=drive opens on one.
 import * as THREE from 'three';
@@ -8,13 +8,8 @@ import { createAnna } from '../world/anna.js';
 import { Board, BOARD_CAR_SCALE } from '../world/board.js';
 import { createCar } from '../world/car.js';
 import { unclay } from '../world/clay/kit.js';
-import { preloadVehicles } from '../world/vehicles.js';
-import { NYE_LOOKS, loadWorld } from '../world/worlds/index.js';
+import { NYE_LOOKS as LOOKS, loadWorld } from '../world/worlds/index.js';
 
-const LOOKS = [
-  ...NYE_LOOKS,
-  { id: 'today', name: 'Today', blurb: 'The clay map as it is now', swatch: ['#3b3566', '#8f86c4', '#f4ead2'] },
-];
 const VIEWS = [
   { id: 'map', name: 'Whole map' },
   { id: 'lobby', name: 'Lobby' },
@@ -67,7 +62,6 @@ export async function startLooks(app, params) {
   };
   say('Setting up the circuit…');
 
-  await preloadVehicles();
   const engine = new Engine($('.view'));
   const anna = createAnna();
   anna.scale.setScalar(0.9);
@@ -153,8 +147,8 @@ export async function startLooks(app, params) {
       setView(view);
       $('.name b').textContent = l.name;
       $('.name span').textContent = l.blurb;
-      $('.go').textContent = `Race in ${l.name === 'Today' ? 'it as it is' : l.name}`;
-      $('.go').href = `?demo&world=nye${l.id === 'today' ? '' : `&look=${l.id}`}`;
+      $('.go').textContent = `Race in ${l.name}`;
+      $('.go').href = `?demo&world=nye${l === LOOKS[0] ? '' : `&look=${l.id}`}`;
       for (const e of root.querySelectorAll('[data-look]')) e.setAttribute('aria-pressed', e.dataset.look === l.id);
       for (const [id, x] of boards)
         if (x !== b && x !== old) {

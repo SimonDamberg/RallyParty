@@ -619,9 +619,9 @@ const padPic = (type) => (g, w, h, C) => {
 export const PADS = ['start', 'boost', 'penalty', 'radio', 'hazard', 'drs', 'quiz'];
 
 /** Draw every picture the town uses into the atlas. own: a look's own versions, by key. */
-export function drawPictures(atlas, C, own = {}) {
+export function drawPictures(atlas, C, own = {}, want = () => true) {
   const list = [];
-  const put = (key, w, h, fn) => list.push({ key, w, h, fn: own[key] || own[key.split(':')[0]]?.(key.split(':')[1]) || fn });
+  const put = (key, w, h, fn) => want(key) && list.push({ key, w, h, fn: own[key] || own[key.split(':')[0]]?.(key.split(':')[1]) || fn });
   for (const [k, fn] of Object.entries(WINDOWS)) put(k, 120, 184, fn);
   for (const s of SHOPS) {
     put(`shop:${s}`, 480, 236, shopWindow(s));

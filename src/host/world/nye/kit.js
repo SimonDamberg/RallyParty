@@ -221,7 +221,8 @@ export class Kit {
     p.at(h.x, h.y, h.z, h.ry, () => {
       const zf = D / 2;
       // the foot goes down into the slope
-      this.wall(W + (lod > 1 ? 0.08 : 0), 0.45 + 2, D + 0.08, C.plinth, { y: -2, skip: 'du', foot: 0.5, head: 0.9 });
+      const deep = h.deep ?? 2;
+      this.wall(W + (lod > 1 ? 0.08 : 0), 0.45 + deep, D + 0.08, C.plinth, { y: -deep, skip: 'du', foot: 0.5, head: 0.9 });
       const skip = 'd' + 'u' + (h.joinL ? '' : '') + (lod === 0 ? 'b' : '');
       this.wall(W, H - 0.4, D, wall, { y: 0.4, skip });
       // --- windows, storey by storey

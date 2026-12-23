@@ -1,16 +1,109 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, addGrass, addBoards } from './common.js';
-import { Arena } from './arena.js';
+import { makeParticles, makePops, rankBy } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
-import { palette } from '../../shared/palette.js';
-import { asphaltTexture, glowTexture } from '../world/textures.js';
+import { CARD, KIND, face, makeSet } from '../world/model/stage.js';
 
 const ROUNDS = 3;
 const EARLY_PENALTY = 1000;
 const NO_SHOW_PENALTY = 1500;
 const RESPONSE_WINDOW = 3;
 const SLOT = 3.4;
+const GANTRY = 6; // how far in front of the grid the lights hang
+
+const halfWidth = (n) => (Math.max(4, n) * SLOT + 4) / 2;
+
+/**
+ * The start straight seen from beyond the lights: the grid between two grandstands, and behind it
+ * a small town on a hill of stacked card, the road coming out of a tunnel under it.
+ */
+function buildGrid(S, n) {
+  const { pen: p, kit: K, C } = S;
+  const W = halfWidth(n);
+  const front = Math.max(7.4, 4.8 + n * 0.9); // the edge of the board stays at the foot of the picture
+  // (drawn coming towards us along +z, and then turned round: the cars start towards -z)
+  p.at(0, 0, 0, Math.PI, () => {
+    S.table(-1.7, 150);
+    S.base([-54, 54, -66, front], { plate: 'LIGHTS OUT' });
+    // the road: wide at the grid, narrow through the town
+    K.road(-W, W, -15, front, { lines: 0.6 });
+    K.road(-4.6, 4.6, -33, -15, { lines: 0.5 });
+    for (const s of [-1, 1]) {
+      K.blocks([s * (W + 0.42), -14.6], [s * (W + 0.42), front - 0.1], { w: 0.62, h: 0.2, len: 1.5 });
+      K.blocks([s * 5, -32], [s * 5, -16], { w: 0.5, h: 0.16, len: 1.5 });
+    }
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * SLOT;
+      K.stripe([x - 1.2, 2.1], [x + 1.2, 2.1], 0.16, 0.026, CARD);
+      for (const s of [-1, 1]) K.stripe([x + s * 1.12, 1.1], [x + s * 1.12, 2.1], 0.14, 0.026, CARD);
+    }
+    for (let z = -13; z < -4; z += 3) for (let x = -W + 2; x < W - 1; x += 3.4) K.stripe([x - 0.9, z], [x + 0.9, z], 0.12, 0.026, CARD);
+    K.gateway('', { z: -15.4, w: W * 2 + 2.4, y: 5 });
+
+    // both sides: grandstands, flags, the people who could not get a seat
+    for (const s of [-1, 1]) {
+      K.grandstand(s * (W + 3.2), -5.5, -s * (Math.PI / 2), 15);
+      K.flag(s * (W + 1.7), 3.4, { color: s < 0 ? C.brand : C.gold, h: 4.6, w: 1.8, ry: s < 0 ? 0.3 : 0.1 });
+      K.crowd(s * (W + 3.4), 5.4, { n: 7, spread: 1.6, fx: -s, fz: -0.4, wave: 0.4 });
+      K.lamp(s * (W + 1.6), -14.2, 3.8, 0.9);
+      K.tyres(s * (W + 1.5), 6.8, { n: 3, colors: ['#312c2e', C.brand] });
+      K.brush(s * (W + 6.6), 6.2, 1.15);
+      K.brush(s * (W + 8.6), 4.4, 0.85);
+    }
+    // the town, step by step up the hill
+    K.street([-50, -24], [-7.2, -24], { seed: 3, detail: 1, shops: 0.5 });
+    K.street([7.2, -24], [50, -24], { seed: 8, detail: 1, shops: 0.5 });
+    for (const [x, k] of [[-10.5, 1], [10.5, 3]]) K.booth(x, -20.4, face(-Math.sign(x), 1), k);
+    for (const s of [-1, 1]) {
+      K.crowd(s * 7, -19.4, { n: 7, spread: 1.7, fz: 1 });
+      K.twigs(s * 15.5, -20.6, 1.05);
+    }
+    K.portal(0, -31.6, { w: 9, h: 4.2 });
+    K.terrace(-54, 54, -34, -66, 0, 3.4, { seed: 2 });
+    p.at(0, 3.4, 0, 0, () => {
+      K.street([-49, -38], [49, -38], { seed: 14, detail: 0, floors: [2, 3] });
+      K.terrace(-54, 54, -45.2, -66, 0.01, 3.2, { seed: 5, n: 3 });
+      K.street([-46, -49], [-8, -49], { seed: 21, detail: 0, floors: [2, 3] });
+      K.street([9, -49], [46, -49], { seed: 27, detail: 0, floors: [2, 3] });
+      p.at(0, 3.2, 0, 0, () => K.chapel(1.6, -51, { s: 1.15 }));
+    });
+    for (const x of [-52, -50.6, 50.4, 52.2]) K.brush(x, -36.2, 1.1, { y: 3.4, lod: 1 });
+    K.forest([-53, 53, -64, -57], 26, { y: () => 6.6, s: [1, 1.7], lod: 1, seed: 6 });
+
+    // the gantry: a lattice of matchsticks with a string of bulbs on top, and the five lamps hanging from it
+    const X = W + 1.05;
+    const wood = { kind: KIND.wood, gloss: 0.15 };
+    p.at(0, 0, GANTRY, 0, () => {
+      for (const s of [-1, 1]) p.at(s * X, 0, 0, 0, () => {
+        K.block(1.25, 0.34, 1.25, C.woodDark, { bevel: 0.06, ...wood });
+        for (const a of [-0.3, 0.3]) for (const b of [-0.3, 0.3]) K.block(0.15, 7.0, 0.15, C.woodLight, { x: a, z: b, y: 0.3, ...wood });
+        for (let k = 0; k < 6; k++) for (const b of [-0.3, 0.3]) K.rod([k % 2 ? -0.3 : 0.3, 0.45 + k * 0.98, b], [k % 2 ? 0.3 : -0.3, 1.43 + k * 0.98, b], 0.045, k % 2 ? C.brand : CARD, { seg: 5 });
+        K.orb(0, 7.52, 0, 0.3, C.gold, { kind: KIND.metal, gloss: 0.8, seg: 14 });
+        K.dot(1, 0.85);
+      });
+      for (const y of [6.36, 7.18]) for (const b of [-0.3, 0.3]) K.block(X * 2 - 0.4, 0.15, 0.15, C.woodLight, { y, z: b, ...wood });
+      const m = Math.round((X * 2) / 0.95) & ~1;
+      for (let k = 0; k < m; k++) {
+        const [a, b] = [(k / m - 0.5) * X * 2, ((k + 1) / m - 0.5) * X * 2];
+        for (const z of [-0.3, 0.3]) K.rod([a, k % 2 ? 6.44 : 7.24, z], [b, k % 2 ? 7.24 : 6.44, z], 0.045, k % 2 ? C.brand : CARD, { seg: 5 });
+        K.bulb((a + b) / 2, 7.42, 0, 0.075);
+      }
+      for (let c = 0; c < 5; c++) p.at((c - 2) * 1.25, 0, 0, 0, () => {
+        for (const s of [-0.28, 0.28]) K.rod([s, 6.1, 0], [s, 6.42, 0], 0.035, C.iron, { seg: 5 });
+        K.block(0.98, 1.98, 0.5, '#2b2628', { y: 4.2, bevel: 0.07, gloss: 0.4 });
+        for (const f of [0, Math.PI]) p.at(0, 0, 0, f, () => {
+          for (const y of [4.75, 5.63]) {
+            p.ink(C.gold, { kind: KIND.metal, gloss: 0.7 }).at(0, y, 0.25, { rx: Math.PI / 2 }, (q) => q.lathe([[0.3, 0], [0.38, 0], [0.38, 0.06], [0.31, 0.06]], 22));
+            // a little peak over each lamp
+            p.ink('#2b2628', { gloss: 0.4 }).at(0, y, 0.24, { rx: Math.PI / 2 }, (q) => q.lathe([[0.39, 0], [0.42, 0.34], [0.38, 0.34], [0.35, 0]], 14, { from: Math.PI, to: Math.PI * 2 }));
+          }
+        });
+      });
+    });
+  });
+  S.sky({ r: 116, h: 60, ry: Math.PI, y: -5, arc: 3.4 });
+  S.hang([[-31, 17, -30, 1.5], [-20, 20, -26, 1.2, 'white'], [-11, 17.4, -34, 1.1], [12, 18.6, -34, 1.2, 'white'], [22, 20, -28, 1.5, 'moon'], [33, 16.6, -30, 1.5]].map(([x, y, z, ...o]) => [-x, y, -z, ...o]), { top: 40 });
+}
 
 /**
  * Reaction test, Grand Prix style: five red lights come on one by one,
@@ -19,85 +112,30 @@ const SLOT = 3.4;
 class LightsOut {
   constructor(ctx) {
     this.ctx = ctx;
-    const { scene, camera, lights } = makeScene({ shadowSize: 18 });
+    const n = ctx.players.length;
+    const { scene, camera, stage } = makeSet({
+      sim: ctx.sim,
+      box: [-54, 54, -8.4, 66],
+      // the lamp stands behind us, to the left
+      sun: { size: 27, elev: 42, azim: 36, target: [0, 0, 6] },
+      pool: [0, 10, 58, 50],
+      lens: { near: [0.6, 1.2], far: [0.5, 0.8], size: 0.009 },
+    });
     this.scene = scene;
     this.camera = camera;
-    // Side light from the camera side: front-on sun makes the glossy cars glare.
-    lights.sun.position.set(-26, 20, -8);
-    lights.sun.intensity = 1.9;
-    const n = ctx.players.length;
-    const width = Math.max(4, n) * SLOT + 4;
+    this.stage = stage;
+    if (!ctx.sim) buildGrid(stage, n);
+    stage.finish();
 
-    addGrass(scene);
-    const tex = asphaltTexture().clone();
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(width / 6, 80 / 6);
-    tex.needsUpdate = true;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(width, 80), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-    road.rotation.x = -Math.PI / 2;
-    road.position.z = -20;
-    road.receiveShadow = true;
-    scene.add(road);
-    const paint = new THREE.MeshStandardMaterial({ color: '#bdb6ae', roughness: 0.95 });
-    const flat = (w, d, x, z) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), paint);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, 0.01, z);
-      scene.add(m);
+    // the lamps: glass on both sides, for the drivers and for us
+    const glass = (p, K) => {
+      for (const f of [-1, 1]) for (const y of [-0.44, 0.44]) K.orb(0, y, f * 0.27, 0.3, '#ffffff', { gloss: 0.7, seg: 18, sz: 0.35 });
     };
-    flat(0.2, 80, -width / 2 + 0.6, -20);
-    flat(0.2, 80, width / 2 - 0.6, -20);
-    // Grid boxes
-    for (let i = 0; i < n; i++) {
-      const x = this.slotX(i);
-      flat(2.2, 0.14, x, -1.6);
-      flat(0.14, 0.9, x - 1.03, -1.2);
-      flat(0.14, 0.9, x + 1.03, -1.2);
-    }
-    addBoards(scene, { z: -26, from: -24, to: 24 });
-    if (!ctx.sim) this.dress(width);
-
-    // Gantry above the grid, facing the cars (which face -Z)
-    const metal = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });
-    const gz = -6;
-    for (const x of [-width / 2 + 0.4, width / 2 - 0.4]) {
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.5), metal);
-      pole.position.set(x, 3.5, gz);
-      pole.castShadow = true;
-      scene.add(pole);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(width, 0.6, 0.6), metal);
-    beam.position.set(0, 6.6, gz);
-    scene.add(beam);
-    this.lamps = [];
-    const glowTex = glowTexture();
-    const podGeo = new THREE.BoxGeometry(0.9, 1.9, 0.5);
-    const lampGeo = new THREE.CircleGeometry(0.3, 24);
-    for (let c = 0; c < 5; c++) {
-      const x = (2 - c) * 1.2; // first lamp on the camera's left
-      const pod = new THREE.Mesh(podGeo, new THREE.MeshStandardMaterial({ color: '#101012', roughness: 0.5 }));
-      pod.position.set(x, 5.4, gz + 0.3);
-      scene.add(pod);
-      const col = [];
-      // Lamps on both faces: the drivers see one side, the TV camera the other.
-      const mat = new THREE.MeshBasicMaterial({ color: '#2a0709' });
-      col.push(mat);
-      for (const face of [1, -1]) {
-        for (const y of [0.42, -0.42]) {
-          const lamp = new THREE.Mesh(lampGeo, mat);
-          lamp.position.set(x, 5.4 + y, gz + 0.3 + face * 0.26);
-          if (face < 0) lamp.rotation.y = Math.PI;
-          scene.add(lamp);
-        }
-      }
-      const glow = new THREE.Sprite(
-        new THREE.SpriteMaterial({ map: glowTex, color: palette.flag.red, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }),
-      );
-      glow.position.set(x, 5.4, gz - 0.2);
-      glow.scale.set(1.8, 2.8, 1);
-      scene.add(glow);
-      this.lamps.push({ col, glow });
-    }
+    this.lamps = Array.from({ length: 5 }, (_, c) => stage.lamp(glass, '#ff2a34', { off: '#5a1c1f', at: [(2 - c) * 1.25, 5.19, -GANTRY] })); // the first one on our left
+    // and the red light they throw on the grid
+    this.redLight = new THREE.PointLight('#ff3038', 0, 22, 1.5);
+    this.redLight.position.set(0, 4.8, -GANTRY + 1.2);
+    scene.add(this.redLight);
 
     this.drivers = ctx.players.map((p, i) => {
       const mesh = createCar(p, { label: true, labelScale: 1.1 });
@@ -106,35 +144,17 @@ class LightsOut {
       scene.add(mesh);
       return { p, mesh, total: 0, roundMs: null, history: [], launch: 0 };
     });
+    if (!ctx.sim) {
+      this.puffs = makeParticles(scene, { max: 140 });
+      this.pops = makePops(scene);
+    }
     // Camera looks back at the cars from beyond the gantry, lights in frame.
     camera.position.set(0, 5.2, -15 - n * 0.9);
     camera.lookAt(0, 2.6, 0);
+    stage.focus.set(0, 0.8, -1);
     this.phase = 'idle';
     this.round = 0;
     this.lit = 0;
-  }
-
-  /**
-   * The start straight seen from the lights: grandstands down both sides, flags and fans along
-   * the road, tents, bunting over the far end, trees, hills and balloons on the horizon.
-   */
-  dress(width) {
-    const W = width / 2;
-    const A = new Arena(this.scene, { seed: 4 });
-    A.stand(-(W + 4.6), 6, 1, 0, 16).stand(W + 4.6, 6, -1, 0, 16);
-    for (const sx of [-1, 1]) {
-      for (const z of [-1.5, 15.5]) A.flag(sx * (W + 1.4), z, { color: z > 0 ? '#f0c34a' : null });
-      A.people(sx * (W + 3.6), 19.5, { n: 8, spread: 2, fx: -sx, fz: -0.6, flags: 0.4 });
-      A.tent(sx * (W + 7.5), 22.5, -sx * 0.6, -1, { w: 4.2, d: 3.6, color: sx < 0 ? null : '#4b86c7' });
-      A.tyres(sx * (W + 1.6), 9, { n: 3, cluster: 2, band: '#e4503f' });
-    }
-    A.bunting(-W - 1, 21, W + 1, 21, { h: 5.4 });
-    A.pitBuilding(-(W + 16), 30, 1, -0.4, { len: 18, h: 4.4 });
-    A.balloon(-22, 17, 62).balloon(26, 21, 78, { s: 0.9 });
-    A.windmill(34, 46, -1, -1);
-    A.scatter({ x0: -70, x1: 70, z0: 9, z1: 90, density: 1, hills: 5, flowers: 16, free: (x, z, r) => z > 24 + r || Math.abs(x) > W + 3 + r });
-    A.clouds(6, { x0: -80, x1: 80, z0: 60, z1: 130, y: [16, 26] });
-    A.done();
   }
 
   slotX(i) {
@@ -144,11 +164,12 @@ class LightsOut {
 
   setLights(k) {
     this.lit = k;
-    this.lamps.forEach((l, i) => {
-      const on = i < k;
-      for (const m of l.col) m.color.set(on ? '#ff2b36' : '#2a0709');
-      l.glow.material.opacity = on ? 0.85 : 0;
-    });
+    this.lamps.forEach((l, i) => l.userData.set(i < k));
+  }
+
+  /** A word over a driver's car. */
+  pop(d, text, color) {
+    this.pops?.pop(text, { x: d.mesh.position.x, y: 2.5, z: d.mesh.position.z }, color, 0.95);
   }
 
   phoneView(extra) {
@@ -168,6 +189,7 @@ class LightsOut {
       d.early = true;
       d.mesh.userData.sad(2);
       this.ctx.sfx.lose();
+      this.pop(d, '+1 s', '#ff6a5e');
       this.ctx.setView(p, this.phoneView({ phase: 'result', text: 'Jump start! +1.0s' }));
     } else if (this.phase === 'go') {
       d.roundMs = Math.max(50, Math.min(RESPONSE_WINDOW * 1000, Number(msg.ms) || NO_SHOW_PENALTY));
@@ -239,6 +261,8 @@ class LightsOut {
       if (best) {
         best.mesh.userData.cheer(2);
         sfx.coin();
+        const { x, z } = best.mesh.position;
+        this.puffs?.emit({ pos: { x, y: 1.6, z }, vel: { x: 0, y: 3.4, z: 0 }, spread: 2.6, color: '#ffc94d', size: 0.62, life: 1.1, gravity: 5, count: 16, additive: true });
       }
       this.renderHud(
         best ? `<div class="mg-note">Best launch: <b style="color:${best.p.color}">${esc(best.p.name)}</b> ${Math.round(best.roundMs)}ms</div>` : '',
@@ -265,11 +289,16 @@ class LightsOut {
       if (d.launch > 0 && d.mesh.position.z > -4.5) {
         d.mesh.position.z -= dt * 9 * d.launch;
         d.mesh.userData.state.moving = 1;
+        if (Math.random() < dt * 40) this.puffs?.emit({ pos: { x: d.mesh.position.x + (Math.random() - 0.5) * 1.2, y: 0.25, z: d.mesh.position.z + 1.4 }, vel: { x: 0, y: 0.8, z: 2.6 }, spread: 0.6, color: '#efece6', size: 0.75, grow: 1.9, life: 0.8 });
       } else {
         d.mesh.userData.state.moving = 0;
       }
       d.mesh.userData.tick(dt, t);
     }
+    const glow = this.lit * 7;
+    this.redLight.intensity += (glow - this.redLight.intensity) * Math.min(1, dt * (glow ? 14 : 26));
+    this.puffs?.update(dt);
+    this.pops?.update(dt);
   }
 
   dispose() {

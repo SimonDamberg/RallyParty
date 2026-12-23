@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, textSign } from './common.js';
+import { rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { Arena } from './arena.js';
+import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -29,6 +29,21 @@ const SLOTS = 5;
 const STRIPE_GAP = 2.1;
 const SLOT = 3.3;
 
+/** A letter in a white roundel, like the numbers on the cars. */
+const roundel = (letter) => (g, w, h) => {
+  g.fillStyle = CARD;
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = g.fillStyle = '#2b2426';
+  g.lineWidth = w * 0.035;
+  g.beginPath();
+  g.arc(w / 2, h / 2, w * 0.44, 0, Math.PI * 2);
+  g.stroke();
+  g.font = `italic 800 ${Math.round(h * 0.64)}px Saira, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(letter, w * 0.485, h * 0.54);
+};
+
 /** Word-game marks for one guess against the secret: hit, near or miss per stripe. */
 export function mark(guess, secret) {
   const m = Array(guess.length).fill('miss');
@@ -44,6 +59,134 @@ export function mark(guess, secret) {
     }
   });
   return m;
+}
+
+/**
+ * The model maker's own bench: a green cutting mat to stand on, a pegboard full of tools behind,
+ * and on the shelves the seven paints, the threads and tapes, and some houses not yet on any map.
+ */
+function buildWorkshop(S) {
+  const { pen: p, kit: K, C } = S;
+  S.table(-0.3, 80);
+  // the cutting mat
+  K.block(46, 0.28, 25, '#1f5f4c', { y: -0.29, z: 0.5, bevel: 0.08 });
+  S.painting(45.4, 24.4, (g, w, h) => {
+    g.fillStyle = '#2c7561';
+    g.fillRect(0, 0, w, h);
+    const u = w / 45.4;
+    const line = (a, b, c, d, k, al) => {
+      g.strokeStyle = `rgba(236,240,205,${al})`;
+      g.lineWidth = k;
+      g.beginPath();
+      g.moveTo(a, b);
+      g.lineTo(c, d);
+      g.stroke();
+    };
+    const m = u * 1.1;
+    for (let i = 0; i <= 43; i++) line(m + i * u, m, m + i * u, h - m, i % 5 ? 1 : 2.4, i % 5 ? 0.2 : 0.42);
+    for (let i = 0; i <= 22; i++) line(m, m + i * u, w - m, m + i * u, i % 5 ? 1 : 2.4, i % 5 ? 0.2 : 0.42);
+    for (const a of [0.12, 0.62]) {
+      line(w * a, h - m, w * a + (h - 2 * m), m, 1.6, 0.34);
+      line(w * (a + 0.24), h - m, w * (a + 0.24) - (h - 2 * m) * 0.58, m, 1.6, 0.34);
+    }
+    g.fillStyle = 'rgba(236,240,205,.6)';
+    g.font = `700 ${Math.round(u * 0.6)}px Saira, sans-serif`;
+    g.textAlign = 'center';
+    for (let i = 5; i < 43; i += 5) g.fillText(String(i), m + i * u, h - m * 0.28);
+  }, { px: 2048, y: 0.002, z: 0.5 });
+
+  // the wall: a pegboard with tools on it
+  const WALL = -12.6;
+  const wall = S.card(74, 24, (g, w, h) => {
+    g.fillStyle = '#c99e6d';
+    g.fillRect(0, 0, w, h);
+    const u = w / 74;
+    for (let y = 0.5; y < 24; y++) for (let x = 0.5; x < 74; x++) {
+      g.fillStyle = 'rgba(255,236,205,.45)';
+      g.beginPath();
+      g.arc(x * u, (y + 0.05) * u, u * 0.17, 0, 7);
+      g.fill();
+      g.fillStyle = '#5d3f2b';
+      g.beginPath();
+      g.arc(x * u, y * u, u * 0.145, 0, 7);
+      g.fill();
+    }
+  }, { px: 2048 });
+  wall.position.set(0, 11.6, WALL);
+  S.scene.add(wall);
+  K.block(74, 0.9, 0.5, C.woodDark, { y: -0.3, z: WALL + 0.2, kind: KIND.wood, bevel: 0.05 });
+
+  // shelves: paints on both sides below, thread and tape, and houses above
+  const d = 2.4;
+  for (const s of [-1, 1]) {
+    K.wallShelf(s * 13.6, 3.6, WALL, 11.4, d);
+    K.wallShelf(s * 13.6, 8.6, WALL, 11.4, d);
+  }
+  LIVERY_PAINTS.forEach((c, i) => K.paintPot(-18.1 + i * 1.52, 3.6, WALL + 1.3, c.hex, { s: 0.66, lid: 'on' }));
+  [['#c8102e', 0], ['#1e5bff', 0], ['#ffd000', 0], ['#00a86b', 0]].forEach(([c], i) => K.spool(9.2 + i * 1.75, 3.6, WALL + 1.3, c, { s: 0.92 }));
+  K.tape(16.2, 3.6, WALL + 1.3, '#ff7a1a', { s: 0.82 });
+  K.tape(16.2, 4.22, WALL + 1.3, '#f4f1ec', { s: 0.78 });
+  K.tape(18.2, 3.6, WALL + 1.3, '#8b3fe4', { s: 0.82 });
+  p.at(0, 8.6, WALL + 1.25, { s: 1 }, () => {
+    for (const [x, hue, k] of [[-17.4, 3, 1], [-14.6, 0, 2], [-11.6, 6, 3]]) p.at(x, 0, 0, { s: 0.42 }, () => K.cottage(0, 0, 0, { w: 5.2, d: 4, floors: 2 + (k % 2), hue, seed: k * 7, detail: 1, roof: k === 2 ? 'front' : 'gable' }));
+    for (const [x, s] of [[-9.6, 0.5], [-8.8, 0.36]]) K.brush(x, 0.2, s);
+    K.matchbox(11.1, 0, 0.1, 0.08, { out: 0 });
+    K.jar(15.3, 0, 0.05, { s: 0.62 });
+    K.glue(17.8, 0, 0, { s: 0.62, ry: -0.2 });
+  });
+  // hanging between them and the panel
+  const hang = (x, y, rz, fn) => p.at(x, y, WALL + 0.12, { rx: Math.PI / 2 }, () => p.at(0, 0, 0, { ry: rz }, fn));
+  hang(-22.6, 9.2, -Math.PI / 2, () => K.scissors(0, 0, 0, 0, { open: 0.13 }));
+  hang(22.6, 9.6, -Math.PI / 2, () => K.ruler(0, 0, 0, 0, { len: 11 }));
+  hang(24.6, 9.8, -Math.PI / 2, () => K.paintbrush(0, 0, 0, 0, { color: '#2f6f86' }));
+  hang(-25.4, 10, Math.PI / 2, () => K.pencil(0, 0, 0, 0, { color: '#2f6f86' }));
+  // the plan everything was built from
+  const plan = S.card(8.4, 3.1, (g, w, h) => {
+    g.fillStyle = '#2b5380';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(230,240,255,.16)';
+    g.lineWidth = 1;
+    for (let x = 0; x < w; x += h / 12) for (const [a, b, c, e] of [[x, 0, x, h], [0, x, w, x]]) {
+      g.beginPath();
+      g.moveTo(a, b);
+      g.lineTo(c, e);
+      g.stroke();
+    }
+    g.strokeStyle = '#e6f0ff';
+    g.lineWidth = h * 0.018;
+    g.lineJoin = 'round';
+    g.strokeRect(h * 0.06, h * 0.06, w - h * 0.12, h * 0.88);
+    const X = (v) => w * 0.5 + v * h * 0.3;
+    const Y = (v) => h * 0.72 - v * h * 0.3;
+    g.beginPath();
+    [[-3, 0.2], [-2.7, 0.75], [-1.6, 0.85], [-0.9, 1.5], [0.8, 1.5], [1.4, 0.9], [2.9, 0.65], [3.05, 0.2]].forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](X(x), Y(y)));
+    g.closePath();
+    g.stroke();
+    for (const x of [-1.9, 1.95]) for (const r of [0.46, 0.2]) {
+      g.beginPath();
+      g.arc(X(x), Y(0.18), r * h * 0.3, 0, 7);
+      g.stroke();
+    }
+    g.fillStyle = '#e6f0ff';
+    g.font = `700 ${Math.round(h * 0.09)}px Saira, sans-serif`;
+    g.fillText('RALLYPARTY  1:43', h * 0.14, h * 0.2);
+  }, { px: 768 });
+  plan.position.set(13.6, 13.4, WALL + 0.06);
+  S.scene.add(plan);
+  p.at(-13.6, 13.4, WALL + 0.05, 0, () => {
+    K.block(8.4, 2.6, 0.12, CARD, { y: -1.3 });
+    LIVERY_PAINTS.forEach((c, i) => p.ink(c.hex, { gloss: 0.3 }).box(0.92, 1.7, 0.05, { x: (i - 3) * 1.12, y: -0.85, z: 0.07, bevel: 0.01 }));
+  });
+
+  // on the mat: work in progress, and the crew
+  K.deskLamp(-19.5, 0, -6.6, -0.5, { s: 1.02 });
+  K.paintPot(17.4, 0, -6.2, '#c8102e', { s: 1.1 });
+  K.paintbrush(14.2, 0, -2.2, 0.5, { color: '#c8102e' });
+  K.pencil(-15.4, 0, 0.2, 1.15);
+  K.tape(18.8, 0, 1.6, '#1e5bff', { s: 1.2 });
+  K.clothesPeg(-18.8, 0, 3.4, 0.7);
+  for (const [x, z, a] of [[-12.2, -8.2, 0.3], [-11.4, -6.9, 1.2], [12, -8.8, 0.8]]) K.block(1.5, 0.7, 0.9, C.woodLight, { x, z, ry: a, kind: KIND.wood, bevel: 0.04 });
+  for (const s of [-1, 1]) K.crowd(s * 9, -6.6, { n: 4, spread: 1.3, fx: -s * 0.7, fz: -0.5, wave: 0 });
 }
 
 const pegs = (m) => `<span class="pegs">${m.map((x) => `<i class="${x}"></i>`).join('')}</span>`;
@@ -63,16 +206,21 @@ class LiveryCode {
     this.firstSolve = null;
     this.lastCallSolves = 0;
     this.players = ctx.players.map((p) => ({ p, rows: [], solved: null, done: false, best: 0, bestAt: 0 }));
-    const { scene, camera, lights } = makeScene({ sky: '#211a1d', fog: false, shadowSize: 18 });
+    const { scene, camera, stage } = makeSet({
+      sim: ctx.sim,
+      box: [-27, 27, -13, 15],
+      sun: { size: 23, elev: 44, target: [0, 2, -3] },
+      pool: [0, -3, 32, 24],
+      lens: { near: [0.45, 1.1], far: [0.3, 1] },
+    });
     this.scene = scene;
     this.camera = camera;
-    lights.sun.position.set(6, 22, 14);
-    lights.sun.intensity = 1.5;
-    lights.hemi.intensity = 0.55;
-    // An enclosed booth: keep the image lighting low or the pale walls bloom out.
-    scene.userData.envIntensity = 0.3;
-    scene.userData.post = { bloomThreshold: 1.05, vignette: 0.22, version: 1 };
-    if (!ctx.sim) this.buildWorld();
+    this.stage = stage;
+    if (!ctx.sim) {
+      buildWorkshop(stage);
+      stage.finish();
+      this.buildPanel();
+    }
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 160 });
     const n = ctx.players.length;
@@ -89,105 +237,97 @@ class LiveryCode {
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
 
-  buildWorld() {
-    const { scene } = this;
-    // Paint shop: glossy epoxy floor, a white booth with light strips, the mystery panel
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 50), new THREE.MeshStandardMaterial({ color: '#4c4a50', roughness: 0.28, metalness: 0.2 }));
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
-    const lines = new THREE.MeshBasicMaterial({ color: palette.flag.yellow });
-    for (const x of [-12, 12]) {
-      const l = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 30), lines);
-      l.rotation.x = -Math.PI / 2;
-      l.position.set(x, 0.01, -2);
-      scene.add(l);
-    }
-    const wallMat = new THREE.MeshStandardMaterial({ color: '#8a827d', roughness: 0.85 });
-    const back = new THREE.Mesh(new THREE.BoxGeometry(60, 16, 0.5), wallMat);
-    back.position.set(0, 8, -10);
-    back.receiveShadow = true;
-    scene.add(back);
-    for (const x of [-18, 18]) {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.5, 16, 24), wallMat);
-      side.position.set(x, 8, 2);
-      scene.add(side);
-    }
-    const band = new THREE.Mesh(new THREE.BoxGeometry(60, 0.7, 0.1), new THREE.MeshStandardMaterial({ color: palette.brand[600], roughness: 0.5 }));
-    band.position.set(0, 1.1, -9.7);
-    scene.add(band);
-    const strip = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#fff6e6', emissiveIntensity: 1.2 });
-    for (let i = 0; i < 6; i++) {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.25, 12, 0.1), strip);
-      s.position.set(-15 + i * 6, 8, -9.7);
-      if (Math.abs(s.position.x) > 5) scene.add(s);
-    }
-    // paint tins on shelves along the wall
-    const tin = new THREE.CylinderGeometry(0.35, 0.35, 0.6, 14);
-    for (let i = 0; i < 14; i++) {
-      const p = LIVERY_PAINTS[i % LIVERY_PAINTS.length];
-      const m = new THREE.Mesh(tin, new THREE.MeshStandardMaterial({ color: p.hex, roughness: 0.4, metalness: 0.3 }));
-      const left = i < 7;
-      m.position.set((left ? -15.5 : 11) + (i % 7) * 0.75, 2.3 + ((i * 3) % 2) * 0.8, -9.3);
-      m.castShadow = true;
-      scene.add(m);
-    }
-    const shelf = new THREE.MeshStandardMaterial({ color: '#6b5f58' });
-    for (const x of [-13.2, 13.3])
-      for (const y of [1.95, 2.75]) {
-        const s = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.1, 0.8), shelf);
-        s.position.set(x, y, -9.3);
-        scene.add(s);
-      }
-    // The mystery livery: a giant nose-cone board with four stripes behind shutters
+  /** The mystery livery: a framed board with five painted stripes, each behind a roller blind. */
+  buildPanel() {
+    const { stage: S, scene } = this;
+    const { C } = S;
     const panel = new THREE.Group();
     panel.position.set(0, 5.6, -8.6);
     scene.add(panel);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(11.4, 5.6, 0.5), new THREE.MeshStandardMaterial({ color: palette.carbon[800], roughness: 0.4, metalness: 0.5 }));
-    frame.castShadow = true;
-    panel.add(frame);
-    const title = textSign('MYSTERY LIVERY', { w: 7, h: 0.9, bg: palette.brand[600], fg: palette.ivory, px: 1024, font: 'italic 800 110px Saira, sans-serif' });
-    title.position.set(0, 3.4, 0.05);
+    S.solid((p, K) => {
+      const wood = { kind: KIND.wood, gloss: 0.35, bevel: 0.08 };
+      p.ink('#2b2426').box(10.8, 5, 0.12, { y: -2.5, z: -0.12 });
+      for (const s of [-1, 1]) {
+        K.block(0.5, 5.9, 0.7, C.frameWood, { x: s * 5.55, y: -2.95, z: -0.05, ...wood });
+        K.block(11.6, 0.5, 0.7, C.frameWood, { y: s > 0 ? 2.45 : -2.95, z: -0.05, ...wood });
+        p.ink(BRASS, { kind: KIND.metal, gloss: 0.7 }).box(0.07, 4.9, 0.1, { x: s * 5.3, y: -2.45, z: 0.25 }).box(10.6, 0.07, 0.1, { y: s > 0 ? 2.38 : -2.45, z: 0.25 });
+      }
+      for (let k = 0; k < 18; k++) for (const s of [-1, 1]) K.bulb((k - 8.5) * 0.64, s * 2.7, 0.36, 0.1);
+      for (let k = 0; k < 7; k++) for (const s of [-1, 1]) K.bulb(s * 5.55, (k - 3) * 0.72, 0.36, 0.1);
+      // it hangs on a stand of two turned posts
+      for (const s of [-1, 1]) p.at(s * 6.15, -5.6, -0.1, 0, () => {
+        K.turned([[0.85, 0], [0.85, 0.2], [0.5, 0.36], [0.24, 0.6], [0.2, 1.6], [0.3, 1.8], [0.2, 2.0], [0.18, 8.9], [0.3, 9.0]], C.woodDark, { seg: 18, kind: KIND.wood, gloss: 0.3, crease: 0.5 });
+        K.orb(0, 9.3, 0, 0.36, C.gold, { kind: KIND.metal, gloss: 0.8, seg: 16 });
+      });
+    }, { parent: panel });
+    const title = S.sign('MYSTERY LIVERY', { w: 7.4, h: 0.92, px: 1024, glow: 0.35, frame: C.frameWood });
+    title.position.set(0, 3.52, 0.2);
     panel.add(title);
+
     this.stripes = [];
-    this.shutters = [];
+    this.blinds = [];
+    const W = STRIPE_GAP - 0.16;
+    const H = 4.72;
+    const stripe = S.stamp((p, K) => K.block(STRIPE_GAP - 0.24, H, 0.1, '#ffffff', { y: -H / 2, bevel: 0.03, gloss: 0.6 }));
+    const slat = S.stamp((p, K) => {
+      K.block(W + 0.06, 0.2, 0.16, C.woodLight, { y: -0.1, bevel: 0.04, kind: KIND.wood, gloss: 0.3 });
+      K.rod([0, -0.1, 0.06], [0, -0.42, 0.06], 0.025, CARD, { seg: 5 });
+      K.orb(0, -0.5, 0.06, 0.1, C.gold, { kind: KIND.metal, gloss: 0.7, seg: 10 });
+    });
+    const roll = S.stamp((p, K) => p.at(0, 0, 0, { rz: Math.PI / 2 }, () => K.turned([[0, -W / 2], [0.14, -W / 2], [0.14, W / 2], [0, W / 2]], C.brand, { seg: 14, gloss: 0.2 })));
+    const cloth = S.card(W, H, (g, w, h) => {
+      g.fillStyle = C.brand;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,240,220,.09)';
+      for (let x = 0; x < w; x += w / 5) g.fillRect(x, 0, w / 10, h);
+      g.strokeStyle = '#f4cf83';
+      g.lineWidth = w * 0.02;
+      g.strokeRect(w * 0.07, w * 0.07, w * 0.86, h - w * 0.14);
+      g.fillStyle = '#ffd98a';
+      g.font = `800 ${Math.round(h * 0.42)}px Saira, sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('?', w / 2, h * 0.53);
+    }, { px: 640 });
     for (let i = 0; i < SLOTS; i++) {
       const x = (i - (SLOTS - 1) / 2) * STRIPE_GAP;
-      const stripe = new THREE.Mesh(new THREE.PlaneGeometry(STRIPE_GAP - 0.25, 4.6), new THREE.MeshStandardMaterial({ color: '#555', roughness: 0.35, metalness: 0.2 }));
-      stripe.position.set(x, 0, 0.27);
-      panel.add(stripe);
-      this.stripes.push(stripe);
-      const sh = textSign('?', { w: STRIPE_GAP - 0.1, h: 4.7, bg: '#3a3236', fg: palette.gold[400], px: 256, font: '800 200px Saira, sans-serif' });
-      sh.position.set(x, 0, 0.32);
-      panel.add(sh);
-      sh.userData.open = 0;
-      this.shutters.push(sh);
+      const paint = new THREE.Mesh(stripe, S.tint('#555555'));
+      paint.position.set(x, 0, 0);
+      paint.receiveShadow = true;
+      const sheet = new THREE.Mesh(cloth.geometry.clone(), cloth.material);
+      sheet.position.set(x, 0, 0.24);
+      const bar = new THREE.Mesh(slat, S.material);
+      bar.position.set(x, -H / 2, 0.24);
+      const roller = new THREE.Mesh(roll, S.material);
+      roller.position.set(x, H / 2 - 0.02, 0.22);
+      for (const m of [sheet, bar, roller]) m.castShadow = m.receiveShadow = true;
+      panel.add(paint, sheet, bar, roller);
+      // behind the blind, the letter the paint has on the phones
+      const letter = S.card(1.3, 1.3, () => {}, { px: 192 });
+      letter.geometry = new THREE.CircleGeometry(0.65, 40);
+      letter.position.set(x, 0, 0.07);
+      panel.add(letter);
+      this.stripes.push({ paint, letter });
+      this.blinds.push({ sheet, bar, roller, open: 0, target: 0, H });
     }
     this.panel = panel;
-    this.dress();
   }
 
-  /**
-   * The paint shop's walls and corners (the camera sees the back wall and the floor in front of
-   * it): team posters and colour swatches between the light strips, windows in the side walls,
-   * tool chests, workbenches, tyre stacks and a crew watching the mystery livery.
-   */
-  dress() {
-    const A = new Arena(this.scene, { seed: 19 });
-    const WALL = -9.7;
-    for (const sx of [-1, 1]) {
-      A.poster(sx * 12, 7, WALL, 0, 1, { w: 4.6, h: 1.5, text: sx < 0 ? 'PAINT SHOP' : 'RALLYPARTY', color: sx < 0 ? '#3a3236' : '#b8323f' });
-      for (let i = 0; i < 6; i++) A.poster(sx * 12 + (i - 2.5) * 0.74, 5.1, WALL, 0, 1, { w: 0.56, h: 1.2, color: ['#e4503f', '#f0c34a', '#4b86c7', '#6cb84a', '#8a63b8', '#f4ede1'][(i + (sx < 0 ? 0 : 3)) % 6], frame: '#f4ede1' });
-      A.poster(sx * 12, 10.4, WALL, 0, 1, { w: 4.4, h: 2.4, color: '#bfe3f0', frame: '#f4ede1' });
-      A.poster(sx * 17.7, 6.8, -7, -sx, 0, { w: 3.2, h: 2.4, color: '#bfe3f0', frame: '#f4ede1' });
-      A.toolChest(sx * 8.3, -8.9, 0, 1, { color: sx < 0 ? '#d6533f' : '#4b86c7' });
-      A.workbench(sx * 13.2, -7.9, 0, 1, { w: 3 });
-      A.tyres(sx * 16.6, -8.2, { n: 4, cluster: 2, band: sx < 0 ? '#e4503f' : '#f4ede1' });
-      A.tyres(sx * 16.4, -5.4, { n: 3 });
-      A.people(sx * 9.6, -5.6, { n: 3, spread: 1, fx: -sx * 0.6, fz: -1, flags: 0 });
-      A.cone(sx * 6.6, -6.2).cone(sx * 7.2, -5.2);
+  /** Roll a blind up: what is left of it hangs from the roller. */
+  roll(b, dt) {
+    if (b.open === b.target) return;
+    b.open = b.target - b.open < 0.004 ? b.target : b.open + (b.target - b.open) * Math.min(1, dt * 6);
+    const left = Math.max(0.02, 1 - b.open);
+    const { position, uv } = b.sheet.geometry.attributes;
+    for (const i of [2, 3]) {
+      position.setY(i, b.H / 2 - b.H * left);
+      uv.setY(i, 0);
     }
-    A.done();
+    for (const i of [0, 1]) uv.setY(i, left);
+    position.needsUpdate = uv.needsUpdate = true;
+    b.bar.position.y = b.H / 2 - b.H * left;
+    b.roller.rotation.x = -b.open * 20;
+    b.roller.scale.set(1, 1 + b.open * 0.7, 1 + b.open * 0.7);
   }
 
   // ------------------------------------------------------------------ phone
@@ -280,13 +420,14 @@ class LiveryCode {
     // Reveal the stripes one by one
     hud.countdown('');
     for (let i = 0; i < SLOTS; i++) {
-      if (this.shutters) {
-        this.shutters[i].userData.target = 1;
-        this.stripes[i].material.color.set(HEX[this.secret[i]]);
+      if (this.blinds) {
+        this.blinds[i].target = 1;
+        this.stripes[i].paint.material.color.set(HEX[this.secret[i]]);
+        this.stripes[i].letter.userData.draw(roundel(this.secret[i]));
         this.fx.emit({ pos: { x: (i - (SLOTS - 1) / 2) * STRIPE_GAP, y: 5.6, z: -8 }, vel: { x: 0, y: 0, z: 3 }, spread: 2.5, color: HEX[this.secret[i]], size: 0.7, grow: 2, life: 0.9, count: 18 });
       }
       sfx.reveal();
-      this.hud(i + 1);
+      this.hud(true);
       await engine.wait(0.45);
     }
     await engine.wait(0.6);
@@ -302,15 +443,12 @@ class LiveryCode {
     return results;
   }
 
-  hud(revealed = 0) {
+  hud(revealed = false) {
     const left = Math.max(0, this.deadline - this.time);
-    const secret = revealed
-      ? `<div class="lv-secret">${this.secret.map((id, i) => `<i style="--c:${i < revealed ? HEX[id] : '#3a3236'}">${i < revealed ? id : '?'}</i>`).join('')}</div>`
-      : '';
+    const last = this.firstSolve != null && this.running;
+    // (one line only: right below it hangs the sign over the mystery livery)
     this.ctx.hud.mg(`
-      <div class="mg-timer ${this.firstSolve != null && this.running ? 'last-call' : ''}">${revealed ? 'REVEAL' : Math.ceil(left)}</div>
-      ${this.firstSolve != null && this.running ? '<div class="mg-note">LAST CALL!</div>' : ''}
-      ${secret}
+      <div class="mg-timer ${last ? 'last-call' : ''}">${revealed ? 'REVEAL' : `${last ? 'LAST CALL ' : ''}${Math.ceil(left)}`}</div>
       <div class="lv-boards">${this.players
         .map(
           (pl) => `<div class="lv-card ${pl.solved != null ? 'solved' : pl.done ? 'out' : ''}" style="--c:${pl.p.color}">
@@ -324,14 +462,7 @@ class LiveryCode {
 
   animate(dt, t) {
     for (const c of this.cars) c.userData.tick?.(dt, t);
-    if (this.shutters) {
-      for (const s of this.shutters) {
-        s.userData.open += ((s.userData.target || 0) - s.userData.open) * Math.min(1, dt * 6);
-        s.position.y = s.userData.open * 5.2;
-        s.visible = s.userData.open < 0.98;
-      }
-      this.panel.rotation.y = Math.sin(t * 0.5) * 0.03;
-    }
+    if (this.blinds) for (const b of this.blinds) this.roll(b, dt);
     this.confetti.update(dt);
     this.fx.update(dt);
   }

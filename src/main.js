@@ -9,6 +9,12 @@ const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
 const keepNet = netMode() === 'local' ? '&net=local' : '';
 
+/** The game paints words on signs and cars: wait for the typeface, but not for long. */
+function lettersReady() {
+  const fonts = ['800 40px Saira', 'italic 800 40px Saira', '700 20px Saira'].map((f) => document.fonts.load(f));
+  return Promise.race([Promise.allSettled(fonts), new Promise((done) => setTimeout(done, 2500))]);
+}
+
 async function startHost() {
   document.body.className = params.has('demo') ? 'host-mode demo-host' : 'host-mode';
   // The 3D world takes a few seconds to load on a slow connection: show who's coming.
@@ -21,9 +27,8 @@ async function startHost() {
         <div class="demo-dots"><i></i><i></i><i></i></div>
       </div>
     </div>`;
-  const [{ HostGame }, { preloadVehicles }, { loadWorld }, { loadRace }] = await Promise.all([
+  const [{ HostGame }, { loadWorld }, { loadRace }] = await Promise.all([
     import('./host/game.js'),
-    import('./host/world/vehicles.js'),
     import('./host/world/worlds/index.js'),
     import('./host/resume.js'),
   ]);
@@ -33,7 +38,7 @@ async function startHost() {
   } catch {}
   // An unfinished race picks up in the world it was raced in.
   const race = loadRace({ code: params.get('code'), demo: params.has('demo') });
-  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || saved), preloadVehicles()]);
+  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || saved), lettersReady()]);
   const game = new HostGame(app, world);
   await game.open();
   if (params.has('lab')) {
@@ -117,9 +122,7 @@ async function startFunLab() {
   // Fun lab (tools/funlab): headless minigame simulations with bots, no rendering.
   document.body.className = 'host-mode';
   app.innerHTML = '<p style="padding:24px">Fun lab ready.</p>';
-  const [{ preloadVehicles }, lab] = await Promise.all([import('./host/world/vehicles.js'), import('./host/lab/funlab.js')]);
-  await preloadVehicles();
-  window.__funlab = lab;
+  window.__funlab = await import('./host/lab/funlab.js');
 }
 
 async function startAnna() {

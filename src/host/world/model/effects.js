@@ -1,0 +1,215 @@
+// What flies about on a set: puffs of wadding for dust, smoke and splashes, paper stars for
+// sparks, snippets of paper for confetti. All of it is one mesh a kind, whatever the number.
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { palette } from '../../../shared/palette.js';
+
+let shapes = null;
+function getShapes() {
+  if (shapes) return shapes;
+  // a lump of wadding: a ball with a few soft bumps
+  const wool = mergeVertices(new THREE.IcosahedronGeometry(0.5, 2).deleteAttribute('uv').deleteAttribute('normal'));
+  const p = wool.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    v.multiplyScalar(0.86 + 0.16 * Math.sin(v.x * 9 + 1) * Math.sin(v.y * 9 + 2) + 0.12 * Math.sin(v.z * 11 + v.x * 5));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  wool.computeVertexNormals();
+  // a paper star
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    const r = i % 2 ? 0.24 : 0.52;
+    s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  const star = new THREE.ShapeGeometry(s);
+  // a snippet of paper, curled a little
+  const bit = new THREE.PlaneGeometry(0.17, 0.27, 1, 3);
+  for (let i = 0; i < bit.attributes.position.count; i++) bit.attributes.position.setZ(i, 0.05 * (bit.attributes.position.getY(i) / 0.135) ** 2);
+  bit.computeVertexNormals();
+  return (shapes = { wool, star, bit });
+}
+
+/** A lump of wadding, about 1 across. */
+export const puffGeometry = () => getShapes().wool.clone();
+
+/** One mesh of many, filled anew every frame. */
+function flock(scene, geometry, material, max) {
+  const mesh = new THREE.InstancedMesh(geometry.clone(), material, max);
+  mesh.setColorAt(0, new THREE.Color('#fff'));
+  mesh.frustumCulled = false;
+  mesh.count = 0;
+  mesh.visible = false;
+  mesh.userData.clay = true; // the clay maps leave it alone
+  scene.add(mesh);
+  const m = new THREE.Matrix4();
+  const s = new THREE.Vector3();
+  const c = new THREE.Color();
+  let k = 0;
+  return {
+    mesh,
+    add(pos, quaternion, size, color, shade = 1) {
+      if (k >= max) return;
+      mesh.setMatrixAt(k, m.compose(pos, quaternion, s.setScalar(size)));
+      mesh.setColorAt(k++, c.set(color).multiplyScalar(shade));
+    },
+    done() {
+      mesh.count = k;
+      mesh.visible = k > 0;
+      k = 0;
+      if (!mesh.visible) return;
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceColor.needsUpdate = true;
+    },
+  };
+}
+
+/**
+ * Puffs of wadding (dust, smoke, splashes) and, with `additive`, bright paper stars (sparks).
+ * emit({ pos, vel, spread, color, size, grow, life, gravity, drag, count, additive, opacity })
+ */
+export function makeParticles(scene, { max = 220 } = {}) {
+  const { wool, star } = getShapes();
+  const puffs = flock(scene, wool, new THREE.MeshStandardMaterial({ roughness: 1, emissive: '#ffffff', emissiveIntensity: 0.05 }), max);
+  puffs.mesh.receiveShadow = true;
+  const stars = flock(scene, star, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), max);
+  const live = [];
+  const e = new THREE.Euler();
+  const q = new THREE.Quaternion();
+  const rnd = (k) => (Math.random() - 0.5) * k;
+  return {
+    emit({ pos, vel = { x: 0, y: 0, z: 0 }, spread = 1, color = '#ffffff', size = 0.5, grow = 1, life = 0.8, gravity = 0, drag = 1.5, count = 1, additive = false, opacity = 1 }) {
+      for (let i = 0; i < count; i++) {
+        if (live.length >= max) live.shift();
+        live.push({
+          p: new THREE.Vector3(pos.x + rnd(0.2), pos.y + rnd(0.2), pos.z + rnd(0.2)),
+          v: new THREE.Vector3(vel.x + rnd(2) * spread, vel.y + rnd(2) * spread, vel.z + rnd(2) * spread),
+          r: [Math.random() * 6, Math.random() * 6, Math.random() * 6],
+          w: rnd(additive ? 14 : 2.4),
+          // thin smoke is a smaller lump
+          size: size * (0.7 + Math.random() * 0.6) * (additive ? 0.9 : 0.42 + 0.36 * opacity),
+          c: color, grow, life, age: 0, gravity, drag, additive,
+          shade: additive ? 1 : 0.86 + Math.random() * 0.28, // (so that a cloud of them doesn't melt into one lump)
+        });
+      }
+    },
+    update(dt) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const s = live[i];
+        s.age += dt;
+        if (s.age >= s.life) {
+          live.splice(i, 1);
+          continue;
+        }
+        s.v.y -= s.gravity * dt;
+        s.v.multiplyScalar(Math.exp(-s.drag * dt));
+        s.p.addScaledVector(s.v, dt);
+        s.r[0] += s.w * dt;
+        s.r[2] += s.w * dt * 0.7;
+        const k = s.age / s.life;
+        // it swells up, and shrinks away at the end
+        const size = s.size * (1 + (s.grow - 1) * Math.sqrt(k)) * Math.min(1, s.age * 14) * (k > 0.55 ? Math.max(0, 1 - ((k - 0.55) / 0.45) ** 2) : 1);
+        (s.additive ? stars : puffs).add(s.p, q.setFromEuler(e.set(...s.r)), size, s.c, s.shade);
+      }
+      puffs.done();
+      stars.done();
+    },
+  };
+}
+
+/** Fluttering confetti. burst(pos, colors, count, power). */
+export function makeConfetti(scene, max = 260) {
+  const paper = flock(scene, getShapes().bit, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.8, emissive: '#ffffff', emissiveIntensity: 0.04 }), max);
+  const bits = [];
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  return {
+    burst(pos, colors = [palette.gold[400], palette.ivory, palette.brand[500]], count = 80, power = 7) {
+      for (let i = 0; i < count; i++) {
+        if (bits.length >= max) bits.shift();
+        const a = Math.random() * Math.PI * 2;
+        const up = 0.6 + Math.random() * 0.8;
+        bits.push({
+          p: new THREE.Vector3(pos.x, pos.y, pos.z),
+          v: new THREE.Vector3(Math.cos(a) * power * 0.5 * Math.random(), power * up, Math.sin(a) * power * 0.5 * Math.random()),
+          r: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+          w: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+          c: colors[i % colors.length],
+          life: 3 + Math.random() * 1.5,
+        });
+      }
+    },
+    update(dt) {
+      for (let i = bits.length - 1; i >= 0; i--) {
+        const b = bits[i];
+        b.life -= dt;
+        if (b.life <= 0) {
+          bits.splice(i, 1);
+          continue;
+        }
+        b.v.y -= 9 * dt;
+        b.v.multiplyScalar(Math.exp(-2.2 * dt));
+        if (b.v.y < -1.6) b.v.y = -1.6; // flutter down
+        b.p.addScaledVector(b.v, dt);
+        b.p.x += Math.sin(b.life * 5 + i) * dt * 0.6;
+        b.r.addScaledVector(b.w, dt);
+        paper.add(b.p, q.setFromEuler(e.set(b.r.x, b.r.y, b.r.z)), Math.min(1, b.life * 2), b.c);
+      }
+      paper.done();
+    },
+  };
+}
+
+/** Little words that rise and vanish: pop('+3', position, color). */
+export function makePops(scene) {
+  const made = new Map();
+  const live = [];
+  const texture = (text, color) => {
+    const key = text + color;
+    if (!made.has(key)) {
+      const c = document.createElement('canvas');
+      c.width = 192;
+      c.height = 112;
+      const g = c.getContext('2d');
+      g.font = 'italic 800 84px Saira, system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = 18;
+      g.strokeStyle = '#2a1a16';
+      g.strokeText(text, 92, 60, 170);
+      g.fillStyle = color;
+      g.fillText(text, 92, 60, 170);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      made.set(key, t);
+    }
+    return made.get(key);
+  };
+  return {
+    pop(text, pos, color = '#ffd35c', size = 1) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(text, color), depthTest: false, transparent: true }));
+      s.userData.tag = true;
+      s.renderOrder = 12;
+      s.position.set(pos.x, pos.y, pos.z);
+      scene.add(s);
+      live.push({ s, t: 0, y: pos.y, size });
+    },
+    update(dt) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const p = live[i];
+        p.t += dt / 0.95;
+        if (p.t >= 1) {
+          scene.remove(p.s);
+          live.splice(i, 1);
+          continue;
+        }
+        const k = p.t < 0.18 ? p.t / 0.18 : p.t > 0.75 ? (1 - p.t) / 0.25 : 1;
+        p.s.position.y = p.y + 1.7 * (1 - (1 - p.t) ** 3);
+        p.s.scale.set(1.9 * k * p.size, 1.1 * k * p.size, 1);
+      }
+    },
+  };
+}

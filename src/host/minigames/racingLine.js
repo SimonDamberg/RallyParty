@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, addGrass, textSign } from './common.js';
+import { rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
-import { Arena } from './arena.js';
+import { CARD, KIND, makeSet } from '../world/model/stage.js';
+import { rng } from '../world/nye/util.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -226,22 +227,21 @@ class RacingLine {
     this.k = -1;
     this.phase = 'intro';
     this.players = ctx.players.map((p) => ({ p, points: 0, total: 0, line: null, res: null, wins: 0, dnf: 0 }));
-    const { scene, camera, lights } = makeScene({ shadowSize: 40 });
+    const { scene, camera, stage } = makeSet({ sim: ctx.sim });
     this.scene = scene;
     this.camera = camera;
-    lights.sun.position.set(-20, 40, 10);
-    if (!ctx.sim) {
-      addGrass(scene);
-      dressCircuit(scene);
-    }
-    this.set = new THREE.Group();
-    scene.add(this.set);
+    this.stage = stage;
+    stage.finish();
+    if (!ctx.sim) this.buildPlans();
+    this.layer = new THREE.Group(); // the cars and the lines of the corner on show
+    scene.add(this.layer);
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 200 });
     this.ghosts = [];
-    // The whole 64 m square fits between the side panels, start gate clear of the HUD
-    camera.position.set(0, 79, 33.2);
-    camera.lookAt(0, 0, 0.5);
+    // The whole 64 m square fits between the side panels, both gates clear of the HUD
+    camera.position.set(0, 83, 34.8);
+    camera.lookAt(0, 0, 1);
+    if (!ctx.sim) stage.put(this.corners[0].set);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
 
@@ -249,67 +249,99 @@ class RacingLine {
     return this.corners[this.k];
   }
 
-  buildSet(corner) {
-    for (const o of [...this.set.children]) this.set.remove(o);
-    this.ghosts = [];
-    this.setArena?.drop();
-    if (this.ctx.sim) return;
-    this.setArena = dressCorner(this.scene, this.set, corner);
-    const strip = (a, b, color, y) => {
-      const pos = [];
-      for (let i = 0; i < a.length - 1; i++) {
-        pos.push(a[i].x, y, a[i].z, b[i].x, y, b[i].z, a[i + 1].x, y, a[i + 1].z);
-        pos.push(b[i].x, y, b[i].z, b[i + 1].x, y, b[i + 1].z, a[i + 1].x, y, a[i + 1].z);
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.computeVertexNormals();
-      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
-      m.receiveShadow = true;
+  /** Every corner on a board of its own, and a pencil for each driver beside it. */
+  buildPlans() {
+    const { stage } = this;
+    const colors = this.players.map((pl) => pl.p.color);
+    for (const corner of this.corners) {
+      const near = (x, z) => corner.centre.reduce((d, c) => Math.min(d, Math.hypot(c.x - x, c.z - z)), 1e9);
+      corner.set = stage.prepare({
+        box: [-64, 64, -52, 40],
+        sun: { size: 46, elev: 52, target: [0, 0, -4] },
+        pool: [0, 0, 62, 48],
+        lens: { near: [0.7, 1], far: [0.7, 1] },
+      }, () => buildPlan(stage, corner, near, colors));
+    }
+    // the pencils scribble until their driver's line is in
+    this.pencils = this.players.map((pl, i) => {
+      const m = stage.solid((p, K) => K.pencil(0, 0, 0, 0, { color: pl.p.color, len: 17, r: 0.95 }), { at: [52, TABLE, Math.max(-11, this.players.length * 4.2 - 27.8) + i * 6.6] }); // (below the standings)
+      m.rotation.y = Math.PI + 0.1 * Math.sin(i * 2.4);
+      m.userData.home = m.position.clone();
       return m;
-    };
-    const off = (s) => corner.centre.map((p, i) => ({ x: p.x + corner.nrm[i].x * s, z: p.z + corner.nrm[i].z * s }));
-    // gravel either side, kerbs, then tarmac
-    this.set.add(strip(off(WIDTH / 2 + 5), off(-WIDTH / 2 - 5), '#c9b48f', 0.02));
-    this.set.add(strip(off(WIDTH / 2 + 0.7), off(-WIDTH / 2 - 0.7), '#e5333f', 0.03));
-    this.set.add(strip(off(WIDTH / 2), off(-WIDTH / 2), '#3c3c42', 0.04));
-    // white kerb stripes
-    for (const side of [1, -1]) {
-      const e = off(side * (WIDTH / 2 + 0.35));
-      for (let i = 0; i < e.length - 3; i += 6) {
-        const seg = strip(off(side * (WIDTH / 2 + 0.7)).slice(i, i + 3), off(side * WIDTH / 2).slice(i, i + 3), '#f4f1ec', 0.035);
-        this.set.add(seg);
+    });
+    // a stitch of thread, for lines that are not driven
+    this.stitch = stage.stamp((p) => {
+      p.ink('#ffffff', { gloss: 0.3 }).tube([[0, 0, -0.62], [0, 0.1, -0.4], [0, 0.14, 0], [0, 0.1, 0.4], [0, 0, 0.62]], (u) => 0.23 * Math.sqrt(Math.max(0.12, 1 - (2 * u - 1) ** 4)), 7);
+    });
+  }
+
+  buildSet(corner) {
+    this.layer.clear();
+    this.ghosts = [];
+    this.ideal = null;
+    this.stage.put(corner.set);
+  }
+
+  /** A length of wool along the points, which can be laid out bit by bit: lay(0..1). */
+  wool(points, color) {
+    const N = points.length;
+    const S = 7;
+    const pos = new Float32Array(N * S * 3);
+    const nrm = new Float32Array(N * S * 3);
+    const index = [];
+    for (let i = 0; i < N; i++) {
+      const a = points[Math.max(0, i - 1)];
+      const b = points[Math.min(N - 1, i + 1)];
+      const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const [sx, sz] = [-(b.z - a.z) / l, (b.x - a.x) / l];
+      for (let k = 0; k < S; k++) {
+        const w = (k / S) * Math.PI * 2;
+        const r = 0.3 * (1 + 0.16 * Math.cos(w * 2 + i * 1.15)); // two strands, twisted
+        const [c, u] = [Math.cos(w), Math.sin(w)];
+        pos.set([points[i].x + sx * c * r, 0.3 + u * r, points[i].z + sz * c * r], (i * S + k) * 3);
+        nrm.set([sx * c, u, sz * c], (i * S + k) * 3);
+        if (i) {
+          const [p, q] = [(i - 1) * S + k, (i - 1) * S + ((k + 1) % S)];
+          index.push(p, p + S, q, q, p + S, q + S);
+        }
       }
     }
-    const gate = (i, color, text) => {
-      const a = corner.left[i];
-      const b = corner.right[i];
-      const m = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(a.x - b.x, a.z - b.z), 0.05, 0.6), new THREE.MeshBasicMaterial({ color }));
-      m.position.set((a.x + b.x) / 2, 0.06, (a.z + b.z) / 2);
-      m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-      this.set.add(m);
-      const s = textSign(text, { w: 6, h: 1.5, bg: color, fg: color === '#f4f1ec' ? '#151112' : '#fff', px: 512 });
-      s.rotation.x = -Math.PI / 2;
-      const c = corner.centre;
-      const j = i === 0 ? 1 : c.length - 2;
-      const dx = c[i].x - c[j].x;
-      const dz = c[i].z - c[j].z;
-      const l = Math.hypot(dx, dz) || 1;
-      s.position.set(c[i].x + (dx / l) * 3, 0.08, c[i].z + (dz / l) * 3);
-      this.set.add(s);
-    };
-    gate(0, palette.flag.green, 'START');
-    gate(corner.centre.length - 1, '#f4f1ec', 'FINISH');
-    // tyre stacks on the outside of the apex
-    const tyreMat = new THREE.MeshStandardMaterial({ color: '#1c1b1f', roughness: 0.8 });
-    for (let i = 10; i < corner.centre.length - 10; i += 14) {
-      for (const side of [1, -1]) {
-        const p = off(side * (WIDTH / 2 + 6))[i];
-        const ty = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.9, 12), tyreMat);
-        ty.position.set(p.x, 0.45, p.z);
-        this.set.add(ty);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    geo.setIndex(index);
+    geo.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(geo, this.stage.surface({ color }, { aux: false }));
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.userData.lay = (f) => geo.setDrawRange(0, Math.round(f * (N - 1)) * S * 6);
+    this.layer.add(mesh);
+    return mesh;
+  }
+
+  /** The points as stitches; show(n) shows the first n of them. */
+  stitches(points, color, step) {
+    const at = [];
+    let next = step / 2;
+    let run = 0;
+    for (let i = 1; i < points.length; i++) {
+      const [a, b] = [points[i - 1], points[i]];
+      const l = Math.hypot(b.x - a.x, b.z - a.z);
+      for (; l && next <= run + l; next += step) {
+        const u = (next - run) / l;
+        at.push([a.x + (b.x - a.x) * u, a.z + (b.z - a.z) * u, Math.atan2(b.x - a.x, b.z - a.z)]);
       }
+      run += l;
     }
+    const many = this.stage.many(this.stitch, Math.max(1, at.length), { parent: this.layer });
+    const o = new THREE.Object3D();
+    at.forEach(([x, z, ry], i) => {
+      o.position.set(x, 0.14, z);
+      o.rotation.y = ry;
+      many.set(i, o, color);
+    });
+    many.done(0);
+    return { count: at.length, show: (n) => many.done(Math.min(at.length, Math.max(0, Math.round(n)))) };
   }
 
   // ------------------------------------------------------------------ phones
@@ -431,30 +463,19 @@ class RacingLine {
     this.ghosts = this.players.map((pl) => {
       const car = createCar(pl.p, { label: true, labelScale: 2.2 });
       car.scale.setScalar(1.6);
-      this.set.add(car);
-      let line = null;
-      if (pl.res && pl.res.pts && pl.res.pts.length) {
-        const pos = pl.res.pts.map((p) => new THREE.Vector3(p.x, 0.12, p.z));
-        line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pos), new THREE.LineBasicMaterial({ color: pl.p.color, transparent: true, opacity: 0.85 }));
-        this.set.add(line);
-      } else if (pl.line) {
-        const pos = pl.line.map((p) => new THREE.Vector3(p.x, 0.12, p.z));
-        line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pos), new THREE.LineDashedMaterial({ color: pl.p.color, dashSize: 1, gapSize: 1 }));
-        line.computeLineDistances();
-        this.set.add(line);
-      }
+      this.layer.add(car);
       car.visible = !pl.res.dnf;
-      return { pl, car, done: false };
+      // each car unrolls its line in wool behind it; a line that never got there is only basted on
+      const wool = pl.res.pts?.length ? this.wool(pl.res.pts, pl.p.color) : null;
+      if (!wool && pl.line) this.stitches(pl.line, pl.p.color, 2).show(1e6);
+      return { pl, car, wool, done: false };
     });
   }
 
   showIdeal() {
     if (this.ctx.sim) return;
     const c = this.corner;
-    const pts = lineFromOffsets(c, c.ideal.offs).map((p) => new THREE.Vector3(p.x, 0.14, p.z));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: palette.gold[300], dashSize: 0.8, gapSize: 0.6 }));
-    line.computeLineDistances();
-    this.set.add(line);
+    this.ideal = { ...this.stitches(lineFromOffsets(c, c.ideal.offs), '#ffc93c', 1.75), t: 0 };
   }
 
   hud() {
@@ -473,7 +494,7 @@ class RacingLine {
           const v = !r ? '' : r.dnf ? r.why : fin || this.phase === 'result' ? `${r.time.toFixed(2)}s${r.off > 0.05 ? ' · gravel!' : ''}` : '…';
           return `<span class="mg-score" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${v}${this.phase === 'result' && r?.score ? ` <em>+${r.score}</em>` : ''}</b></span>`;
         })
-        .join('')}</div>${this.phase === 'result' ? `<div class="mg-note">Gold dashes: the ideal line (${c.ideal.time.toFixed(2)}s)</div>` : ''}`;
+        .join('')}</div>${this.phase === 'result' ? `<div class="mg-note">Gold stitches: the ideal line (${c.ideal.time.toFixed(2)}s)</div>` : ''}`;
     }
     // Side panels: the track square owns the middle of the screen
     this.ctx.hud.mg(`
@@ -507,17 +528,26 @@ class RacingLine {
       const f = r.cum[hi] > r.cum[lo] ? (tt - r.cum[lo]) / (r.cum[hi] - r.cum[lo]) : 0;
       const a = r.pts[lo];
       const b = r.pts[hi];
-      g.car.position.set(a.x + (b.x - a.x) * f, 0, a.z + (b.z - a.z) * f);
+      g.car.position.set(a.x + (b.x - a.x) * f, 0.05, a.z + (b.z - a.z) * f);
+      g.wool?.userData.lay((lo + f) / (r.pts.length - 1));
       g.car.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
       const moving = tt < r.time;
       if (g.car.userData.state) g.car.userData.state.moving = moving ? Math.min(1, (r.v?.[lo] ?? 20) / 25) : 0;
       g.car.userData.tick?.(dt, t);
-      if (moving && r.v && r.v[lo] < this.T.vGravel + 0.5 && Math.random() < dt * 20) this.fx.emit({ pos: { x: g.car.position.x, y: 0.3, z: g.car.position.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 1.4, color: '#c9b48f', size: 0.9, grow: 2, life: 0.7 });
+      if (moving && r.v && r.v[lo] < this.T.vGravel + 0.5 && Math.random() < dt * 20) this.fx.emit({ pos: { x: g.car.position.x, y: 0.3, z: g.car.position.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 1.4, color: '#dcbd8c', size: 0.9, grow: 2, life: 0.7 });
       if (!moving && !g.done) {
         g.done = true;
         if (r.place === 0) this.confetti.burst(g.car.position.clone().setY(2), [g.pl.p.color, palette.gold[400], palette.ivory], 50);
       }
     }
+    if (this.ideal && this.ideal.t < 1) this.ideal.show((this.ideal.t += dt / 1.4) * this.ideal.count);
+    this.pencils?.forEach((m, i) => {
+      const { home } = m.userData;
+      const busy = this.phase === 'draw' && !this.players[i].line;
+      const k = (m.userData.k = (m.userData.k ?? 0) + ((busy ? 1 : 0) - (m.userData.k ?? 0)) * Math.min(1, dt * 7));
+      m.position.set(home.x - k * 2.4 + k * Math.sin(t * 7 + i * 2) * 0.6, home.y + k * 0.7, home.z + k * Math.sin(t * 11 + i) * 0.5);
+      m.rotation.y = Math.PI + 0.1 * Math.sin(i * 2.4) + k * Math.sin(t * 9 + i * 3) * 0.09;
+    });
     this.confetti.update(dt);
     this.fx.update(dt);
   }
@@ -535,36 +565,128 @@ class RacingLine {
   }
 }
 
-/**
- * The circuit around the 64 m square, seen from the helicopter: the pit building, a grandstand
- * and team tents along the top, farmland, a pond and woods down the sides.
- */
-function dressCircuit(scene) {
-  const A = new Arena(scene, { seed: 17 });
-  const H = BOX / 2 + 3;
-  A.keep(0, 0, 0);
-  const outside = (x, z, r) => Math.abs(x) > H + r || Math.abs(z) > H + r;
-  A.pitBuilding(-17, -H - 1.5, 0, 1, { len: 30, h: 4.6 });
-  A.stand(14, -H - 1.5, 0, 1, 18);
-  A.tent(31, -H - 3, -0.3, 1, { w: 4.4, d: 4 }).tent(37, -H - 6, -0.6, 1, { w: 4, d: 3.6, color: '#4b86c7' });
-  A.flag(1.5, -H - 1).flag(-34, -H - 1.5, { color: '#f0c34a' }).flag(25, -H - 1, { color: '#4b86c7' });
-  // farmland and woods down the sides
-  A.field(-52, -16, 0.1, { w: 14, d: 22 }).field(-50, 12, -0.08, { w: 12, d: 18, crop: '#e6c35c' });
-  A.barn(-46, 32, 1, -1).silo(-40, 30).haybale(-44, -2).haybale(-41.5, -5);
-  for (const [x, z] of [[-57, 3], [-55, 6], [-59, 8]]) A.sheep(x, z);
-  A.pond(50, 8, { rx: 7, rz: 5 }).windmill(47, -18, -1, 1);
-  A.scatter({ x0: -95, x1: 95, z0: -80, z1: 60, density: 1.1, flowers: 30, free: outside });
-  A.done();
-}
+const TABLE = -3.4; // the table the board lies on
 
-/** Trees, bushes and flowers in the square, well clear of this corner's gravel. */
-function dressCorner(scene, set, corner) {
-  const A = new Arena(scene, { seed: corner.centre.length + 3, root: set });
-  const pts = corner.centre.filter((_, i) => i % 3 === 0);
-  const clear = WIDTH / 2 + 8.5;
-  const far = (x, z, r) => pts.every((p) => (p.x - x) ** 2 + (p.z - z) ** 2 > (clear + r) ** 2);
-  A.scatter({ x0: -BOX / 2 + 1.5, x1: BOX / 2 - 1.5, z0: -BOX / 2 + 1.5, z1: BOX / 2 - 1.5, density: 0.9, mix: [0.45, 0.4, 0.15], flowers: 24, free: far });
-  return A.done();
+/** A corner of a circuit on the model maker's board: card, cork and painted kerbs in a snowy village. */
+function buildPlan(S, corner, near, colors) {
+  const { kit: K, pen: p, C } = S;
+  const { centre, nrm, left, right } = corner;
+  const N = centre.length;
+  const E = WIDTH / 2;
+  S.table(TABLE, 130);
+  S.base([-37, 37, -56, 35.2], { low: TABLE, frame: 2.4, top: 0.9 });
+
+  // Gravel of cork, tarmac of card. In a tight corner an edge that far out would fold over itself:
+  // every strip stops where it comes nearer to another bit of the road.
+  const along = Array.from({ length: N }, (_, i) => i);
+  const beside = (i, o) => [centre[i].x + nrm[i].x * o, centre[i].z + nrm[i].z * o];
+  const [room, roomR] = [1, -1].map((s) => along.map((i) => {
+    const clear = (o) => near(...beside(i, s * o)) > o - 0.05;
+    let [a, b] = [0, E + 5.2];
+    if (clear(b)) return b;
+    for (let k = 0; k < 8; k++) {
+      const m = (a + b) / 2;
+      if (clear(m)) a = m;
+      else b = m;
+    }
+    return a;
+  }));
+  const reach = (i, o) => (o > 0 ? Math.min(o, room[i]) : -Math.min(-o, roomR[i]));
+  const strip = (a, b, y, color, o, list = along) => p.ink(color, o).sheet(list, [0, 1], (i, v) => {
+    const [x, z] = beside(i, reach(i, v ? b : a));
+    return [x, y, z];
+  });
+  strip(E + 5.15, -E - 5.15, 0.015, '#a98455');
+  strip(E + 5, -E - 5, 0.03, '#dcbd8c', { kind: KIND.cookie });
+  strip(E, -E, 0.06, C.track, { kind: KIND.print });
+  for (const s of [-1, 1]) strip(s * (E - 0.45) + 0.1, s * (E - 0.45) - 0.1, 0.075, CARD, {}, along.filter((i) => Math.abs(reach(i, s * E)) > E - 0.36));
+  // the kerbs, in blocks: one every metre and a half along the edge, but none across a sharp corner
+  for (const s of [-1, 1]) {
+    const O = E + 0.42;
+    const line = along.filter((i) => Math.abs(reach(i, s * O)) > O - 0.01).map((i) => beside(i, s * O));
+    const far = [0];
+    for (let i = 1; i < line.length; i++) far.push(far[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+    let i = 1;
+    const at = (d) => {
+      while (i < line.length - 1 && far[i] < d) i++;
+      while (i > 1 && far[i - 1] > d) i--;
+      const t = (d - far[i - 1]) / (far[i] - far[i - 1] || 1);
+      return [0, 1].map((k) => line[i - 1][k] + (line[i][k] - line[i - 1][k]) * t);
+    };
+    for (let d = 1, k = 0; d < far.at(-1) - 1; d += 1.5, k++) {
+      const [a, b] = [at(d - 0.72), at(d + 0.72)];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1.34) continue;
+      const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (near(x, z) < E + 0.3) continue;
+      p.at(x, 0, z, Math.atan2(a[1] - b[1], b[0] - a[0]), () => K.block(1.44, 0.26, 0.84, k % 2 ? CARD : C.brand, { bevel: 0.05, gloss: 0.4 }));
+    }
+  }
+  for (let i = 8; i < N - 8; i += 7) for (const s of [-1, 1]) {
+    const [x, z] = [centre[i].x + nrm[i].x * s * (E + 6.1), centre[i].z + nrm[i].z * s * (E + 6.1)];
+    if (near(x, z) > E + 5.9 && Math.abs(x) < 36) K.tyres(x, z, { n: 2, s: 1.15, colors: i % 2 ? ['#312c2e'] : ['#312c2e', C.brand] });
+  }
+  // the gates, and their names on boards that lie beyond them
+  for (const [i, j, text, bg] of [[0, 1, 'START', '#1f7a45'], [N - 1, N - 2, 'FINISH', C.brand]]) {
+    const [a, b, c] = [left[i], right[i], centre[i]];
+    p.at(c.x, 0, c.z, -Math.atan2(b.z - a.z, b.x - a.x), () => {
+      if (i) K.chequers(-E, E, -0.75, 0.75, { size: 0.75, y: 0.08 });
+      else p.ink('#2f9a5a', { gloss: 0.3 }).quad([-E, 0.08, 0.6], [E, 0.08, 0.6], [E, 0.08, -0.6], [-E, 0.08, -0.6]);
+      for (const s of [-1, 1]) K.pole(s * (E + 1.5), 0, i ? 2.4 : 4.4, { r: 0.22, color: i ? C.brand : '#2f9a5a', bead: C.gold });
+      if (!i) K.bunting([-E - 1.5, 4.2, 0], [E + 1.5, 4.2, 0], { sag: 0.5, size: 0.8 }); // (at the far end it would hang over the sign)
+    });
+    const l = Math.hypot(c.x - centre[j].x, c.z - centre[j].z) || 1;
+    const sign = S.sign(text, { w: 7.4, h: 1.9, bg, glow: 0.3 });
+    sign.rotation.x = -Math.PI / 2;
+    sign.position.set(c.x + ((c.x - centre[j].x) / l) * 2.6, 0.2, c.z + ((c.z - centre[j].z) / l) * 2.6);
+    S.scene.add(sign);
+  }
+
+  // the village: houses, a crowd, trees, wherever the corner leaves room
+  const R = rng(N * 3 + 5);
+  const taken = [];
+  const free = (x, z, r) => near(x, z) > E + 5.6 + r && taken.every(([a, b, c]) => Math.hypot(a - x, b - z) > r + c);
+  const scatter = (n, r, [x0, x1, z0, z1], draw) => {
+    for (let k = 0, i = 0; k < 500 && i < n; k++) {
+      const [x, z] = [x0 + R() * (x1 - x0), z0 + R() * (z1 - z0)];
+      if (!free(x, z, r)) continue;
+      taken.push([x, z, r]);
+      draw(x, z, i++);
+    }
+  };
+  const all = [-33, 33, -31, 32];
+  taken.push([0, -40, 0]);
+  K.grandstand(13, -36.5, 0, 17);
+  K.street([-36, -38], [2, -38], { seed: N, detail: 1 });
+  K.street([24, -39], [36, -39], { seed: N + 4, detail: 1 });
+  scatter(8, 4.6, all, (x, z, i) => {
+    const to = centre.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b));
+    p.at(x, 0, z, { s: 1.35, ry: Math.round(Math.atan2(to.x - x, to.z - z) / 0.785) * 0.785 }, () => K.cottage(0, 0, 0, { w: 4.6 + R(), d: 3.8, floors: 1 + (i % 2), hue: i + N, seed: N + i, detail: 1, roof: i % 3 ? 'gable' : 'front' }));
+    K.dot(4.4, 0.5, x, z);
+    K.shine(x, 2, z, { r: 9, power: 0.35 });
+  });
+  scatter(1, 6, all, (x, z) => {
+    // a pond to skate on
+    p.ink('#b9d9e2', { gloss: 0.7 }).at(x, 0.02, z, 0, (g) => g.disc(5, 40, { sz: 0.8 }));
+    K.drift(x - 4.4, z + 2, { rx: 1.6, rz: 0.9, h: 0.5 });
+    K.crowd(x, z, { n: 7, spread: 3.2, s: 1.3, lod: 1 });
+  });
+  scatter(5, 2.6, all, (x, z) => K.crowd(x, z, { n: 9, spread: 2.2, s: 1.35, wave: 0.4, lod: 1 }));
+  scatter(2, 3, all, (x, z, i) => p.at(x, 0, z, { s: 1.4 }, () => K.tent(0, 0, R() * 6, { w: 4, d: 3, colors: [i ? '#2f6f86' : C.brand, CARD] })));
+  scatter(5, 1.2, all, (x, z) => {
+    p.at(x, 0, z, { s: 1.5 }, () => K.lamp(0, 0, 3.4, 0.6));
+  });
+  K.forest([-36, 36, -34, 34], 74, { s: [1.2, 2.5], seed: N, free: (x, z) => free(x, z, 1.6) });
+
+  // the table round it: what the plan was made with, and the wool for the lines
+  p.at(-50, TABLE, 14, 0, () => {
+    K.ruler(6.4, 0, -6, Math.PI / 2, { len: 58, w: 3.6 });
+    p.at(-1.6, 0, -2.6, { s: 3 }, () => K.scissors(0, 0, 0, 1.9));
+    p.at(-9.6, 0, 7, { s: 2.4 }, () => K.glue(0, 0, 0, { ry: 0.4 }));
+  });
+  p.at(-52, TABLE, -22, { s: 2.8 }, () => K.paintPot(0, 0, 0, C.brand, { s: 1 }));
+  p.at(54, TABLE, -25, { s: 3.2 }, () => K.mug(0, 0, 0, { ry: 0.5 }));
+  p.at(45.5, TABLE, 34, { s: 2.6 }, () => K.tape(0, 0, 0, C.gold));
+  colors.forEach((color, i) => p.at(-46.4 - (i % 3) * 5.4, TABLE, 22 + Math.floor(i / 3) * 7.2, { s: 2.7 }, () => K.spool(0, 0, 0, color, { lying: true, ry: 0.2 + i * 0.3 })));
 }
 
 const CORNER_EMPTY = { outer: [[0.4, 1], [0.4, 0]], inner: [[0.6, 1], [0.6, 0]], start: [[0.4, 1], [0.6, 1]], finish: [[0.4, 0], [0.6, 0]] };

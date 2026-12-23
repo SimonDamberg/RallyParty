@@ -109,6 +109,7 @@ export class Engine {
     // Image-based lighting so paint, chrome and gold get real reflections.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this._rooms = new Map(); // baked surroundings that scenes share (see applyPost)
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.1, 500);
@@ -275,9 +276,15 @@ export class Engine {
     const env = scene.userData.envScene;
     if (env && scene.userData._envBaked !== scene.userData.envVersion) {
       scene.userData._envBaked = scene.userData.envVersion;
-      scene.environment?.dispose?.();
-      scene.environment = this._pmrem.fromScene(env, 0).texture;
-      scene.userData.envTexture = scene.environment;
+      if (typeof env === 'function') {
+        // a room that many scenes share: baked once, and kept
+        if (!this._rooms.has(env)) this._rooms.set(env, this._pmrem.fromScene(env(), 0).texture);
+        scene.environment = this._rooms.get(env);
+      } else {
+        scene.environment?.dispose?.();
+        scene.environment = this._pmrem.fromScene(env, 0).texture;
+        scene.userData.envTexture = scene.environment;
+      }
     }
     if (post.envIntensity != null) scene.environmentIntensity = post.envIntensity;
   }
@@ -429,8 +436,8 @@ export function addSky(
 }
 
 /**
- * Free the GPU memory of a scene we no longer show: its geometry, textures, instance buffers
- * and baked environment. Anything shared with another scene is simply uploaded again when
+ * Free the GPU memory of a scene we no longer show: its geometry, textures, shadow maps, instance
+ * buffers and baked environment. Anything shared with another scene is simply uploaded again when
  * that scene next draws it. Pass `materials: false` to keep the materials (and so their
  * shader programs, which the board shares with the minigames) alive.
  */
@@ -444,7 +451,7 @@ export function disposeScene(scene, { materials = true } = {}) {
   };
   scene.traverse((o) => {
     free(o.geometry);
-    if (o.isInstancedMesh) free(o);
+    if (o.isInstancedMesh || o.isLight) free(o); // (a lamp's shadow map is the biggest thing it has)
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (!m) continue;
       for (const v of Object.values(m)) if (v?.isTexture) free(v);
@@ -454,6 +461,7 @@ export function disposeScene(scene, { materials = true } = {}) {
   });
   if (scene.background?.isTexture) free(scene.background);
   free(scene.userData.envTexture);
+  free(scene.userData.stage);
 }
 
 export function lerp(a, b, t) {

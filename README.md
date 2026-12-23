@@ -6,9 +6,9 @@ everyone else drives from their **phone**. No app install, no accounts.
 - A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with
   hairpins, esses and infield loops, plus a **pit-lane shortcut** you can choose at the fork.
   Grandstands, start lights, tyre smoke and real-time shadows
-- **Seven worlds to race in**, picked in the lobby. The first four are **clay maps**: everything,
-  from the track and the spaces to the cars, Anna and the dice, looks hand-made from modelling
-  clay, and each has its own circuit shape:
+- **Seven worlds to race in**, picked in the lobby. Three are **clay maps**: everything, from the
+  track and the spaces to the cars, Anna and the dice, looks hand-made from modelling clay, and
+  each has its own circuit shape:
   - **Meadow** (the default): a farm island floating in the sky, with a red barn, a silo, a
     windmill, haybales, a duck pond, a sheep paddock, orchards, hot-air balloons and little
     islands drifting by. An H-shaped circuit with the pit lane down the west side
@@ -18,13 +18,17 @@ everyone else drives from their **phone**. No app install, no accounts.
   - **Frost**: a snowy valley ringed by mountains, with a frozen lake full of penguins, log
     cabins with smoking chimneys, igloos, snowmen, sleds and pine woods. The start is on the back
     straight, there's a zigzag of switchbacks, and the pit lane runs along the front
-  - **Uppsala NYE**: New Year's Eve in Uppsala, at night. The cathedral and its twin spires, the
-    castle on its hill, Gunillaklockan, Fyrisån with stone quays and arched bridges, the Gamla
-    Uppsala mounds, and an old town of lit windows with advent stars and candlesticks. There's a
-    Christmas tree and market on the square, a skating rink with skaters, street lamps with pools
-    of light, and townsfolk with sparklers. A clock tower in the middle counts down to midnight as
-    the rounds go by and strikes twelve on the final round, when the sky fills with fireworks
-    (Anna wears a party hat). A dog-bone circuit: two loops joined by a pinched waist
+- **Uppsala NYE** is a **model town**: New Year's Eve in Uppsala, handmade on a table and seen
+  through a close-up lens. The houses are printed card with their white cut edges showing, the snow
+  is felt, the trees are bottle brushes, the townsfolk are peg dolls, and paper stars hang on
+  threads in front of a painted sky. The cathedral, the castle on its hill, Gunillaklockan, Fyrisån
+  with its bridges and the Gamla Uppsala mounds are all there, with a Christmas market and a
+  skating rink on the square. A clock tower in the middle counts down to midnight as the rounds go
+  by and strikes twelve on the final round, when fireworks of brass wire and painted beads pop up
+  all over the sky (Anna wears a party hat). A dog-bone circuit: two loops joined by a pinched waist
+- The **13 minigames and the podium** are played on sets from the same workshop, whichever map you
+  race on: a harbour of folded paper waves for Turntable Tumble, a hill of stacked card for Hill
+  Climb, a work bench for Livery Code (see [Minigames](#minigames))
 - The other three are the original worlds, which share the classic circuit and keep the glossier
   look with bloom:
   - **Riviera**: a harbour front with a marina of bobbing yachts, pastel houses climbing both
@@ -43,7 +47,8 @@ everyone else drives from their **phone**. No app install, no accounts.
   so they look deliberate up close instead of noisy
 - Every player designs **their own vehicle** in the phone garage: a Formula car, a classic
   camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
-  livery, number and helmet choices
+  livery, number and helmet choices. They are wooden toys: sawn and rounded bodies, wheels turned
+  on a lathe, paper number stickers, luggage on the roof and peg dolls at the wheel
 - **Boten Anna**, the race director, hosts the whole show: a boxy robot with big indigo eyes, a
   keyboard-grille mouth and a red bow tie. She waves from the infield in the lobby, starts the race
   from beside the gantry, comments on rolls, trophies and hazards, explains every minigame,
@@ -58,7 +63,7 @@ everyone else drives from their **phone**. No app install, no accounts.
 - Synthesised music: an original main-menu theme in the lobby, moods for the board, the minigames
   and the podium, and an engine hum while the cars drive
 - 2–6 drivers, four game modes (Quick race, Grand Prix, Endurance, Minigame rush), 13 minigames,
-  all in the clay look and each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
+  each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
 
@@ -174,15 +179,18 @@ a tablet or a phone on its side, the controller is a column on the right.
 
 ### Minigames
 
-Every minigame shares the clay look of the clay maps: `common.js` `makeScene()` sets up the
-clay light and sky, and `clayLook.js` restyles each minigame scene as it plays. Every arena is
-dressed like the main map with the `Arena` kit in `arena.js`: grandstands full of fans (who
-cheer the finish), team tents, flags, tyre stacks, kerbs, banners, the paddock and pit
-buildings, farms, windmills, trees and hills, balloons, mountains and clouds; a basalt lava sea
-for Grid Collapse, islets and boats around the turntable, a paint shop for Livery Code, a
-roadside that scrolls past in Pace Notes. Each arena places them around what its camera sees,
-so nothing hides the play; static props merge into a few draw calls, and the host frees the
-arena's GPU memory when the minigame ends.
+Every minigame is played on a set on the model maker's table, in the same craft as the New Year's
+Eve map: printed card, felt snow, bottle-brush trees, peg dolls, turned and painted wood, brass, a
+painted sky with paper stars on threads, one warm lamp and a close-up lens. `makeSet()` in
+`world/model/stage.js` gives a game its scene. What stands still is drawn with `stage.kit`
+(`world/model/props.js`: grandstands, streets, tents, tyres, hoardings, trees, hills, the tools on
+the table) and ends up in a few draw calls; `finish()` then works out the light and shade on the
+ground. What moves is made with `stage.solid()` and `stage.many()`. Cars, name tags and Anna are
+dressed for the set as they come onto it, and the crowds cheer the finish. Dust, splashes, sparks
+and confetti are wadding and paper (`world/model/effects.js`). When a minigame ends the host frees
+the set's GPU memory.
+
+![All 13 minigames and the podium](docs/minigames.jpg)
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
@@ -276,7 +284,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
 | `&world=bay` | Start in this world (`meadow`, `bay`, `frost`, `nye`, `riviera`, `alpine`, `uppsala`); otherwise the last one picked (Meadow the first time) |
-| `&look=poster` | A proposed look for the New Year's Eve map (with `&world=nye`, also with `?demo`): `film`, `model`, `poster` or `ginger`. Without it the map is the clay one |
+| `&look=poster` | Another look for the New Year's Eve map (with `&world=nye`, also with `?demo`): `film`, `poster`, `ginger` or `clay`. Without it the map is Model Town (`model`) |
 | `?looks` | Flip between those looks live, from the game's cameras: keys 1–5 pick a look, left and right the camera, F sets off fireworks, H hides the buttons. `?looks=poster` opens on one |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
@@ -342,23 +350,23 @@ src/
       meadow.js           clay map: farm island in the sky (layout `meadow`)
       bay.js              clay map: island in the sea (layout `bay`)
       frost.js            clay map: snowy valley in the mountains (layout `frost`)
-      nye.js              clay map: Uppsala on New Year's Eve (layout `nye`): night look, the
-                          countdown clock and fireworks driven by the rounds (`onRound`), Anna's hat
+      nye.js              the New Year's Eve map in clay (`&look=clay`): night look, the countdown
+                          clock and fireworks driven by the rounds (`onRound`), Anna's hat
     world/clay/           the clay look, shared by the clay maps:
       toolkit.js          lumpy geometry, rounded boxes, bump and stripe textures
       kit.js              the clay material (sheen, thumbprint bump), batching per material,
                           clayify()/unclay() to restyle cars, Anna and the dice and back again
       parts.js            clay track and kerbs, spaces, pit lane, start gantry, grandstands, trophy
       props.js            clay trees, houses, farm, seaside and winter props, clouds, mountains
-      uppsala.js          clay Uppsala for the NYE map: cathedral, castle, bell tower, mounds, river
+      uppsala.js          clay Uppsala for its New Year's Eve: cathedral, castle, bell tower, mounds, river
                           with quays and bridges, town houses with lit windows, Christmas tree,
                           market stalls, skating rink, lamps and light pools, countdown clock
       fireworks.js        clay fireworks: rockets, peonies, rings, willows and sparklers as beads in
                           one instanced mesh, with a coloured flash; calm, party and finale modes
       world.js            `ClayWorld`: palette, light, island/sea/valley ground, grandstand spots,
                           and the scenery pass that keeps the track, cameras and Anna clear
-    world/nye/            four proposed looks for the New Year's Eve map (`&look=`, `?looks`): one
-                          town and circuit, drawn four ways
+    world/nye/            the New Year's Eve map: one town and circuit, drawn four ways. The game
+                          uses Model Town; `&look=` and `?looks` show the others
       plan.js             the town plan: streets, squares, rink, market, river, cathedral and its
                           stairs, castle hill, lamps, people, trees and the shape of the snow
       pen.js, kit.js      drawing tools, and everything built with them: town houses with shop fronts,
@@ -366,26 +374,30 @@ src/
       pictures.js, atlas.js  the drawings on them (shop windows, signs, clock faces), packed in one texture
       fields.js           baked maps of the ground's height and lamp light, and the one shader every
                           look paints its materials through (hooks for colour, light, fog and grain)
+      palette.js, focus.js  the town's colours and year; soft shade and sharp name tags under a lens
       town.js             `TownWorld`, the map itself: builds the plan, follows the race (`onRound`) and
                           dresses cars and Anna; a look overrides its palette, light and materials
       show.js             the fireworks: when and where they go up, and the ones made of sparks
       film.js             Blue Hour: a frame from an animated film
-      model.js            Model Town: handmade on a table, seen through a close-up lens (`host/lens.js`)
+      model.js            Model Town, the look the game uses: handmade on a table, seen through a
+                          close-up lens (`host/lens.js`)
       poster.js           Screen Print: a travel poster printed in ten inks
       ginger.js           Gingerbread: the whole town baked and iced
+    world/model/          the workshop behind Model Town, the minigames, the podium and the vehicles:
+      craft.js            the materials: card with cut edges, felt snow, bottle brushes, peg dolls,
+                          beech, painted wood, brass, the table lamp and the painted sky
+      stage.js            `makeSet()`: a scene with a table, a lamp, a lens and a sky to play on
+      props.js            what stands on the sets: roads, tyres, grandstands, tents, streets, trees,
+                          hills of stacked card, trains, boats, and the tools on the table
+      effects.js, pops.js wadding smoke and splashes, paper sparks and confetti; fireworks on wires
+      toys.js             the five vehicles as wooden toys, with their drivers and stickers
     world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
-    world/car.js          builds a player's vehicle (Formula car here, others in vehicles.js), smoke, name tags
-    world/vehicles.js     camper van, classic estate, bicycle and e-scooter, riders with simple IK
+    world/car.js          puts a player's vehicle on the track: wheels, steering, rider, smoke, name tag
     world/textures.js     procedural canvas textures (asphalt, kerbs, pads, banners, facades…)
-    world/podium.js       the championship podium
+    world/podium.js       the prize-giving in the model town's square
     world/anna.js         Boten Anna, the race director, in 3D
-    minigames/            one file per minigame + registry (index.js) + shared helpers/set dressing
+    minigames/            one file per minigame + registry (index.js) + shared helpers (common.js)
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
-    minigames/clayLook.js the clay look for every minigame: light, sky, post-processing, and a pass
-                          that turns each scene's materials (and cars) into clay
-    minigames/arena.js    `Arena`, the set-dressing kit for minigame arenas: grandstands and fans,
-                          tents, flags, tyres, kerbs, banners, pit buildings, farm and country
-                          props, a scatter that keeps the play clear; merged per arena
     lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)
   controller/
     controller.js         the phone UI (garage, roll, quiz, vote, shop, pit wall…): renders the host's "view"
@@ -404,10 +416,10 @@ tools/
 - **Cars:** a car is `{ type, primary, accent, livery, number, tyre, helmet }`. `VEHICLES` in
   `shared/constants.js` lists the vehicle types with the tabs and liveries each one offers. The
   host validates every change (`sanitizeCar`) and keeps paint colours unique.
-- **3D models:** `public/models/` holds the two CC0 vehicle models (classic estate, bicycle)
-  and `kits/`, one GLB per world; see `public/models/CREDITS.md`. The host preloads the
-  vehicles and the chosen world's kit before building the board. The camper van, e-scooter
-  and Formula car are modelled in code.
+- **3D models:** the vehicles are drawn in code (`world/model/toys.js`), and their pictures on the
+  phones and in the standings (`shared/carSvg.js`) from the same measurements. `public/models/kits/`
+  has one GLB of CC0 models each for Riviera and Alpine, which the host loads before building the
+  board; see `public/models/CREDITS.md`.
 - **Reconnects:** each phone gets a player id (kept in session/local storage). If a phone
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
   Drivers who stay offline get their turns played automatically, and votes, bets, the quiz and
@@ -424,10 +436,10 @@ tools/
 
 The host or the first player to join (from the phone garage) picks the world in the lobby.
 A new host starts in Meadow, then remembers the last choice. Switching rebuilds the board and the
-scenery. Each clay map has its own circuit shape, but every circuit has 54 spaces, a fork into a
-6-space pit lane and the same rules, so the game plays the same. The board lab scores all five
-layouts alike: about 91 for 2 drivers, 99 for 3 and 4, and 93 to 98 for 6, where two samples of
-the same layout differ about as much as the layouts do.
+scenery. The clay maps and Uppsala NYE each have their own circuit shape, but every circuit has 54
+spaces, a fork into a 6-space pit lane and the same rules, so the game plays the same. The board
+lab scores all five layouts alike: about 91 for 2 drivers, 99 for 3 and 4, and 93 to 98 for 6,
+where two samples of the same layout differ about as much as the layouts do.
 
 ### Clay maps
 
@@ -442,7 +454,6 @@ switch to one of the other worlds.
 | Meadow | farm island floating in the sky | H shape, clockwise, 374 m; pit lane down the west side skips the west loop |
 | Bay | island in the sea | anticlockwise, 330 m; pier loop on the west, diagonal pit lane across the east |
 | Frost | snowy valley ringed by mountains | start on the back straight, clockwise, 354 m; a zigzag of switchbacks, pit lane along the front |
-| Uppsala NYE | Uppsala at night on New Year's Eve | dog-bone, clockwise, 339 m; two loops joined by a pinched waist, start on the front of the waist, pit lane straight across the back |
 
 **Meadow**
 
@@ -456,15 +467,23 @@ switch to one of the other worlds.
 
 ![Frost: overview and lobby](docs/worlds/frost.jpg)
 
-**Uppsala NYE**
+### Uppsala NYE
 
-The game drives the night: the clock tower shows a quarter to eleven in the lobby and eleven
-when the race starts, then moves on each round until it strikes midnight on the final round.
-Fireworks go up often in the lobby and now and then during the race, in quick volleys at the
-start lights, trophy buys and fan-zone parties, and fill the sky from midnight on. Lit windows, lamps and fireworks glow on their own, without bloom, so the
-map keeps the clay look.
+New Year's Eve in Uppsala as a **model town**: made by hand on a table, lit by one warm lamp and
+photographed through a close-up lens. Built in code with no model files, like the clay maps. The
+circuit (layout `nye`) is a dog-bone, clockwise, 339 m: two loops joined by a pinched waist, with
+the start on the front of the waist and the pit lane straight across the back.
+
+The game drives the night: the clock tower shows a quarter to eleven in the lobby and eleven when
+the race starts, then moves on each round until it strikes midnight on the final round. Fireworks
+go up often in the lobby and now and then during the race, in quick volleys at the start lights,
+trophy buys and fan-zone parties, and fill the sky from midnight on.
 
 ![Uppsala NYE: the midnight finale and the lobby](docs/worlds/nye.jpg)
+
+The same town and circuit can be seen in four other looks, live at `?looks` or in a race with
+`&look=`: Blue Hour (an animated film at dusk), Screen Print (a travel poster in ten inks),
+Gingerbread (baked and iced) and Clay.
 
 ### Riviera, Alpine and Uppsala
 
@@ -600,12 +619,32 @@ in [`docs/improvement-ideas.md`](docs/improvement-ideas.md).
 Create `src/host/minigames/myGame.js`:
 
 ```js
-import { makeScene, rankBy } from './common.js';
+import { rankBy } from './common.js';
+import { createCar } from '../world/car.js';
+import { makeSet } from '../world/model/stage.js';
 
 class MyGame {
-  constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView, float }
-    const { scene, camera } = makeScene();   // race-day sky, sun and shadows
-    this.scene = scene; this.camera = camera; this.ctx = ctx;
+  constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView, float, sim }
+    const board = [-24, 24, -18, 12];                       // x0, x1, z0, z1
+    const { scene, camera, stage } = makeSet({ sim: ctx.sim, box: board, sun: { size: 18 } });
+    Object.assign(this, { ctx, scene, camera, stage });
+    const { kit } = stage;                                  // everything that stands still: see props.js
+    stage.table();
+    stage.base(board, { plate: 'MY GAME' });
+    kit.road(-8, 8, -18, 12);
+    kit.grandstand(-12, -2, Math.PI / 2, 14);
+    kit.street([10, -17], [24, -17]);
+    kit.brush(13, 2, 1.4);
+    stage.sky();
+    stage.finish();                                         // builds it, with light and shade on the ground
+    this.cars = ctx.players.map((p, i) => {
+      const car = createCar(p, { label: true });            // dressed for the set as soon as it is on it
+      car.position.x = (i - (ctx.players.length - 1) / 2) * 3.4;
+      scene.add(car);
+      return car;
+    });
+    camera.position.set(0, 13, 22);
+    camera.lookAt(0, 0, -1);
   }
   view(player) { return { screen: 'mg', controls: 'mash', name: 'My Game' }; } // phone UI
   input(player, msg) { /* msg.t is 'joy' | 'btn' | 'tap' | 'react' */ }
@@ -624,20 +663,20 @@ export default {
 };
 ```
 
-Then add it to `MINIGAMES` in `src/host/minigames/index.js`. Useful helpers in `common.js`:
-`createBodies`/`stepBodies` (joystick-driven cars with bumping), `addSkidpad`, `addGrass`,
-`addKerbRing`, `addTyreWall`, `addBoards`. Build with ordinary `MeshStandardMaterial`s: the
-clay pass in `clayLook.js` gives them the clay finish in place (set
-`material.userData.noClay = true` to opt one out), and textures other than asphalt stay as they
-are. Use `createCar(player)` from `world/car.js` for a
-player's car. Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true`
-skips it. Phone control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a
-labelled button with a cooldown), `mash`, `lights`, and in `controller/pads.js` `flags`,
-`pedals`, `livery`, `pit`, `notes`, `estimate`, `tug` and `draw`. A view with the same
-`controls` and `rev` updates in place; change `rev` to re-render the pad. `ctx.float(pos, html)`
-pops floating text over a 3D point, and `common.js` also has `makeParticles`, `makeConfetti`,
-`makeShake`, `textSign`, `pairTeams` and `chipsHud`. Add a `bot` (and optionally `labState`,
-`labExtra`, `labChecks`, `labGoals`, `tuning`, `tuningRanges`) to tune it in the fun lab.
+Then add it to `MINIGAMES` in `src/host/minigames/index.js`. For what moves, `stage.solid((pen, kit)
+=> …)` draws a thing as its own mesh, `stage.many(draw, count)` draws many of the same, and
+`stage.lamp()` is a lamp that can be switched. With `sim: ctx.sim` the fun lab gets a stand-in set
+that takes every drawing call and draws nothing. Useful helpers in `common.js`:
+`createBodies`/`stepBodies` (joystick-driven cars with bumping), `makeParticles`, `makePops`,
+`makeConfetti`, `makeShake`, `pairTeams` and `chipsHud`; `ctx.float(pos, html)` pops floating text
+over a 3D point.
+
+Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true` skips it. Phone
+control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a labelled button with a
+cooldown), `mash`, `lights`, and in `controller/pads.js` `flags`, `pedals`, `livery`, `pit`,
+`notes`, `estimate`, `tug` and `draw`. A view with the same `controls` and `rev` updates in place;
+change `rev` to re-render the pad. Add a `bot` (and optionally `labState`, `labExtra`, `labChecks`,
+`labGoals`, `tuning`, `tuningRanges`) to tune it in the fun lab.
 
 ## Deploying
 

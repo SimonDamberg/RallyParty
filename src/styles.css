@@ -2891,25 +2891,6 @@ body.pad-mode {
   border: 1px dashed var(--carbon-500);
   animation: hint 0.8s infinite alternate;
 }
-.lv-secret {
-  display: flex;
-  gap: 8px;
-}
-.lv-secret i {
-  width: 54px;
-  height: 54px;
-  border-radius: 10px;
-  background: var(--c);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-style: normal;
-  font-weight: 800;
-  font-size: 24px;
-  color: #fff;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-  animation: padpop 0.3s;
-}
 .pn-dots {
   display: inline-flex;
   gap: 3px;

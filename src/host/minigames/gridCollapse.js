@@ -1,12 +1,8 @@
 import * as THREE from 'three';
-import { makeScene, createBodies, bodyInput, stepBodies, rankBy } from './common.js';
+import { createBodies, bodyInput, makeParticles, makePops, stepBodies, rankBy } from './common.js';
 import { esc } from '../hud.js';
-import { palette } from '../../shared/palette.js';
-import { checkerTexture, glowTexture } from '../world/textures.js';
-import { canvasTexture } from '../world/clay/toolkit.js';
-import { blobs } from '../world/clay/world.js';
-import { Arena } from './arena.js';
-import * as P from '../world/clay/props.js';
+import { noise } from '../world/nye/util.js';
+import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 
 const N = 7;
 const SIZE = 2.6;
@@ -14,127 +10,141 @@ const HALF = (N * SIZE) / 2;
 const DURATION = 50;
 const WARN_TIME = 1.1;
 const GRAVITY = 24;
+const LAVA = -5;
+const TONES = ['#625f68', '#7a7680']; // the painted tops, in turns
+const HEAT = ['#ffd23a', '#f0502a'].map((c) => new THREE.Color(c)); // a slot about to go: yellow, then red
 
-/**
- * The lava sea around the grid: crags of dark basalt (a marshal's flag on one) and smoke
- * rising from vents. Nothing under the grid, where the tiles fall.
- */
-function dress(scene) {
-  const A = new Arena(scene, { seed: 7 });
-  const LAVA = -5;
-  const R = A.R;
-  const tones = ['#4a3b3b', '#57453f', '#3f3434'];
-  // basalt crags: a big boulder with two or three smaller ones huddled round it
-  const crags = [[-15.5, -6, 3.2], [15, -11.5, 2.6], [-17, 7.5, 2.4], [16.5, 4.5, 3], [-6.5, -16.5, 2.2], [8, -18.5, 3.4], [-24, -17, 4], [25, -3, 3.6], [-26, -1, 2.6], [21, -22, 2.8], [-28, -24, 3.4], [30, -18, 3], [-21, 13, 2.4], [22, 12, 2.2], [-12, -25, 2.6], [12, -28, 3.2], [-32, 6, 2.8], [33, 8, 2.6]];
-  A.lifted(LAVA, () => {
-    for (const [x, z, r] of crags) {
-      A.rock(x, z, { s: r * 0.62, color: P.pick(R, tones), sink: 0.2 });
-      for (let k = 0; k < (r > 3 ? 3 : 2); k++) {
-        const a = R() * Math.PI * 2;
-        A.rock(x + Math.cos(a) * r * 0.62, z + Math.sin(a) * r * 0.5, { s: r * (0.26 + R() * 0.14), color: P.pick(R, tones), sink: 0.2 });
-      }
-    }
+/** A wooden crate with a lava pit in it: papier-mâché crags, two volcanoes, and people watching from the rim. */
+function buildPit(S) {
+  const { pen: p, kit: K, C } = S;
+  const [X, Z0, Z1, FLOOR] = [18.6, -15.4, 12.6, LAVA - 1.1];
+  S.table(FLOOR - 0.6);
+  const wood = { kind: KIND.wood, gloss: 0.25, bevel: 0.1 };
+  const wall = (w, d, x, z) => {
+    K.block(w, 6.1, d, C.frameWood, { x, z, y: FLOOR - 0.6, ...wood });
+    K.block(w + 0.3, 0.42, d + 0.3, C.wood, { x, z, y: 0.02, ...wood });
+  };
+  wall(X * 2 + 3, 1.5, 0, Z0 - 0.75);
+  wall(X * 2 + 3, 1.5, 0, Z1 + 0.75);
+  for (const s of [-1, 1]) wall(1.5, Z1 - Z0, s * (X + 0.75), (Z0 + Z1) / 2);
+  // lined with planks
+  for (let k = 0; k < 5; k++) {
+    const y = FLOOR + 0.1 + k * 1.18;
+    const o = (i) => ({ ...wood, y, bevel: 0.05, foot: 0.85, kind: KIND.wood, gloss: 0.1, z: i });
+    const c = [C.wood, C.woodLight, '#cfa06c'];
+    K.block(X * 2, 1.12, 0.14, c[k % 3], o(Z0 + 0.07));
+    for (const s of [-1, 1]) K.block(0.14, 1.12, Z1 - Z0, c[(k + 1 + (s > 0 ? 1 : 0)) % 3], { ...o((Z0 + Z1) / 2), x: s * (X - 0.07) });
+  }
+  // the bottom: red paper under everything
+  p.ink('#a8281a', { glow: 0.3 }).quad([-X, FLOOR, Z1], [X, FLOOR, Z1], [X, FLOOR, Z0], [-X, FLOOR, Z0]);
+
+  const tones = ['#6d5752', '#7d655c', '#5c4a49'];
+  K.volcano(-14.2, -11.4, { y: FLOOR, r: 4.6, h: 6.4, seed: 1 });
+  K.volcano(14.8, -12, { y: FLOOR, r: 3.4, h: 5, seed: 4 });
+  [[-15.8, -4.4, 2.1], [-13.2, 1.6, 1.5], [-16.4, 5.4, 2.4], [-12.9, 9.4, 1.7], [15.6, -5.6, 2.2], [13.4, 0.4, 1.6], [16.6, 4.2, 2.5], [13.2, 9, 1.8], [-6.5, -13.4, 1.7], [1.4, -13.8, 1.3], [7.4, -13, 1.9], [-17, 11, 1.6], [17, 10.8, 1.5]].forEach(([x, z, r], i) => {
+    K.rock(x, z, { y: FLOOR + 0.7, s: r, color: tones[i % 3], seed: i, snow: false, flat: 1.05 });
+    K.rock(x + r * 0.9, z + r * 0.5, { y: FLOOR + 0.6, s: r * 0.45, color: tones[(i + 1) % 3], seed: i + 20, snow: false, flat: 0.9 });
   });
-  // a marshal's flag planted on top of one crag (a boulder of size s stands ~s above the lava)
-  A.flag(8, -18.5, { y: LAVA + 3.4 * 0.62 - 0.25, h: 3.2, color: '#f0c34a' });
-  for (const [x, z] of [[-19, -12], [19, -7], [3, -22], [-22, 10]]) P.smoke(A.ctx, x, LAVA + 0.4, z);
-  A.done();
+  // a marshal's flag on a crag, spectators and lamps on the rim
+  K.flag(7.4, -13, { y: FLOOR + 2.5, h: 3, color: C.gold });
+  K.flag(-15.8, -4.4, { y: FLOOR + 2.7, h: 2.6, color: C.brand });
+  for (const [x, n] of [[-9.5, 9], [-3, 8], [4, 9], [10.5, 8]]) K.crowd(x, Z0 - 0.75, { n, spread: 0.7, y: 0.44, fz: 1, wave: 0.4, s: 1.1, seed: 1 });
+  for (let k = 0; k < 13; k++) for (const s of [-1, 1]) if ((k * 7 + (s > 0 ? 3 : 0)) % 4) K.person({ x: s * (X + 0.75 + ((k * 13) % 5) * 0.09), y: 0.44, z: Z0 + 2.5 + k * 1.75, ry: (-s * Math.PI) / 2 + Math.sin(k * 9) * 0.3, s: 1.1, hue: k * 11 + (s > 0 ? 5 : 0), wave: k % 3 === 0 });
+  const posts = [[-X - 0.75, Z0 - 0.75], [X + 0.75, Z0 - 0.75], [-X - 0.75, 1], [X + 0.75, 1]];
+  for (const [x, z] of posts) p.at(x, 0.44, z, 0, () => {
+    K.lampPost(0, 0, 0, 2.8);
+    K.shine(0, 3, 0, { r: 9, power: 0.8 });
+  });
+  K.bunting([posts[0][0], 3.1, posts[0][1]], [0, 3.6, Z0 - 0.75], { sag: 0.6, size: 0.75 });
+  K.bunting([0, 3.6, Z0 - 0.75], [posts[1][0], 3.1, posts[1][1]], { sag: 0.6, size: 0.75 });
+  K.pole(0, Z0 - 0.75, 3.6, { y: 0.44, bead: C.gold });
+
+  // the table on both sides
+  const T = FLOOR - 0.6;
+  K.paintPot(-25.4, T, -9, '#e2622a', { s: 1.5 });
+  K.paintPot(-29.6, T, -13.6, '#f2b632', { s: 1.5, lid: 'on' });
+  K.paintbrush(-26.6, T, -1, 1.35, { color: '#e2622a', len: 12 });
+  K.spool(26, T, -10.6, C.brand, { s: 1.6 });
+  K.scissors(27.4, T, -2.4, 1.9);
+  K.tape(30.6, T, -14, '#f2b632', { s: 2 });
+  K.glue(24.6, T, 5, { ry: -0.6, s: 1.1 });
+  K.pencil(-24.4, T, 7.4, 1.4, { len: 11, r: 0.42 });
 }
+
+/** One row of the lava: a long strip of paper cut into flames. */
+const flames = (k) => {
+  const L = 2.3 + k * 0.4;
+  const pts = [[-21, -1.4], [21, -1.4]];
+  for (let i = 150; i >= 0; i--) {
+    const x = (i / 150 - 0.5) * 42;
+    const u = Math.abs(Math.sin((x / L + k * 0.37) * Math.PI));
+    pts.push([x, 0.05 + (1 - u ** 0.75) * (0.7 + 0.8 * noise(x * 0.21 + k * 9, k * 3.1))]);
+  }
+  return pts;
+};
 
 class GridCollapse {
   constructor(ctx) {
     this.ctx = ctx;
-    const { scene, camera, lights } = makeScene({ sky: palette.brand[900], fog: false, shadowSize: 14 });
+    const { scene, camera, stage } = makeSet({
+      sim: ctx.sim,
+      box: [-20.4, 20.4, -17.2, 14.4],
+      sun: { size: 23, elev: 50, intensity: 3.1 },
+      pool: [0, -1, 27, 23],
+      lens: { near: [0.35, 1.1], far: [0.3, 1.1] },
+      look: { hemiIntensity: 0.62 },
+      floor: (x, z) => (Math.abs(x) < 18.6 && z > -15.4 && z < 12.6 ? LAVA - 1.1 : 0.4),
+    });
     this.scene = scene;
     this.camera = camera;
-    scene.userData.envIntensity = 0.4;
-    lights.hemi.intensity = 0.45;
-    lights.sun.intensity = 1.8;
-    lights.sun.color.set('#ffd9c2');
+    this.stage = stage;
     camera.position.set(0, 21, 18.5);
     camera.lookAt(0, -1, 0.8);
-    scene.fog = new THREE.Fog(palette.brand[900], 34, 80);
+    if (!ctx.sim) buildPit(stage);
+    stage.finish();
+    const { C } = stage;
 
-    // Molten pit below
-    // Clay lava: soft bright pools and dark crust, glowing a little.
-    const lavaTex = canvasTexture(
-      512,
-      512,
-      (g, w, h) => {
-        g.fillStyle = '#ec6a2c';
-        g.fillRect(0, 0, w, h);
-        blobs(g, w, h, 16, 'rgba(160,40,24,.85)', 40, 90, 5, 0.35);
-        blobs(g, w, h, 22, 'rgba(255,190,70,.75)', 14, 40, 9, 0.6);
-      },
-      { repeat: [3, 3] },
-    );
-    this.lavaTex = lavaTex;
-    this.lavaMat = new THREE.MeshStandardMaterial({ color: '#7a2416', emissive: '#ffffff', emissiveMap: lavaTex, emissiveIntensity: 0.8, roughness: 0.9 });
-    const lava = new THREE.Mesh(new THREE.PlaneGeometry(140, 140, 1, 1), this.lavaMat);
-    lava.rotation.x = -Math.PI / 2;
-    lava.position.y = -5;
-    scene.add(lava);
-    const glow = new THREE.PointLight('#ff5a1f', 90, 45);
-    glow.position.set(0, -2.5, 0);
-    scene.add(glow);
-    this.bubbles = [];
-    const bubbleMat = new THREE.MeshStandardMaterial({ color: '#ffb02e', emissive: '#ff7a00', emissiveIntensity: 1 });
-    for (let i = 0; i < 22; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), bubbleMat);
-      b.position.set((Math.random() - 0.5) * 40, -5, (Math.random() - 0.5) * 30);
-      b.userData.phase = Math.random() * 5;
-      scene.add(b);
-      this.bubbles.push(b);
+    // The lava: rows of paper flames that slide to and fro, as in a toy theatre
+    this.rows = [];
+    if (!ctx.sim) {
+      const colors = [['#c8321f', '#ff9d4a'], ['#f0702a', '#ffd27a'], ['#e04a22', '#ffb35c'], ['#ffac34', '#fff0c0']];
+      const strips = colors.map(([color, edge], k) => stage.stamp((p, K) => K.upright(flames(k), 0, 0.07, color, { edge, glow: 0.42, kind: CRAFT.cloth })));
+      for (let i = 0; i < 21; i++) {
+        const m = new THREE.Mesh(strips[(i * 3) % 4], stage.material);
+        m.position.set(0, LAVA - 0.35, -14.4 + i * 1.34);
+        m.rotation.x = -0.5;
+        m.receiveShadow = true;
+        scene.add(m);
+        this.rows.push(m);
+      }
+      const glow = new THREE.PointLight('#ff6a2a', 110, 40);
+      glow.position.set(0, -2.8, 0);
+      scene.add(glow);
+      this.puffs = makeParticles(scene, { max: 200 });
+      this.pops = makePops(scene);
+      stage.updaters.push((dt, t) => this.ambient(dt, t));
     }
-    // Floating sparks
-    const sparkMat = new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffb35c', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.sparks = Array.from({ length: 40 }, () => {
-      const sp = new THREE.Sprite(sparkMat);
-      sp.scale.setScalar(0.3);
-      sp.position.set((Math.random() - 0.5) * 30, -5 + Math.random() * 10, (Math.random() - 0.5) * 24);
-      sp.userData.v = 0.8 + Math.random() * 1.2;
-      scene.add(sp);
-      return sp;
-    });
 
-    // Gantry with chequered banner behind the grid
-    const gantryMat = new THREE.MeshStandardMaterial({ color: palette.carbon[700], metalness: 0.6, roughness: 0.4 });
-    for (const x of [-HALF - 1.2, HALF + 1.2]) {
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.5, 14, 0.5), gantryMat);
-      pole.position.set(x, 0, -HALF - 1.5);
-      scene.add(pole);
-    }
-    const flag = new THREE.Mesh(new THREE.BoxGeometry(2 * HALF + 2.9, 1.3, 0.3), [
-      gantryMat, gantryMat, gantryMat, gantryMat,
-      new THREE.MeshStandardMaterial({ map: checkerTexture(8), roughness: 0.6 }), gantryMat,
-    ]);
-    flag.position.set(0, 6.6, -HALF - 1.5);
-    scene.add(flag);
-
-    // Tiles: grid slots of asphalt with painted edges
-    const tones = [palette.carbon[600], palette.carbon[500]];
+    // Tiles: starting slots painted on blocks of wood. The painted tops change colour, so they are drawn apart.
+    const W = SIZE - 0.14;
+    this.blocks = stage.many((p, K) => {
+      K.block(W, 0.7, W, C.woodLight, { y: -0.35, kind: KIND.wood, bevel: 0.07, foot: 0.75 });
+      p.ink(C.brand, { gloss: 0.35, kind: KIND.wood }).box(W + 0.03, 0.24, W + 0.03, { y: -0.02, skip: 'du' });
+      K.stripe([-0.84, -0.86], [0.84, -0.86], 0.13, 0.37, CARD);
+      for (const s of [-1, 1]) K.stripe([s * 0.78, -0.86], [s * 0.78, -0.28], 0.12, 0.37, CARD);
+    }, N * N);
+    const i = W / 2 - 0.13;
+    this.tops = stage.many((p) => p.ink('#ffffff', { kind: CRAFT.board, gloss: 0.2 }).quad([-i, 0.358, i], [i, 0.358, i], [i, 0.358, -i], [-i, 0.358, -i]), N * N, { shadow: false });
     this.tiles = [];
-    const geo = new THREE.BoxGeometry(SIZE - 0.14, 0.7, SIZE - 0.14);
-    const sideMat = new THREE.MeshStandardMaterial({ color: palette.brand[700], roughness: 0.6 });
-    const lineGeo = new THREE.PlaneGeometry(SIZE - 0.6, 0.12);
-    const lineMat = new THREE.MeshStandardMaterial({ color: palette.ivory, roughness: 0.9 });
     for (let i = 0; i < N; i++) {
       for (let j = 0; j < N; j++) {
-        const top = new THREE.MeshStandardMaterial({ color: tones[(i + j) % 2], roughness: 0.85 });
-        const m = new THREE.Mesh(geo, [sideMat, sideMat, top, sideMat, sideMat, sideMat]);
-        m.position.set(-HALF + SIZE / 2 + i * SIZE, -0.35, -HALF + SIZE / 2 + j * SIZE);
-        m.castShadow = m.receiveShadow = true;
-        // painted grid-box line
-        const line = new THREE.Mesh(lineGeo, lineMat);
-        line.rotation.x = -Math.PI / 2;
-        line.position.set(0, 0.351, -SIZE / 2 + 0.4);
-        m.add(line);
-        scene.add(m);
-        this.tiles.push({ i, j, mesh: m, top, state: 'solid', t: 0, vy: 0, base: top.color.clone() });
+        const at = new THREE.Object3D();
+        at.position.set(-HALF + SIZE / 2 + i * SIZE, -0.35, -HALF + SIZE / 2 + j * SIZE);
+        const base = new THREE.Color(TONES[(i + j) % 2]);
+        this.tiles.push({ i, j, at, color: base.clone(), base, state: 'solid', t: 0, vy: 0 });
       }
     }
-
-    if (!ctx.sim) dress(scene);
+    this.showTiles();
 
     const spawns = [];
     const ring = [
@@ -145,6 +155,35 @@ class GridCollapse {
     this.time = 0;
     this.dropT = 1.5;
     this.eliminated = []; // { id, time }
+  }
+
+  showTiles() {
+    this.tiles.forEach((t, k) => {
+      this.blocks.set(k, t.at);
+      this.tops.set(k, t.at, t.color);
+    });
+    this.blocks.done();
+    this.tops.done();
+  }
+
+  /** The lava's flames, the sparks over it, smoke from the volcanoes. */
+  ambient(dt, t) {
+    this.rows.forEach((m, i) => {
+      m.position.x = Math.sin(t * (0.55 + (i % 3) * 0.12) + i * 1.9) * 0.9;
+      m.position.y = LAVA - 0.35 + Math.sin(t * 1.3 + i * 1.1) * 0.13;
+    });
+    const at = (x, y, z) => ({ x, y, z });
+    if (Math.random() < dt * 8) this.puffs.emit({ pos: at((Math.random() - 0.5) * 32, LAVA + 0.6, (Math.random() - 0.5) * 24 - 1), vel: at(0, 2.2, 0), spread: 0.5, color: ['#ffb347', '#ff7a3a', '#ffd97a'][Math.floor(Math.random() * 3)], size: 0.3, life: 3, drag: 0.1, additive: true });
+    if (Math.random() < dt * 2.6) this.puffs.emit({ pos: at(-14.2, 0.5, -11.4), vel: at(0.3, 1.5, 0), spread: 0.3, color: '#f1e6dc', size: 1.1, grow: 2.2, life: 2.6, drag: 0.35 });
+    if (Math.random() < dt * 2) this.puffs.emit({ pos: at(14.8, -0.9, -12), vel: at(-0.2, 1.4, 0), spread: 0.3, color: '#f1e6dc', size: 0.9, grow: 2, life: 2.4, drag: 0.35 });
+    this.puffs.update(dt);
+    this.pops.update(dt);
+  }
+
+  /** Something falls into the lava. */
+  splash(x, z, big) {
+    this.puffs?.emit({ pos: { x, y: LAVA + 0.4, z }, vel: { x: 0, y: big ? 7.5 : 4.4, z: 0 }, spread: big ? 2.8 : 1.8, color: '#ff8f35', size: big ? 1.2 : 0.8, grow: 1.4, life: big ? 1.2 : 0.8, gravity: 11, drag: 0.6, count: big ? 13 : 4 });
+    if (big) this.puffs?.emit({ pos: { x, y: LAVA + 0.8, z }, vel: { x: 0, y: 8, z: 0 }, spread: 3.4, color: '#ffd35c', size: 0.6, life: 1.3, gravity: 10, drag: 0.5, count: 12, additive: true });
   }
 
   view() {
@@ -190,17 +229,6 @@ class GridCollapse {
       this.off = engine.onUpdate((dt, t) => {
         this.time += dt;
         const left = DURATION - this.time;
-        this.lavaMat.emissiveIntensity = 0.75 + Math.sin(t * 2.4) * 0.1;
-        this.lavaTex.offset.set(t * 0.01, t * 0.006);
-        for (const sp of this.sparks) {
-          sp.position.y += sp.userData.v * dt;
-          if (sp.position.y > 6) sp.position.y = -5;
-        }
-        for (const b of this.bubbles) {
-          const ph = (t + b.userData.phase) % 3;
-          b.position.y = -5 + ph * 0.3;
-          b.scale.setScalar(ph < 2.6 ? ph / 2.6 : 0.01);
-        }
 
         // Tiles
         this.dropT -= dt;
@@ -209,25 +237,37 @@ class GridCollapse {
           this.dropT = Math.max(0.45, 1.4 - this.time * 0.03);
         }
         for (const tile of this.tiles) {
+          const at = tile.at;
           if (tile.state === 'warn') {
             tile.t -= dt;
-            const flash = Math.sin(tile.t * 30) > 0;
-            tile.top.color.set(flash ? palette.flag.yellow : tile.base);
-            tile.mesh.position.x = -HALF + SIZE / 2 + tile.i * SIZE + Math.sin(t * 60) * 0.05;
+            // it glows, yellow and then red, and rattles more and more
+            const hot = 1 - Math.max(0, tile.t) / WARN_TIME;
+            const pulse = 0.78 + 0.22 * Math.sin(tile.t * 19 + 1.5);
+            tile.color.copy(HEAT[0]).lerp(HEAT[1], hot ** 1.6);
+            tile.color.lerp(tile.base, (1 - pulse) * (1 - hot * 0.7));
+            at.position.x = -HALF + SIZE / 2 + tile.i * SIZE + Math.sin(t * 60 + tile.j) * (0.02 + hot * 0.05);
+            at.position.y = -0.35 - hot * 0.07;
+            at.rotation.z = Math.sin(t * 47 + tile.i) * hot * 0.025;
             if (tile.t <= 0) {
               tile.state = 'falling';
-              tile.top.color.set(palette.flag.red);
+              tile.color.copy(HEAT[1]);
+              tile.spin = (Math.random() - 0.5) * 2.4;
+              this.puffs?.emit({ pos: { x: at.position.x, y: -0.3, z: at.position.z }, vel: { x: 0, y: 1, z: 0 }, spread: 1.8, color: '#e9dcc8', size: 0.6, grow: 1.7, life: 0.7, count: 4 });
             }
           } else if (tile.state === 'falling') {
             tile.vy -= GRAVITY * dt;
-            tile.mesh.position.y += tile.vy * dt;
-            tile.mesh.rotation.x += dt * 1.5;
-            if (tile.mesh.position.y < -12) {
+            const before = at.position.y;
+            at.position.y += tile.vy * dt;
+            at.rotation.x += dt * 1.5;
+            at.rotation.z += dt * tile.spin;
+            if (before > LAVA && at.position.y <= LAVA) this.splash(at.position.x, at.position.z);
+            if (at.position.y < -12) {
               tile.state = 'gone';
-              tile.mesh.visible = false;
+              at.scale.setScalar(0);
             }
           }
         }
+        this.showTiles();
 
         // Players
         stepBodies(this.bodies, dt, { speed: 7.5 });
@@ -256,6 +296,8 @@ class GridCollapse {
           if (b.pos.y < -5) {
             b.alive = false;
             b.mesh.visible = false;
+            this.splash(b.pos.x, b.pos.z, true);
+            this.pops?.pop('OUT!', { x: b.pos.x, y: -1, z: b.pos.z }, b.p.color, 1.5);
             this.eliminated.push({ id: b.p.id, time: this.time });
             sfx.lose();
             hud.toast(`${esc(b.p.name)} is out — into the pit!`, 1500);

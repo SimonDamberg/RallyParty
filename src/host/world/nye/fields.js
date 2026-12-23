@@ -164,8 +164,8 @@ export function bakeFields(plan, { colors = {}, power = {}, reach = 1, shade = 1
     for (let k = 1; k < 7; k++) add(s.a.x + ((s.b.x - s.a.x) * k) / 7, s.a.z + ((s.b.z - s.a.z) * k) / 7, 3.6, 5, lamp, 0.16 * P.lamp, { shadows: false, y: null });
 
   // --- ambient shade ------------------------------------------------------------------------
-  const near = blur(occ, 0.45 * K, 2);
-  const wide = blur(occ, 1.9 * K, 2);
+  const near = blur(occ, FW, FH, 0.45 * K, 2);
+  const wide = blur(occ, FW, FH, 1.9 * K, 2);
   const a = new Float32Array(N);
   for (let k = 0; k < N; k++) a[k] = 1 - shade * clamp(0.62 * near[k] + 0.55 * wide[k], 0, 0.86);
 
@@ -206,28 +206,28 @@ export function bakeFields(plan, { colors = {}, power = {}, reach = 1, shade = 1
   return { A: tex(A), B: tex(B), light: L, block, occ };
 }
 
-/** Repeated box blur (close to a gaussian of radius r texels). */
-function blur(src, r, passes) {
+/** Repeated box blur of a w × h grid (close to a gaussian of radius r texels). */
+export function blur(src, w, h, r, passes) {
   const R = Math.max(1, Math.round(r));
   let a = src.slice();
   let b = new Float32Array(src.length);
-  const w = 1 / (2 * R + 1);
+  const k = 1 / (2 * R + 1);
   for (let p = 0; p < passes; p++) {
-    for (let j = 0; j < FH; j++) {
+    for (let j = 0; j < h; j++) {
       let s = 0;
-      const o = j * FW;
-      for (let i = -R; i <= R; i++) s += a[o + clamp(i, 0, FW - 1)];
-      for (let i = 0; i < FW; i++) {
-        b[o + i] = s * w;
-        s += a[o + Math.min(FW - 1, i + R + 1)] - a[o + Math.max(0, i - R)];
+      const o = j * w;
+      for (let i = -R; i <= R; i++) s += a[o + clamp(i, 0, w - 1)];
+      for (let i = 0; i < w; i++) {
+        b[o + i] = s * k;
+        s += a[o + Math.min(w - 1, i + R + 1)] - a[o + Math.max(0, i - R)];
       }
     }
-    for (let i = 0; i < FW; i++) {
+    for (let i = 0; i < w; i++) {
       let s = 0;
-      for (let j = -R; j <= R; j++) s += b[clamp(j, 0, FH - 1) * FW + i];
-      for (let j = 0; j < FH; j++) {
-        a[j * FW + i] = s * w;
-        s += b[Math.min(FH - 1, j + R + 1) * FW + i] - b[Math.max(0, j - R) * FW + i];
+      for (let j = -R; j <= R; j++) s += b[clamp(j, 0, h - 1) * w + i];
+      for (let j = 0; j < h; j++) {
+        a[j * w + i] = s * k;
+        s += b[Math.min(h - 1, j + R + 1) * w + i] - b[Math.max(0, j - R) * w + i];
       }
     }
   }
@@ -285,8 +285,10 @@ export function surfaceMap(plan, k = 4) {
   return t;
 }
 
-/** A tiling texture of surface detail: r fine grain, g soft clouds, b cobbles, a planks and streaks. */
+let detail = null;
+/** A tiling texture of surface detail: r fine grain, g soft clouds, b cobbles, a planks and streaks. (Made once.) */
 export function detailTexture(size = 256) {
+  if (detail) return detail;
   const wrapNoise = (x, y, n, seed) => {
     // value noise that repeats every n cells
     const h = (a, b) => {
@@ -354,7 +356,7 @@ export function detailTexture(size = 256) {
   t.generateMipmaps = true;
   t.anisotropy = 4;
   t.needsUpdate = true;
-  return t;
+  return (detail = t);
 }
 
 // --- the shader --------------------------------------------------------------------------------
@@ -366,6 +368,7 @@ const COMMON = /* glsl */ `
   uniform float uTime, uLamp, uGlow, uWrap;
   uniform vec4 uFlood[2];
   uniform vec3 uFloodColor;
+  uniform vec4 uPool; // the middle (x, z) and the reach (x, z) of a lamp over the whole model
   varying vec3 vWP;
   varying vec3 vWN;
   varying vec4 vAux;
@@ -500,6 +503,7 @@ export function townUniforms(fields, detail, { lamp = 1, glow = 1.4, wrap = 0.35
     uWrap: { value: wrap },
     uFlood: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
     uFloodColor: { value: new THREE.Color(floodColor) },
+    uPool: { value: new THREE.Vector4(-6, -8, 108, 82) },
   };
 }
 

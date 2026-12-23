@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, textSign, addGrass } from './common.js';
+import { rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { defaultCar } from '../../shared/constants.js';
-import { asphaltTexture } from '../world/textures.js';
-import { Arena } from './arena.js';
+import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
+import { rng } from '../world/nye/util.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -92,193 +92,46 @@ class PhotoFinish {
     this.q = null;
     this.phase = 'intro';
     this.players = ctx.players.map((p) => ({ p, points: 0, err: 0, answer: null, locked: false, started: false, bulls: 0 }));
-    const { scene, camera, lights } = makeScene({ shadowSize: 30 });
+    const { scene, camera, stage } = makeSet({ sim: ctx.sim });
     this.scene = scene;
     this.camera = camera;
-    lights.sun.position.set(-12, 30, 16);
-    if (!ctx.sim) {
-      addGrass(scene);
-      dressPaddock(scene);
-    }
-    this.stage = new THREE.Group();
-    scene.add(this.stage);
+    this.stage = stage;
+    stage.finish();
     this.updaters = [];
+    // every question has a little set of its own, all of them built before the first one
+    if (!ctx.sim) for (const q of this.qs) SETS[q.kind](this, q);
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 120 });
-    camera.position.set(0, 10, 24);
-    camera.lookAt(0, 0, 0);
+    if (!ctx.sim) this.show(this.qs[0]);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
 
   // ------------------------------------------------------------------ sets
 
-  clearStage() {
-    for (const o of [...this.stage.children]) this.stage.remove(o);
-    this.updaters = [];
-    this.setArena?.drop();
-  }
-
   heroCar(color = palette.brand[600], type = 'f1', number = 1) {
     return createCar({ id: 'pf', name: '', color, car: { ...defaultCar(color, 0), type, number } }, { label: false });
   }
 
+  /** Put up the set of a question and point the camera at it. */
+  show(q) {
+    this.stage.put(q.set);
+    const [at, to] = q.set.view;
+    this.camera.position.set(...at);
+    this.camera.lookAt(...to);
+  }
+
   buildSet(q) {
-    this.clearStage();
+    this.updaters = [];
     if (q.kind === 'speed') {
       q.pass = 70 / (q.truth / 3.6) + 0.4;
       q.watch = q.pass * 2 + 0.6;
-    }
-    if (this.ctx.sim) {
-      if (q.kind === 'laps') q.watch = q.truth * (q.period = 0.9 + Math.random() * 0.5) + 1.2;
-      return;
-    }
-    const S = this.stage;
-    const cam = this.camera;
-    if (q.kind === 'speed') {
-      const road = asphalt(120, 8);
-      S.add(road);
-      for (const x of [-GAP / 2, GAP / 2]) {
-        const g = gantry(x === -GAP / 2 ? 'SPEED TRAP' : 'PHOTO FINISH');
-        g.position.x = x;
-        S.add(g);
-      }
-      const tape = textSign(`${GAP} m`, { w: 4, h: 0.8, bg: palette.flag.yellow, fg: palette.carbon[900], px: 512 });
-      tape.rotation.x = -Math.PI / 2;
-      tape.position.set(0, 0.03, 5.2);
-      S.add(tape);
-      for (const x of [-GAP / 2, GAP / 2]) {
-        const line = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 8), new THREE.MeshBasicMaterial({ color: '#f4f1ec' }));
-        line.rotation.x = -Math.PI / 2;
-        line.position.set(x, 0.02, 0);
-        S.add(line);
-      }
-      const car = this.heroCar(palette.brand[600], 'f1', 44);
-      car.rotation.y = Math.PI / 2;
-      S.add(car);
-      const v = q.truth / 3.6;
-      let t0 = 0;
-      // two identical passes from off-screen left to off-screen right
-      this.updaters.push((dt) => {
-        t0 += dt;
-        const pass = Math.floor(t0 / q.pass);
-        const tt = (t0 % q.pass) - 0.2;
-        car.visible = pass < 2;
-        car.position.x = -35 + tt * v;
-        car.position.z = 0;
-        if (car.userData.state) car.userData.state.moving = 1;
-        car.userData.tick?.(dt, t0);
-      });
-      cam.position.set(0, 7, 40);
-      cam.lookAt(0, 0.5, 0);
-    } else if (q.kind === 'coins') {
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.8, 0.3, 32), new THREE.MeshStandardMaterial({ color: palette.carbon[700], roughness: 0.6 }));
-      pad.position.y = 0.15;
-      S.add(pad);
-      const geo = new THREE.CylinderGeometry(0.34, 0.34, 0.08, 16);
-      const mat = new THREE.MeshStandardMaterial({ color: palette.gold[400], metalness: 0.85, roughness: 0.25, emissive: '#3a2600' });
-      const n = q.truth;
-      const coins = new THREE.InstancedMesh(geo, mat, n);
-      coins.castShadow = true;
-      S.add(coins);
-      // heap positions: random spots inside a cone, settled from the bottom up
-      const spots = [];
-      for (let i = 0; i < n; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const h = Math.random() ** 1.7;
-        const r = Math.sqrt(Math.random()) * 3.2 * (1 - h * 0.85);
-        spots.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, y: 0.34 + h * 1.6, rx: (Math.random() - 0.5) * 1.2, rz: (Math.random() - 0.5) * 1.2, t: (i / n) * 3.2 + Math.random() * 0.2 });
-      }
-      spots.sort((a, b) => a.y - b.y);
-      spots.forEach((s, i) => (s.t = (i / n) * 3.2 + Math.random() * 0.15));
-      const m = new THREE.Matrix4();
-      const qn = new THREE.Quaternion();
-      const e = new THREE.Euler();
-      let t0 = 0;
-      this.updaters.push((dt) => {
-        t0 += dt;
-        spots.forEach((s, i) => {
-          const k = Math.min(1, Math.max(0, (t0 - s.t) / 0.5));
-          const y = k <= 0 ? -10 : s.y + (1 - k * k) * 9;
-          e.set(s.rx + (1 - k) * 6, t0 * (1 - k) * 4, s.rz);
-          qn.setFromEuler(e);
-          m.compose(new THREE.Vector3(s.x, y, s.z), qn, new THREE.Vector3(1, 1, 1));
-          coins.setMatrixAt(i, m);
-        });
-        coins.instanceMatrix.needsUpdate = true;
-      });
-      cam.position.set(0, 7.5, 9.5);
-      cam.lookAt(0, 0.6, 0);
-    } else if (q.kind === 'corner') {
-      const deg = q.truth;
-      const ribbon = cornerRibbon(deg);
-      S.add(ribbon);
-      this.cornerPath = ribbon.userData.path.map((p) => ({ x: p.x + ribbon.position.x, z: p.y }));
-      cam.position.set(0, 34, 0.001);
-      cam.lookAt(0, 0, 0);
-    } else if (q.kind === 'stopwatch') {
-      const face = new THREE.Group();
-      // A dark racing dial: a white face blooms into a haze on the big screen
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 0.6, 48), new THREE.MeshStandardMaterial({ color: palette.carbon[800], roughness: 0.35, metalness: 0.2 }));
-      disc.rotation.x = Math.PI / 2;
-      face.add(disc);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(4, 0.35, 12, 48), new THREE.MeshStandardMaterial({ color: palette.brand[600], metalness: 0.4, roughness: 0.3 }));
-      face.add(rim);
-      for (let i = 0; i < 60; i++) {
-        const tick = new THREE.Mesh(new THREE.BoxGeometry(i % 5 ? 0.06 : 0.1, i % 5 ? 0.25 : 0.6, 0.05), new THREE.MeshBasicMaterial({ color: i % 5 ? '#9c938d' : '#e9e2da' }));
-        const a = (i / 60) * Math.PI * 2;
-        tick.position.set(Math.sin(a) * 3.5, Math.cos(a) * 3.5, 0.32);
-        tick.rotation.z = -a;
-        face.add(tick);
-      }
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.2, 0.05), new THREE.MeshBasicMaterial({ color: palette.flag.red }));
-      hand.geometry.translate(0, 1.4, 0);
-      hand.position.z = 0.36;
-      face.add(hand);
-      const label = textSign(`${q.truth.toFixed(1)} s`, { w: 3.2, h: 1, bg: palette.carbon[900], fg: palette.gold[300], px: 512 });
-      label.position.set(0, -1.6, 0.34);
-      face.add(label);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.8, 16), rim.material);
-      top.position.y = 4.6;
-      face.add(top);
-      face.position.set(0, 5, 0);
-      S.add(face);
-      let t0 = 0;
-      // the hand spins once, then blurs: no peeking at the timing
-      this.updaters.push((dt) => {
-        t0 += dt;
-        hand.rotation.z = -((t0 % 15) / 15) * Math.PI * 2 * (this.phase === 'answer' ? 0 : 1);
-        hand.visible = this.phase !== 'answer';
-      });
-      cam.position.set(0, 5.5, 15);
-      cam.lookAt(0, 5, 0);
     } else if (q.kind === 'laps') {
       q.period = 0.9 + Math.random() * 0.5;
       q.watch = q.truth * q.period + 1.2;
-      const track = ovalTrack();
-      S.add(track.mesh);
-      const gold = this.heroCar(palette.gold[400], 'f1', 1);
-      const decoys = [this.heroCar('#1e5bff', 'f1', 2), this.heroCar('#00a86b', 'f1', 3)];
-      S.add(gold, ...decoys);
-      const periods = [q.period, q.period * (0.74 + Math.random() * 0.1), q.period * (1.2 + Math.random() * 0.15)];
-      const offsets = [0, Math.random(), Math.random()];
-      let t0 = 0;
-      this.updaters.push((dt) => {
-        t0 += dt;
-        [gold, ...decoys].forEach((car, i) => {
-          const run = i === 0 ? Math.min(t0, q.truth * q.period) : t0;
-          const u = ((run / periods[i] + offsets[i]) % 1 + 1) % 1;
-          const lane = i === 0 ? 0 : i === 1 ? -0.9 : 0.9;
-          const { x, z, dir } = track.at(u, lane);
-          car.position.set(x, 0, z);
-          car.rotation.y = dir;
-          if (car.userData.state) car.userData.state.moving = i === 0 && t0 > q.truth * q.period ? 0 : 1;
-          car.userData.tick?.(dt, t0);
-        });
-      });
-      cam.position.set(0, 26, 15);
-      cam.lookAt(0, 0, 1);
     }
-    this.setArena = dressSet(this.scene, S, q.kind, this.cornerPath);
+    if (this.ctx.sim) return;
+    this.show(q);
+    q.start(this);
   }
 
   // ------------------------------------------------------------------ phones
@@ -325,7 +178,7 @@ class PhotoFinish {
   // ------------------------------------------------------------------ flow
 
   async play() {
-    const { engine, sfx, hud } = this.ctx;
+    const { engine, sfx } = this.ctx;
     this.running = true;
     for (const q of this.qs) {
       this.q = q;
@@ -450,160 +303,475 @@ class PhotoFinish {
 
 const fmt = (q, v) => (q.mode === 'stopwatch' ? `${v.toFixed(2)}s` : q.unit === 'degrees' ? `${Math.round(v)}°` : `${Math.round(v)}${q.unit === 'km/h' ? ' km/h' : ''}`);
 
-function asphalt(w, h) {
-  const tex = asphaltTexture().clone();
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(w / 6, h / 6);
-  tex.needsUpdate = true;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-  m.rotation.x = -Math.PI / 2;
-  m.receiveShadow = true;
-  return m;
-}
+// -------------------------------------------------------------------- the sets
+// Each draws its own little scene and leaves q.start(game), which sets it going.
+const SETS = {
+  /** A road through the village, with a trap at either end of a wooden ruler thirty metres long. */
+  speed(game, q) {
+    const { stage: S } = game;
+    const { kit: K, pen: p, C } = S;
+    const Z = 16.4; // the front edge of the board
+    q.set = S.prepare({ box: [-44, 44, -36, 30], sun: { size: 27, elev: 46, target: [0, 0, 3] }, pool: [0, 0, 46, 38], lens: { near: [0.43, 1.4], far: [0.3, 1] }, focus: [0, 0.5, 0], view: [[0, 7.6, 40], [0, 3.6, 0]] }, () => {
+      S.table(-1.7, 110);
+      S.base([-42, 42, -36, Z], {});
+      S.plate('PHOTO FINISH', 0, -0.66, Z + 1.16, { h: 1, up: true });
+      K.road(-42, 42, -4, 4, { along: 'x', lines: 0.4 });
+      for (const z of [-4.36, 4.36]) K.blocks([-42, z], [42, z], { w: 0.6, h: 0.17, len: 1.5 });
+      for (const [x, text] of [[-GAP / 2, 'SPEED TRAP'], [GAP / 2, 'FINISH']]) {
+        K.stripe([x, -4], [x, 4], 0.4, 0.03, CARD);
+        p.at(x, 0, 0, 0, () => {
+          for (const z of [-5.1, 5.1]) p.at(0, 0, z, 0, () => {
+            K.turned([[0.5, 0], [0.5, 0.18], [0.28, 0.32]], C.woodDark, { seg: 16, kind: KIND.wood });
+            for (let k = 0; k < 9; k++) K.turned([[0.19, 0.25 + k * 0.66], [0.19, 0.25 + (k + 1) * 0.66]], k % 2 ? CARD : C.brand, { seg: 14, gloss: 0.5 });
+            K.orb(0, 6.45, 0, 0.3, C.gold, { kind: KIND.metal, gloss: 0.8, seg: 14 });
+            K.dot(0.6, 0.85);
+          });
+          K.block(0.34, 0.42, 10.2, C.brand, { y: 5.7, bevel: 0.05, gloss: 0.4 });
+          for (let k = 0; k < 16; k++) K.bulb(0, 6.2, -4.6 + k * 0.62, 0.085);
+          p.at(0, 0, 5.45, 0, () => K.banner(text, { w: 7, h: 1.35, y: 5.3, legs: false }));
+          for (let k = 0; k < 15; k++) K.bulb((k - 7) * 0.46, 6.78, 5.5, 0.09);
+          // the camera that looks down at the line
+          K.block(0.9, 0.62, 0.72, '#3a3436', { y: 4.98, bevel: 0.06, gloss: 0.4 });
+          p.at(0, 5.1, 0.42, { rx: 1.9 }, () => K.turned([[0.24, 0], [0.27, 0.22], [0, 0.18]], BRASS, { seg: 16, kind: KIND.metal, gloss: 0.8 }));
+          K.shine(0, 5.4, 0, { r: 9, power: 0.7 });
+        });
+      }
+      K.ruler(0, 0, 7.5, 0, { len: GAP, w: 1.9 });
+      K.slab(30, 1.9, 0.9, 0, 7.5);
+      K.banner('30 m', { x: 0, z: 9.9, w: 3.2, h: 1, y: 0.1, bg: '#f0b92e', fg: '#4a1a10', legs: false });
+      // the far side of the road
+      K.hoarding([-41, -6.4], [41, -6.4], ['SAY CHEESE', 'RALLYPARTY', 'SMILE!', 'FASTER!']);
+      K.grandstand(-9, -10.6, 0, 14);
+      K.grandstand(9, -10.6, 0, 14);
+      for (const [x, n] of [[-24, 9], [24, 9], [-34, 8], [34, 8]]) K.crowd(x, -8.6, { n, spread: 2, fz: 1, wave: 0.4 });
+      for (const x of [-19, 0, 19]) K.flag(x, -8, { color: x ? C.brand : C.gold, h: 5, w: 1.9 });
+      for (const x of [-29, -17.6, 17.6, 29]) K.lamp(x, -7.6, 3.6, 1);
+      K.tent(-30, -13.4, 0.2, { w: 4.6, d: 3.4 });
+      K.booth(29.6, -13, -0.2, 1);
+      K.street([-41, -19.4], [-4, -19.4], { seed: 41, detail: 1 });
+      K.street([3, -19.8], [41, -19.8], { seed: 44, detail: 1 });
+      K.forest([-41, 41, -29, -23.5], 40, { s: [1, 1.8], lod: 1, seed: 14 });
+      for (const [x, h] of [[-32, 9], [-9, 11], [16, 8.5], [37, 11]]) K.layers(x, -33, { rx: 15, rz: 7, h, n: Math.round(h * 1.2), seed: h });
+      // the near side: nothing that rises into the camera's view of the road
+      K.fence([[-41, 11.6], [-4, 11.6]]);
+      K.fence([[4, 11.6], [41, 11.6]]);
+      for (const x of [-18, 18]) K.crowd(x, 13.4, { n: 7, spread: 1.6, fz: -1, wave: 0, s: 0.92 });
+      K.brush(-9.4, 13.8, 0.42);
+      K.brush(10.6, 13.6, 0.36);
+      K.pencil(-12.6, -1.7, 21, 0.06, { len: 13, r: 0.5 });
+      K.tape(12, -1.7, 21.6, C.brand, { s: 1.3 });
+      K.spool(16.4, -1.7, 22.4, '#2f6f86', { s: 0.9, lying: true, ry: 0.5 });
+      S.sky({ r: 88, h: 64, y: -6, arc: 3.4 });
+      S.hang([[-24, 15, -26, 1.4], [-10, 17.5, -28, 1.1, 'white'], [12, 16.4, -26, 1.3], [27, 17, -28, 1.7, 'moon']], { top: 40 });
+    });
+    const car = game.heroCar(palette.brand[600], 'f1', 44);
+    car.rotation.y = Math.PI / 2;
+    q.set.group.add(car);
+    q.start = () => {
+      const v = q.truth / 3.6;
+      let t0 = 0;
+      // two identical passes from off-screen left to off-screen right
+      game.updaters.push((dt) => {
+        t0 += dt;
+        const pass = Math.floor(t0 / q.pass);
+        const tt = (t0 % q.pass) - 0.2;
+        car.visible = pass < 2;
+        car.position.x = -35 + tt * v;
+        if (car.userData.state) car.userData.state.moving = 1;
+        car.userData.tick?.(dt, t0);
+        if (car.visible && Math.abs(car.position.x) < 32 && Math.random() < dt * 40) game.fx.emit({ pos: { x: car.position.x - 1.2, y: 0.2, z: 0 }, vel: { x: -2, y: 0.8, z: 0 }, spread: 0.6, color: '#f4efe8', size: 0.55, grow: 2.2, life: 0.7 });
+        // a flash at the line
+        for (const x of [-GAP / 2, GAP / 2]) if (car.visible && (car.position.x - x) * (car.position.x - v * dt - x) < 0) game.fx.emit({ pos: { x, y: 4.8, z: 0.8 }, vel: { x: 0, y: 0.4, z: 0 }, spread: 3, color: '#fff3c8', size: 0.5, grow: 1, life: 0.5, count: 9, additive: true });
+      });
+    };
+  },
 
-function gantry(text) {
-  const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: palette.carbon[600], metalness: 0.6, roughness: 0.4 });
-  for (const z of [-4.6, 4.6]) {
-    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.35, 6, 0.35), metal);
-    pole.position.set(0, 3, z);
-    pole.castShadow = true;
-    g.add(pole);
-  }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 9.6), metal);
-  beam.position.set(0, 6, 0);
-  g.add(beam);
-  // the sign hangs on the near side, facing the grandstand camera
-  const sign = textSign(text, { w: 6.2, h: 1.1, bg: palette.brand[600], fg: palette.ivory, px: 1024, font: 'italic 800 120px Saira, sans-serif' });
-  sign.position.set(0, 6.9, 4.8);
-  g.add(sign);
-  const cam = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: '#f4f1ec' }));
-  cam.position.set(0, 5.6, 0);
-  g.add(cam);
-  return g;
-}
+  /** A dish on the work bench that the coins pour into, watched by peg dolls and a china pig. */
+  coins(game, q) {
+    const { stage: S } = game;
+    const { kit: K, pen: p, C } = S;
+    q.set = S.prepare({ box: [-19, 19, -17, 11], sun: { size: 13, elev: 50, target: [0, 0, -2] }, pool: [0, -1, 19, 15], lens: { near: [0.3, 1.2], far: [0.5, 1] }, focus: [0, 0.8, 0], view: [[0, 8.3, 10.6], [0, 0.9, -0.5]] }, () => {
+      S.table(0, 60);
+      K.turned([[0, 0.02], [4.2, 0.02], [4.7, 0.1], [5.2, 0.42], [5.3, 0.6], [5.16, 0.66], [4.98, 0.56], [4.5, 0.26], [4.36, 0.24]], C.woodLight, { seg: 64, kind: KIND.wood, gloss: 0.5, crease: 0.7 });
+      p.ink(C.brand, { kind: KIND.snow }).disc(4.42, 56, { y: 0.25 });
+      p.ink('#e8c070', { gloss: 0.4 }).sheet(56, [0, 1], (u, v) => [Math.cos(u * 6.2832) * (v ? 4.02 : 4.12), 0.258, -Math.sin(u * 6.2832) * (v ? 4.02 : 4.12)]);
+      K.dot(5.6, 0.9);
+      // the pig
+      p.at(-6.9, 0, -4.6, 0.7, () => {
+        const pink = '#e79a94';
+        const o = { gloss: 0.85, seg: 26 };
+        p.at(0, 1.75, 0, { rz: -Math.PI / 2 }, () => K.turned([[0, -2.1], [0.75, -1.95], [1.35, -1.2], [1.55, -0.1], [1.4, 0.95], [1.05, 1.6], [0.62, 1.9]], pink, { ...o, crease: 9 }));
+        p.at(1.86, 1.75, 0, { rz: -Math.PI / 2 }, () => K.turned([[0.62, 0], [0.62, 0.34], [0.5, 0.42], [0, 0.42]], '#f0b0a8', o));
+        for (const s of [-1, 1]) {
+          K.orb(2.28, 1.78, s * 0.2, 0.1, '#7d3b3b', { seg: 8 });
+          K.orb(1.42, 2.36, s * 0.66, 0.13, '#2a2228', { seg: 10, gloss: 0.9 });
+          p.at(0.95, 2.85, s * 0.72, { rx: s * 0.4, rz: -0.35 }, () => K.turned([[0.42, 0], [0.26, 0.4], [0, 0.72]], pink, { ...o, seg: 12 }));
+          for (const x of [-0.9, 0.85]) p.at(x, 0, s * 0.72, 0, () => K.turned([[0.34, 0], [0.4, 0.3], [0.44, 0.8]], pink, { ...o, seg: 14 }));
+          // painted flowers
+          p.at(-0.15, 1.95, s * 1.51, s > 0 ? 0 : Math.PI, () => {
+            for (let k = 0; k < 6; k++) p.ink(CARD, { gloss: 0.7 }).at(Math.cos(k * 1.047) * 0.24, Math.sin(k * 1.047) * 0.24, 0.02, 0, (g) => g.disc(0.14, 10, { up: false }));
+            p.ink('#e6b04e', { gloss: 0.7 }).at(0, 0, 0.035, 0, (g) => g.disc(0.13, 10, { up: false }));
+          });
+        }
+        p.ink('#5a2a2a').box(0.95, 0.03, 0.16, { x: -0.1, y: 3.285 });
+        p.ink(pink, { gloss: 0.85 }).tube(Array.from({ length: 16 }, (_, k) => [-2.1 - k * 0.035, 1.9 + Math.sin(k * 0.8) * 0.16, Math.cos(k * 0.8) * 0.16]), 0.07, 7);
+        K.dot(2, 0.95);
+      });
+      // people, workshop things
+      K.crowd(-3, -7, { n: 7, spread: 1.4, fx: 0.4, fz: 1, wave: 0.3 });
+      K.crowd(3.6, -7.2, { n: 8, spread: 1.5, fx: -0.4, fz: 1, wave: 0.3 });
+      K.jar(7.6, 0, -6.4, { s: 0.92 });
+      K.mug(11, 0, -3.6, { ry: 0.6, s: 1 });
+      K.spool(-10.6, 0, -1.2, '#2f6f86', { s: 0.9 });
+      K.pencil(8.6, 0, 1.2, 1.35, { len: 7 });
+      K.button(-7.7, 0, 1.1, '#2f6f86', 0.9);
+      K.button(-8.6, 0, 2.3, '#e6b04e', 0.7);
+      K.button(7.1, 0, 4, C.brand, 0.8);
+      K.paintPot(0.4, 0, -11, '#2f6f86', { s: 1, lid: 'on' });
+      K.paintPot(4, 0, -11.6, C.gold, { s: 1 });
+      K.glue(-6.6, 0, -10.4, { ry: 0.3 });
+    });
+    const n = q.truth;
+    // coins of brass with a star on both sides
+    const coins = S.many((g, k) => {
+      const o = { kind: KIND.metal, gloss: 0.8, seg: 20 };
+      k.turned([[0, 0.03], [0.27, 0.03], [0.29, 0.045], [0.33, 0.045], [0.34, 0.03], [0.34, -0.03], [0.33, -0.045], [0.29, -0.045], [0.27, -0.03], [0, -0.03]].reverse(), '#e9b445', { ...o, crease: 0.9 });
+      for (const s of [1, -1]) g.at(0, s * 0.028, 0, { rx: (-s * Math.PI) / 2 }, () => k.star('#ffe39a', { R: 0.235, r: 0.1, d: 0.035, gloss: 0.3 }));
+    }, n, { parent: q.set.group });
+    // where they come to rest: each on top of those before it, rolling down where the heap is steep
+    const G = 90;
+    const top = new Float32Array(G * G).fill(0.25);
+    const cell = (v) => Math.min(G - 1, Math.max(0, Math.round(v * 10 + G / 2)));
+    const height = (x, z) => top[cell(z) * G + cell(x)];
+    const slope = (x, z, d) => [(height(x + d, z) - height(x - d, z)) / (2 * d), (height(x, z + d) - height(x, z - d)) / (2 * d)];
+    const UP = new THREE.Vector3(0, 1, 0);
+    const spots = Array.from({ length: n }, (_, i) => {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.min(3.6, Math.sqrt(-2 * Math.log(Math.random() + 1e-6)) * (0.95 + n * 0.0035));
+      let [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
+      for (let k = 0; k < 30; k++) {
+        const [gx, gz] = slope(x, z, 0.3);
+        const g = Math.hypot(gx, gz);
+        if (g < 0.6 || Math.hypot(x, z) > 3.7) break;
+        x -= (gx / g) * 0.12;
+        z -= (gz / g) * 0.12;
+      }
+      const [gx, gz] = slope(x, z, 0.26).map((g) => Math.min(0.7, Math.max(-0.7, g)));
+      let y = height(x, z);
+      for (let k = 0; k < 8; k++) {
+        const [dx, dz] = [Math.cos(k * 0.785) * 0.24, Math.sin(k * 0.785) * 0.24];
+        y = Math.max(y, height(x + dx, z + dz) - gx * dx - gz * dz);
+      }
+      for (let dx = -0.3; dx < 0.31; dx += 0.1) for (let dz = -0.3; dz < 0.31; dz += 0.1) {
+        if (Math.hypot(dx, dz) > 0.34) continue;
+        const c = cell(z + dz) * G + cell(x + dx);
+        top[c] = Math.max(top[c], y + gx * dx + gz * dz + 0.075);
+      }
+      const q2 = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(-gx, 1, -gz).normalize());
+      return { x, z, y: y + 0.045, turn: q2.multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.3)), t: (i / n) * 3.2 + Math.random() * 0.12 };
+    });
+    const o = new THREE.Object3D();
+    const roll = new THREE.Quaternion();
+    const tumble = new THREE.Euler();
+    const place = (t0) => {
+      spots.forEach((s, i) => {
+        const k = Math.min(1, Math.max(0, (t0 - s.t) / 0.5));
+        // a small hop as it lands
+        const hop = t0 > s.t + 0.5 ? Math.max(0, Math.sin((t0 - s.t - 0.5) * 16)) * Math.exp(-(t0 - s.t - 0.5) * 11) * 0.3 : 0;
+        o.position.set(s.x, k <= 0 ? -30 : s.y + (1 - k * k) * 9 + hop, s.z);
+        o.quaternion.copy(s.turn).multiply(roll.setFromEuler(tumble.set((1 - k) * 6, 0, (1 - k) * 3)));
+        coins.set(i, o);
+      });
+      coins.done();
+    };
+    place(0);
+    q.start = () => {
+      let t0 = 0;
+      game.updaters.push((dt) => {
+        if (t0 > 5.5) return;
+        t0 += dt;
+        place(t0);
+        if (t0 < 3.6 && Math.random() < dt * 14) game.fx.emit({ pos: { x: (Math.random() - 0.5) * 4, y: 1.4, z: (Math.random() - 0.5) * 3 }, vel: { x: 0, y: 2.4, z: 0 }, spread: 1.6, color: '#ffe08a', size: 0.2, grow: 0.8, life: 0.6, gravity: 5, additive: true });
+      });
+    };
+  },
 
-/** A road that runs in from the bottom of the screen and turns by `deg` degrees. */
-function cornerRibbon(deg) {
-  const group = new THREE.Group();
+  /** The village from straight above, and the corner that runs through it. */
+  corner(game, q) {
+    const { stage: S } = game;
+    const { kit: K, pen: p, C } = S;
+    const deg = q.truth;
+    const { points, x0 } = cornerPath(deg);
+    const path = points.map(([x, z]) => [x + x0, z]);
+    q.set = S.prepare({ box: [-32, 32, -20, 20], sun: { size: 28, elev: 48, target: [0, 0, 0], intensity: 2.9 }, pool: [0, 0, 33, 24], lens: { near: [0.6, 1], far: [0.6, 1] }, focus: [0, 0, 0], view: [[0, 34, 0.001], [0, 0, 0]] }, () => {
+      p.ink(C.snow, { kind: KIND.snow }).quad([-34, 0, 21], [34, 0, 21], [34, 0, -21], [-34, 0, -21]);
+      // the road: kerbs of painted blocks, tarmac, edges and a broken line in cream
+      const strip = (w0, w1, y, color, o, from = 0, to = path.length - 1) => {
+        const side = (i, w) => {
+          const a = path[Math.max(0, i - 1)];
+          const b = path[Math.min(path.length - 1, i + 1)];
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          return [path[i][0] - ((b[1] - a[1]) / l) * w, y, path[i][1] + ((b[0] - a[0]) / l) * w];
+        };
+        p.ink(color, o).sheet(Array.from({ length: to - from + 1 }, (_, k) => from + k), [0, 1], (i, v) => side(i, v ? w0 : w1));
+      };
+      for (let i = 0; i + 2 < path.length; i += 2) strip(-3.3, 3.3, 0.02, i % 4 ? CARD : C.brand, { gloss: 0.3 }, i, i + 2);
+      strip(-3.42, 3.42, 0.012, '#b3a595');
+      strip(-2.72, 2.72, 0.045, C.track);
+      for (const s of [-1, 1]) strip(s * 2.36 - 0.07, s * 2.36 + 0.07, 0.055, CARD);
+      for (let i = 1; i + 2 < path.length; i += 4) strip(-0.09, 0.09, 0.055, CARD, {}, i, i + 2);
+      const near = (x, z, r) => path.some(([a, b]) => Math.hypot(a - x, b - z) < 3.6 + r);
+      const R = rng(Math.round(deg));
+      const taken = [];
+      const free = (x, z, r) => !near(x, z, r) && taken.every(([a, b, c]) => Math.hypot(a - x, b - z) > r + c);
+      // houses along the road, lamps between them
+      let homes = 0;
+      for (let k = 0; k < 400 && homes < 13; k++) {
+        const [x, z] = [(R() - 0.5) * 48, (R() - 0.5) * 25];
+        if (!free(x, z, 3.3)) continue;
+        const to = path.reduce((a, b) => (Math.hypot(a[0] - x, a[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? a : b));
+        taken.push([x, z, 3.1]);
+        K.cottage(x, z, Math.atan2(to[0] - x, to[1] - z), { w: 4.4 + R(), d: 3.8, floors: 1 + (homes % 2), hue: homes, seed: 80 + homes, detail: 1, roof: homes % 3 ? 'gable' : 'front' });
+        homes++;
+      }
+      for (let k = 0, n = 0; k < 300 && n < 9; k++) {
+        const i = Math.floor(R() * path.length);
+        const a = R() * 6.3;
+        const [x, z] = [path[i][0] + Math.cos(a) * 4.7, path[i][1] + Math.sin(a) * 4.7];
+        if (!free(x, z, 0.5) || Math.abs(x) > 24 || Math.abs(z) > 13) continue;
+        taken.push([x, z, 3]);
+        K.lamp(x, z, 3, 0.45);
+        n++;
+      }
+      for (let k = 0, n = 0; k < 200 && n < 4; k++) {
+        const [x, z] = [(R() - 0.5) * 40, (R() - 0.5) * 20];
+        if (!free(x, z, 1.6)) continue;
+        taken.push([x, z, 1.8]);
+        K.crowd(x, z, { n: 7, spread: 1.2, wave: 0.4 });
+        n++;
+      }
+      K.forest([-31, 31, -18, 18], 90, { s: [0.7, 1.35], seed: deg, free: (x, z) => free(x, z, 1) });
+    });
+    q.start = () => {};
+  },
+
+  /** A brass watch on a stand, on the bench in front of the pegboard. */
+  stopwatch(game, q) {
+    const { stage: S } = game;
+    const { kit: K, pen: p, C } = S;
+    q.set = S.prepare({ box: [-20, 20, -14, 9], sun: { size: 14, elev: 40, target: [0, 4, 0] }, pool: [0, -2, 21, 17], lens: { near: [0.3, 1.2], far: [0.2, 1.5] }, focus: [0, 4.4, 0], view: [[0, 5.7, 15.8], [0, 5.3, 0]] }, (group) => {
+      S.table(0, 60);
+      const wall = S.card(64, 22, (g, w, h) => {
+        g.fillStyle = '#31506b';
+        g.fillRect(0, 0, w, h);
+        for (let x = 0; x < w; x += w / 40) {
+          g.fillStyle = 'rgba(255,255,255,.035)';
+          g.fillRect(x, 0, w / 80, h);
+        }
+        g.fillStyle = 'rgba(240,205,130,.5)';
+        for (let i = 0; i < 40; i++) for (let j = 0; j < 14; j++) {
+          g.beginPath();
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * 6.2832 - 1.571;
+            const r = (k % 2 ? 0.4 : 1) * w * 0.0032;
+            g.lineTo((i + (j % 2) * 0.5) * (w / 40) + Math.cos(a) * r, (j + 0.5) * (h / 14) + Math.sin(a) * r);
+          }
+          g.fill();
+        }
+      }, { px: 2048 });
+      wall.position.set(0, 10.6, -11);
+      group.add(wall);
+      K.block(64, 0.9, 0.5, C.woodDark, { z: -10.8, kind: KIND.wood, bevel: 0.05 });
+      // the stand
+      p.at(0, 0, 0, { s: 0.88 }, () => {
+        const metal = { kind: KIND.metal, gloss: 0.75 };
+        K.turned([[2.7, 0], [2.8, 0.14], [2.6, 0.4], [1.3, 0.62], [0.9, 0.84]], C.woodDark, { seg: 40, kind: KIND.wood, gloss: 0.4, crease: 0.6 });
+        p.ink(BRASS, metal).tube([[0, 0.6, -0.55], [0, 1.6, -0.7], [0, 6, -0.75], [0, 9.6, -0.6], [0, 10.05, -0.2], [0, 9.9, 0.1]], 0.12, 9);
+        for (const s of [-1, 1]) K.rod([0, 0.75, 0.1], [s * 1.15, 1.35, 0.35], 0.12, BRASS, { ...metal, seg: 9 });
+      });
+      K.dot(2.6, 0.9);
+      K.jar(-7.4, 0, -4.4, { s: 1.12 });
+      K.deskLamp(-11.4, 0, -5, 0.1, { s: 0.92, color: '#2f6f86' });
+      K.spool(7.4, 0, -3.2, C.brand, { s: 1.15 });
+      K.spool(9.8, 0, -5, C.gold, { s: 1.15 });
+      K.tape(-5.9, 0, -1.4, C.gold, { s: 0.9 });
+      p.at(12.2, 0, -7, -0.4, () => p.at(0, 0, 0, { s: 0.62 }, () => K.cottage(0, 0, 0, { w: 5.4, d: 4.4, floors: 2, hue: 3, seed: 93 })));
+      K.brush(9.2, -8, 0.9);
+      K.crowd(-4.9, 1.6, { n: 5, spread: 0.9, fx: 0.7, fz: -0.2, wave: 0.4 });
+      K.crowd(5.2, 1.4, { n: 6, spread: 1, fx: -0.7, fz: -0.2, wave: 0.4 });
+      K.pencil(5.6, 0, 4, 0.35, { len: 6 });
+      K.button(-6.6, 0, 4, '#2f6f86');
+    });
+    const watch = new THREE.Group();
+    watch.position.set(0, 4.4, 0);
+    watch.scale.setScalar(0.88);
+    q.set.group.add(watch);
+    S.solid((p2, k) => p2.at(0, 0, 0, { rx: Math.PI / 2 }, () => {
+      const o = { seg: 72, kind: KIND.metal, gloss: 0.8, crease: 0.55 };
+      k.turned([[0, -0.5], [3.4, -0.5], [4.05, -0.34], [4.3, 0], [4.24, 0.3], [4.02, 0.42], [3.86, 0.36], [3.8, 0.16], [0, 0.16]], '#d9a441', o);
+      for (const s of [0, -0.52, 0.52]) p2.at(Math.sin(s) * 4.3, 0, -Math.cos(s) * 4.3, { rx: -Math.PI / 2, ry: 0 }, () => p2.at(0, 0, 0, { rz: -s }, () => {
+        k.turned([[0.2, -0.1], [0.2, s ? 0.4 : 0.55]], '#d9a441', { ...o, seg: 14 });
+        k.turned([[0.36, s ? 0.4 : 0.55], [0.4, s ? 0.46 : 0.62], [0.4, s ? 0.66 : 0.98], [0.34, s ? 0.72 : 1.06], [0, s ? 0.74 : 1.1]], s ? C.brand : '#d9a441', { seg: 20, gloss: 0.7, kind: s ? 0 : KIND.metal, crease: 0.6 });
+      }));
+    }), { parent: watch });
+    S.solid((p2) => p2.ink('#c08f35', { kind: KIND.metal, gloss: 0.8 }).tube(Array.from({ length: 25 }, (_, k) => [Math.sin((k / 24) * 6.2832) * 0.62, 5.42 - Math.cos((k / 24) * 6.2832) * 0.62, 0]), 0.1, 8, { closed: true }), { parent: watch });
+    const dial = S.card(7.7, 7.7, (g, w) => {
+      const c = w / 2;
+      g.fillStyle = '#d9a441';
+      g.fillRect(0, 0, w, w);
+      const disc = (r, color) => {
+        g.fillStyle = color;
+        g.beginPath();
+        g.arc(c, c, r * w, 0, 7);
+        g.fill();
+      };
+      disc(0.5, '#f3e8cf');
+      disc(0.33, '#efe1c2');
+      g.strokeStyle = g.fillStyle = '#3a2420';
+      for (let i = 0; i < 75; i++) {
+        const a = (i / 75) * 6.2832;
+        const long = i % 5 === 0;
+        g.lineWidth = w * (long ? 0.009 : 0.004);
+        g.beginPath();
+        g.moveTo(c + Math.sin(a) * w * 0.476, c - Math.cos(a) * w * 0.476);
+        g.lineTo(c + Math.sin(a) * w * (long ? 0.43 : 0.455), c - Math.cos(a) * w * (long ? 0.43 : 0.455));
+        g.stroke();
+      }
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      for (let i = 1; i <= 15; i++) {
+        const a = (i / 15) * 6.2832;
+        g.fillStyle = i % 5 ? '#3a2420' : '#96142a';
+        g.font = `800 ${Math.round(w * (i % 5 ? 0.058 : 0.078))}px Saira, sans-serif`;
+        g.fillText(String(i), c + Math.sin(a) * w * 0.375, c - Math.cos(a) * w * 0.375);
+      }
+      // the time to hit, in a window of its own
+      const [bw, bh] = [w * 0.34, w * 0.13];
+      g.fillStyle = '#96142a';
+      g.beginPath();
+      g.roundRect(c - bw / 2, c + w * 0.09, bw, bh, bh * 0.2);
+      g.fill();
+      g.strokeStyle = '#d9a441';
+      g.lineWidth = w * 0.008;
+      g.stroke();
+      g.fillStyle = '#ffe3a0';
+      g.font = `800 ${Math.round(bh * 0.82)}px Saira, sans-serif`;
+      g.fillText(`${q.truth.toFixed(1)} s`, c, c + w * 0.09 + bh * 0.54);
+    }, { px: 1024, params: { roughness: 0.4 } });
+    dial.geometry.dispose();
+    dial.geometry = new THREE.CircleGeometry(3.84, 72);
+    dial.position.z = 0.2;
+    watch.add(dial);
+    const hand = S.solid((p2, k) => {
+      k.upright([[-0.1, -0.9], [0.1, -0.9], [0.05, 3], [0, 3.35], [-0.05, 3]], 0, 0.06, '#c3182f', { gloss: 0.5, edge: '#8c1020' });
+      p2.at(0, 0, 0, { rx: Math.PI / 2 }, () => k.turned([[0.3, -0.03], [0.3, 0.1], [0.12, 0.17], [0, 0.18]], '#d9a441', { seg: 20, kind: KIND.metal, gloss: 0.8 }));
+    }, { parent: watch });
+    hand.position.z = 0.36;
+    q.start = () => {
+      let t0 = 0;
+      // the hand turns until you have to do it yourselves, and is gone while you do: no peeking
+      game.updaters.push((dt, t) => {
+        t0 += dt;
+        hand.rotation.z = -((Math.floor(t0 * 5) / 5 % 15) / 15) * Math.PI * 2;
+        hand.visible = game.phase !== 'answer';
+        watch.rotation.z = Math.sin(t * 1.4) * 0.012;
+      });
+    };
+  },
+
+  /** A toy oval of wood round a village green, on the table. */
+  laps(game, q) {
+    const { stage: S } = game;
+    const { kit: K, pen: p, C } = S;
+    const track = ovalTrack();
+    q.set = S.prepare({ box: [-26, 26, -17, 15], sun: { size: 21, elev: 50, target: [0, 0, 0] }, pool: [0, 0, 26, 20], lens: { near: [0.5, 1], far: [0.42, 1] }, focus: [0, 0, 1], view: [[0, 26, 15], [0, 0, 1]] }, () => {
+      S.table(-1.7, 90);
+      S.base([-17.4, 17.4, -11.4, 11.4], {});
+      const lane = (r0, r1, y, color, o) => p.ink(color, o).sheet(120, [0, 1], (u, v) => {
+        const { x, z } = track.at(u, (v ? r0 : r1) - 5);
+        return [x, y, z];
+      });
+      lane(3, 7, 0.05, '#cf9f63', { kind: KIND.wood, gloss: 0.35 });
+      for (const r of [3.72, 4.48, 4.62, 5.38, 5.52, 6.28]) lane(r - 0.09, r + 0.09, 0.056, '#7d5230', { kind: KIND.wood });
+      // the edges, in red and cream blocks
+      for (const r of [2.86, 7.14]) {
+        const n = Math.round((20 + 2 * Math.PI * r) / 1.1 / 2) * 2;
+        for (let k = 0; k < n; k++) {
+          const { x, z, dir } = track.at((k + 0.5) / n, r - 5);
+          p.at(x, 0, z, dir - Math.PI / 2, () => K.block(((20 + 2 * Math.PI * r) / n) * 0.96, 0.2, 0.3, k % 2 ? CARD : C.brand, { bevel: 0.03, gloss: 0.4 }));
+        }
+      }
+      p.at(-5, 0.045, 5, 0, () => K.chequers(-0.5, 0.5, -2, 2, { size: 0.4 }));
+      p.at(-5, 0, 0, 0, () => {
+        for (const z of [2.3, 7.7]) K.pole(0, z, 3.2, { r: 0.1, color: C.brand, bead: C.gold });
+        K.bunting([0, 3.1, 2.3], [0, 3.1, 7.7], { sag: 0.3, size: 0.5 });
+      });
+      // the green in the middle
+      K.bigTree({ x: 0, y: 0, z: -0.3, r: 1.15, h: 3.4 });
+      K.shine(0, 2, 0.6, { r: 7, power: 1 });
+      p.at(-4.4, 0, 0, { s: 0.62 }, () => K.cottage(0, 0, 0.2, { w: 4.6, d: 3.6, floors: 1, hue: 2, seed: 51 }));
+      p.at(4.5, 0, -0.1, { s: 0.62 }, () => K.cottage(0, 0, -0.2, { w: 4.6, d: 3.6, floors: 1, hue: 5, seed: 52, roof: 'front' }));
+      K.crowd(-1.9, 1, { n: 5, spread: 0.7, fz: 1, wave: 0.3 });
+      K.crowd(2, 1, { n: 5, spread: 0.7, fz: 1, wave: 0.3 });
+      // round about
+      K.crowd(-7, -9.4, { n: 9, spread: 1.6, fz: 1, wave: 0.4 });
+      K.crowd(0, -9.6, { n: 9, spread: 1.7, fz: 1, wave: 0.4 });
+      K.crowd(7, -9.4, { n: 9, spread: 1.6, fz: 1, wave: 0.4 });
+      K.crowd(-3, 9.6, { n: 8, spread: 1.6, fz: -1, wave: 0.3 });
+      K.crowd(5, 9.6, { n: 8, spread: 1.6, fz: -1, wave: 0.3 });
+      for (const [x, z] of [[-14.6, -8.6], [14.6, -8.6], [-14.6, 8.4], [14.6, 8.4]]) K.lamp(x, z, 3, 1.1);
+      for (const [x, z, k] of [[-15.6, -5.4, 1.2], [-15.2, 5, 1], [15.8, -5, 1.1], [15.2, 5.2, 1.2], [-11.9, -9.6, 1], [11.9, -9.8, 1.1], [11.6, 9.4, 0.9], [-10, 9.8, 0.8]]) K.brush(x, z, k);
+      K.flag(-3.6, -8.4, { h: 3.6 });
+      K.flag(3.6, -8.4, { h: 3.6, color: C.gold });
+      const T = -1.7;
+      K.pencil(-3, T, 14.2, 0.05, { len: 10 });
+      K.scissors(-23, T, 4, 1.4);
+      K.spool(22.4, T, -7, C.brand, { s: 1.4 });
+      K.tape(23, T, 1, C.gold, { s: 1.4 });
+      K.paintPot(-22.6, T, -8.4, '#2f6f86', { s: 1.3 });
+      K.paintbrush(22, T, 7, 1.4);
+      K.mug(-9, T, -15.6, { s: 1.3 });
+      K.ruler(6, T, -14.6, 0.05, { len: 15 });
+    });
+    const gold = game.heroCar(palette.gold[400], 'f1', 1);
+    const decoys = [game.heroCar('#1e5bff', 'f1', 2), game.heroCar('#00a86b', 'f1', 3)];
+    q.set.group.add(gold, ...decoys);
+    q.start = () => {
+      const periods = [q.period, q.period * (0.74 + Math.random() * 0.1), q.period * (1.2 + Math.random() * 0.15)];
+      const offsets = [0, Math.random(), Math.random()];
+      let t0 = 0;
+      game.updaters.push((dt) => {
+        t0 += dt;
+        [gold, ...decoys].forEach((car, i) => {
+          const run = i === 0 ? Math.min(t0, q.truth * q.period) : t0;
+          const u = ((run / periods[i] + offsets[i]) % 1 + 1) % 1;
+          const lane = i === 0 ? 0 : i === 1 ? -0.9 : 0.9;
+          const { x, z, dir } = track.at(u, lane);
+          car.position.set(x, 0.05, z);
+          car.rotation.y = dir;
+          if (car.userData.state) car.userData.state.moving = i === 0 && t0 > q.truth * q.period ? 0 : 1;
+          car.userData.tick?.(dt, t0);
+        });
+      });
+    };
+  },
+};
+
+/** A road that runs in from the bottom of the screen and turns right by `deg` degrees: its middle line, and how far to shift it to sit in the picture. */
+function cornerPath(deg) {
   const turn = THREE.MathUtils.degToRad(deg);
   const R = 3.5;
-  const pts = [];
+  const points = [];
   // straight in, along -z, ending at the origin
-  for (let z = 14; z >= 0; z -= 1) pts.push(new THREE.Vector2(0, z));
-  // the arc (turning right), then the straight out
-  const cx = R;
+  for (let z = 20; z >= 0; z -= 1) points.push([0, z]);
+  // the arc, then the straight out
   for (let i = 1; i <= 24; i++) {
     const a = (i / 24) * turn;
-    pts.push(new THREE.Vector2(cx - Math.cos(a) * R, -Math.sin(a) * R));
+    points.push([R - Math.cos(a) * R, -Math.sin(a) * R]);
   }
-  const end = pts[pts.length - 1];
-  const dir = new THREE.Vector2(Math.sin(turn), -Math.cos(turn));
-  for (let d = 1; d <= 14; d++) pts.push(end.clone().addScaledVector(dir, d));
-  const ribbon = (width, color, y) => {
-    const pos = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const t = b.clone().sub(a).normalize();
-      const n = new THREE.Vector2(-t.y, t.x).multiplyScalar(width / 2);
-      const prevN = i > 0 ? (() => {
-        const t0 = a.clone().sub(pts[i - 1]).normalize();
-        return new THREE.Vector2(-t0.y, t0.x).multiplyScalar(width / 2);
-      })() : n;
-      const a1 = a.clone().add(prevN);
-      const a2 = a.clone().sub(prevN);
-      const b1 = b.clone().add(n);
-      const b2 = b.clone().sub(n);
-      pos.push(a1.x, y, a1.y, a2.x, y, a2.y, b1.x, y, b1.y, a2.x, y, a2.y, b2.x, y, b2.y, b1.x, y, b1.y);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.computeVertexNormals();
-    return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
-  };
-  group.add(ribbon(6.4, '#e5333f', 0.02));
-  group.add(ribbon(5.4, '#3a3a40', 0.04));
-  group.add(ribbon(0.25, '#f4f1ec', 0.06));
-  // shift so the corner sits in the middle of the view
-  group.position.set(-R * 0.5, 0, 0);
-  group.userData.path = pts;
-  return group;
-}
-
-/**
- * The paddock every set shares: grandstands and team tents across the road from the cameras,
- * trees, hills and balloons behind them, and only low flowers and bushes in front of the speed
- * trap, so the road stays in view.
- */
-function dressPaddock(scene) {
-  const A = new Arena(scene, { seed: 5 });
-  A.stand(-11, -14, 0, 1, 16).stand(11, -14, 0, 1, 16);
-  A.tent(-26, -13, 0, 1, { w: 4.4, d: 3.8 }).tent(-31.5, -12, 0.3, 1, { w: 4, d: 3.6, color: '#4b86c7' });
-  A.tent(26, -13, 0, 1, { w: 4.4, d: 3.8, color: '#f0c34a' }).tent(31.5, -12, -0.3, 1, { w: 4, d: 3.6 });
-  A.flag(-20, -11.5).flag(20, -11.5, { color: '#4b86c7' }).flag(0, -12.5, { color: '#f0c34a', h: 6 });
-  A.people(-37, -8, { n: 9, spread: 2.2, fx: 0.4, fz: 1 }).people(37, -8, { n: 9, spread: 2.2, fx: -0.4, fz: 1 });
-  A.balloon(-34, 17, -58).balloon(31, 22, -72);
-  A.windmill(-52, -40, 1, 1).barn(48, -44, -1, 1);
-  A.scatter({ x0: -85, x1: 85, z0: -95, z1: -19, density: 0.9, hills: 5, flowers: 12 });
-  A.scatter({ x0: -45, x1: 45, z0: 15, z1: 36, density: 0.5, mix: [0, 0.75, 0.25], flowers: 26 });
-  A.clouds(7, { x0: -95, x1: 95, z0: -130, z1: -55, y: [17, 28] });
-  A.done();
-}
-
-/** Extra dressing for one set (built into the set's stage, so it goes with the set). */
-function dressSet(scene, stage, kind, path) {
-  const A = new Arena(scene, { seed: 50 + kind.length, root: stage });
-  if (kind === 'corner') {
-    // From straight above: trees, bushes and flowers, well clear of the corner.
-    const near = (x, z, r) => path.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < (5.8 + r) ** 2);
-    A.scatter({ x0: -31, x1: 31, z0: -17, z1: 17, density: 2.2, hills: 0, flowers: 28, free: (x, z, r) => !near(x, z, r) });
-  } else if (kind === 'laps') {
-    // Fans along the straights, tents at the ends, all clear of the oval (radius 3 to 7 around
-    // a 10 m spine).
-    const off = (x, z) => Math.hypot(Math.max(0, Math.abs(x) - 5), z);
-    A.people(-4.5, -10.2, { n: 10, spread: 2.4, fx: 0, fz: 1 }).people(5, -10.4, { n: 9, spread: 2.2, fx: 0, fz: 1, flags: 0.5 });
-    A.people(-2, 10.4, { n: 8, spread: 2.2, fx: 0, fz: -1 });
-    A.tent(-16.5, -5.5, 1, 0.5, { w: 3.8, d: 3.4 }).tent(17, -5, -1, 0.5, { w: 3.8, d: 3.4, color: '#4b86c7' });
-    A.tyres(-15, 3.8, { n: 3, cluster: 3, band: '#e4503f' }).tyres(15.4, 3.4, { n: 2, cluster: 2 });
-    A.flag(-10, -10.4).flag(10.5, 10, { color: '#f0c34a' });
-    A.scatter({ x0: -38, x1: 38, z0: -15, z1: 17, density: 1.1, flowers: 18, free: (x, z, r) => off(x, z) > 9.5 + r });
-  } else if (kind === 'speed') {
-    // The near side of the road, seen from the grandstand camera at (0, 7, 40). Nothing may
-    // rise into its view of the road: at depth z, anything taller than 7 (z - 4) / 36 hides
-    // the road's near edge (z 4). So: kerbs, a low fence at 9.6, fans behind it from 13 on,
-    // a photographer at the finish gantry, and plants and hay bales nearer the camera.
-    A.kerb(-60, 4.35, 60, 4.35).kerb(-60, -4.35, 60, -4.35);
-    A.fence([[-60, 9.6], [60, 9.6]]);
-    A.people(-15, 13.4, { n: 8, spread: 2, fx: 0, fz: -1, flags: 0.25 }).people(-3.5, 13.2, { n: 6, spread: 1.8, fx: 0, fz: -1, flags: 0.2 });
-    A.people(17.8, 13.6, { n: 8, spread: 1.9, fx: 0, fz: -1, flags: 0.25 });
-    A.tripod(GAP / 2 - 1.5, 11.8, 0, -1);
-    A.haybale(-8.6, 24.5).haybale(9.2, 23.6).haybale(10.6, 25.2);
-    // flowers and grass along the fence, and along the bottom of the frame (z ~25 to 29)
-    for (const [z0, dz, x0, x1] of [[10.4, 1.8, -30, 30], [25.2, 3.2, -10, 10]])
-      for (let x = x0; x < x1; x += 1.3 + A.R() * 1.6) {
-        const z = z0 + A.R() * dz;
-        if (A.R() < 0.5) A.flowers(x, z, { n: 4, spread: 0.5 });
-        else A.tuft(x, z, { s: 1 + A.R() * 0.5 });
-      }
-    A.scatter({ x0: -36, x1: 36, z0: 15, z1: 28, density: 1.3, mix: [0, 0.75, 0.25], flowers: 34 });
-  } else if (kind === 'stopwatch') {
-    // The camera at (0, 5.5, 15) looks level at the stopwatch (radius 4, centre 5 m up):
-    // bushes, tyres and flowers either side of it, and a strip of flowers along the bottom.
-    A.scatter({ x0: -12, x1: 12, z0: -11, z1: 3, density: 2, mix: [0, 0.75, 0.25], flowers: 20, free: (x, z, r) => Math.abs(x) > 4.9 + r });
-    A.tyres(-7.6, -4.5, { n: 3, cluster: 2, band: '#e4503f' }).tyres(8, -6, { n: 2, cluster: 3 });
-    for (let x = -10; x < 10; x += 1.1 + A.R() * 1.2) {
-      const z = 2.8 + A.R() * 2.2;
-      if (A.R() < 0.55) A.flowers(x, z, { n: 4, spread: 0.5 });
-      else A.tuft(x, z, { s: 1 + A.R() * 0.5 });
-    }
-  } else if (kind === 'coins') {
-    // The pile has an audience.
-    A.people(-7.6, -5.2, { n: 8, spread: 1.8, fx: 1, fz: 0.6, flags: 0.4 }).people(7.8, -5.6, { n: 8, spread: 1.8, fx: -1, fz: 0.6 });
-    A.tyres(-7.2, 1.2, { n: 3, cluster: 2, band: '#e4503f' }).tyres(7.4, 0.8, { n: 2, cluster: 2 });
-    A.tent(0, -10, 0, 1, { w: 5, d: 3.6 }).flag(-4.4, -8.4).flag(4.6, -8.6, { color: '#f0c34a' });
-  }
-  return A.done();
+  const [x, z] = points.at(-1);
+  for (let d = 1; d <= 34; d++) points.push([x + Math.sin(turn) * d, z - Math.cos(turn) * d]);
+  return { points, x0: -R * 0.5 };
 }
 
 /** A small stadium-shaped oval; at(u, lane) gives the position and heading at fraction u. */
@@ -626,28 +794,7 @@ function ovalTrack() {
     const a = d / R;
     return { x: -L / 2 - Math.sin(a) * r, z: -Math.cos(a) * r, dir: -Math.PI / 2 + a };
   };
-  const shape = new THREE.Shape();
-  const ring = (rr, path) => {
-    path.moveTo(-L / 2, rr);
-    path.lineTo(L / 2, rr);
-    path.absarc(L / 2, 0, rr, Math.PI / 2, -Math.PI / 2, true);
-    path.lineTo(-L / 2, -rr);
-    path.absarc(-L / 2, 0, rr, -Math.PI / 2, Math.PI / 2, true);
-  };
-  ring(R + 2, shape);
-  const hole = new THREE.Path();
-  ring(R - 2, hole);
-  shape.holes.push(hole);
-  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 24), new THREE.MeshStandardMaterial({ color: '#3a3a40', roughness: 0.9 }));
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = 0.02;
-  const g = new THREE.Group();
-  g.add(mesh);
-  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 4), new THREE.MeshBasicMaterial({ color: '#f4f1ec' }));
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(-L / 2, 0.04, R);
-  g.add(line);
-  return { mesh: g, at };
+  return { at };
 }
 
 /** Bot: a decent guesser whose error shrinks with skill. */

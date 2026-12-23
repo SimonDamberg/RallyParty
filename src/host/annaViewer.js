@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { Engine } from './engine.js';
-import { makeScene } from './minigames/common.js';
+import { Engine, addSunLights } from './engine.js';
 import { createAnna } from './world/anna.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { palette } from '../shared/palette.js';
@@ -21,7 +20,11 @@ export function startAnnaViewer(app, params) {
       </div>
     </div>`;
   const engine = new Engine(app.querySelector('.av-stage'));
-  const { scene, camera, lights } = makeScene({ sky: palette.carbon[900], fog: false, shadowSize: 6 });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(palette.carbon[900]);
+  scene.userData.post = { toneMapping: 'neutral', bloom: 0, exposure: 1, version: 1 };
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 60);
+  const lights = addSunLights(scene, { size: 6 });
   lights.sun.position.set(4, 10, 8);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(3.2, 64), new THREE.MeshStandardMaterial({ color: palette.carbon[700], roughness: 0.5 }));
   floor.rotation.x = -Math.PI / 2;

@@ -1,10 +1,10 @@
-import * as THREE from 'three';
-import { makeScene, rankBy, makeConfetti, makeParticles, textSign } from './common.js';
+import { rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { defaultCar } from '../../shared/constants.js';
-import { Arena } from './arena.js';
+import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
+import { rng } from '../world/nye/util.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -31,28 +31,120 @@ export const NOTES = [
  * life. Last co-driver with lives left wins; ties go to the quickest fingers.
  */
 
-/** The stage scrolls past in TILES tiles of TILE metres each. */
+/** The stage scrolls past in TILES tiles of TILE metres each, the first of them from NEAR. */
 const TILE = 45;
 const TILES = 3;
+const LOOP = TILE * TILES;
+const NEAR = 10;
+const TUNNEL = -101; // where the road comes out of the mountain
+
+/** The snow beside the road: a bank, then the floor of the woods, rising. It fits together where the last tile meets the first. */
+function woods(x, z) {
+  const a = (z / LOOP) * Math.PI * 2;
+  const d = Math.abs(x) - 3.5;
+  if (d < 0) return 0;
+  const wave = 0.5 + 0.28 * Math.sin(a * 5 + (x > 0 ? 1 : 4)) + 0.22 * Math.sin(a * 11 + x * 0.3);
+  const bank = 0.52 * Math.min(1, d / 0.7) * (0.75 + wave * 0.5);
+  return bank + Math.max(0, d - 2.5) * 0.085 + Math.max(0, d - 4) ** 1.3 * 0.05 * (0.4 + wave);
+}
 
 /**
- * One stretch of the forest stage (local z from -TILE to 0): fans with flags on the banks, hay
- * bales and rocks on the verges, a hut or a service tent, and the pines and birches thick
- * behind them. Each tile is different; the stage loops through them.
+ * The forest stage, in tiles that go round and round under the car: a road of brown card with
+ * snow poles along it, people behind the banks, and bottle-brush woods thick on both sides. It all
+ * comes out of a tunnel in a mountain of card.
  */
-function dressTile(scene, tile, i) {
-  const A = new Arena(scene, { seed: 40 + i * 7, root: tile });
-  const R = A.R;
-  const side = i % 2 ? 1 : -1;
-  A.people(side * 6.8, -10 - R() * 6, { n: 8, spread: 1.6, fx: -side, fz: 0.3, flags: 0.5 });
-  A.people(-side * 7, -30 - R() * 6, { n: 7, spread: 1.5, fx: side, fz: 0.3, flags: 0.5 });
-  A.haybale(side * 5.3, -20).haybale(side * 5.6, -21.6).haybale(-side * 5.4, -40);
-  for (let k = 0; k < 6; k++) A.rock((R() < 0.5 ? -1 : 1) * (4.9 + R() * 1.2), -R() * TILE, { s: 0.35 + R() * 0.35 });
-  if (i === 0) A.house(-side * 14, -22, side, 0.3, { chimney: false });
-  if (i === 1) A.tent(-side * 12.5, -18, side, 0.4, { w: 4.4, d: 3.8 });
-  if (i === 2) A.flag(side * 6.2, -6, { color: '#f0c34a' }).flag(side * 6.2, -44, { h: 4 });
-  A.scatter({ x0: -27, x1: 27, z0: -TILE, z1: 0, density: 2.6, mix: [0.78, 0.17, 0.05], kinds: ['pine', 'pine', 'pine', 'birch', 'round'], flowers: 8, free: (x, z, r) => Math.abs(x) > 6.6 + r });
-  A.done();
+function buildWoods(S) {
+  const { pen: p, kit: K, C } = S;
+  const xs = [3.5, 3.7, 3.95, 4.25, 4.9, 6.2, 8.4, 12, 18, 26, 36];
+  for (let i = 0; i < TILES; i++) {
+    const R = rng(50 + i * 7);
+    const [z1, z0] = [NEAR - TILE * i, NEAR - TILE * (i + 1)];
+    const at = (u) => z1 - u;
+    p.chunk(`tile${i}`);
+    // the road: brown card, two ruts worn into it, slush between them
+    const strip = (x0, x1, y, color, o) => p.ink(color, o).quad([x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0]);
+    strip(-3.8, 3.8, 0, '#9a7450', { kind: KIND.print });
+    for (const s of [-1, 1]) {
+      strip(s * 0.95 - 0.42, s * 0.95 + 0.42, 0.006, '#6f4f36', { kind: KIND.print });
+      strip(s * 3.25 - 0.35, s * 3.25 + 0.35, 0.006, '#cdbca5', { kind: KIND.print });
+    }
+    const smear = [];
+    for (let k = 0; k < 60; k++) smear.push([(R() - 0.5) * 6.4, 1 + R() * (TILE - 2), 0.06 + R() * 0.16, 0.3 + R() * 0.8]);
+    for (const [x, u, w, l] of smear) p.ink('#ab8f70', { kind: KIND.print }).at(x, 0.011, at(u), 0, (q) => q.disc(1, 12, { sx: w, sz: l }));
+    // the snow, both sides
+    const rows = Array.from({ length: 31 }, (_, k) => z1 - (k / 30) * TILE);
+    for (const s of [-1, 1]) p.ink(C.snow, { kind: KIND.snow }).sheet(s > 0 ? xs : xs.map((x) => -x).reverse(), rows, (x, z) => [x, woods(x, z), z]);
+    // snow poles
+    for (let k = 0; k < 6; k++) for (const s of [-1, 1]) p.at(s * 4.05, woods(s * 4.05, at(3.75 + k * 7.5)), at(3.75 + k * 7.5), 0, () => {
+      K.rod([0, -0.1, 0], [0, 1.75, 0], 0.055, '#e8662a', { seg: 7, gloss: 0.3 });
+      K.rod([0, 1.18, 0], [0, 1.42, 0], 0.062, CARD, { seg: 7, gloss: 0.3 });
+      K.dot(0.16, 0.6);
+    });
+    const on = (x, u, fn, ry = 0) => p.at(x, woods(x, at(u)), at(u), ry, fn);
+    const keep = []; // [x, u, r]
+    const side = i % 2 ? 1 : -1;
+    // people behind a rope, with flags
+    for (const [s, u] of [[side, 12 + R() * 4], [-side, 31 + R() * 4]]) {
+      on(s * 6.6, u, () => K.crowd(0, 0, { n: 9, spread: 1.7, fx: -s, fz: 0.5, wave: 0.45, seed: i }));
+      on(s * 5.4, u + 3, () => K.flag(0, 0, { color: [C.brand, C.gold, '#2f6f86'][i], h: 3.4, w: 1.5, ry: s > 0 ? Math.PI : 0 }));
+      keep.push([s * 6.6, u, 2.8]);
+    }
+    // stones and logs on the verges
+    for (let k = 0; k < 5; k++) on((R() < 0.5 ? -1 : 1) * (5 + R() * 1.2), 2 + R() * (TILE - 4), () => K.rock(0, 0, { s: 0.3 + R() * 0.3, seed: k + i * 9 }));
+    const logs = (x, u, ry) => on(x, u, () => {
+      for (const [y, z] of [[0.26, -0.55], [0.26, 0], [0.26, 0.55], [0.72, -0.28], [0.72, 0.28], [1.16, 0]]) {
+        p.at(0, y, z, { rz: Math.PI / 2 }, () => K.turned([[0, -1.4], [0.26, -1.4], [0.27, 1.4], [0, 1.4]], C.bark, { seg: 11, kind: CRAFT.mache, crease: 0.4 }));
+        for (const s of [-1, 1]) p.ink(C.woodLight, { kind: KIND.wood }).at(s * 1.41, y, z, { ry: (s * Math.PI) / 2 }, (q) => q.disc(0.23, 12, { up: false }));
+      }
+      K.snowOn(2.6, 0.5, 0.14, { y: 1.38 });
+      K.dot(1.3, 0.8);
+      keep.push([x, u, 2]);
+    }, ry);
+    logs(-side * 6, 20, 0.5 * side);
+    if (i === 0) {
+      on(side * 11.5, 27, () => K.cottage(0, 0, side > 0 ? -1.1 : 1.1, { w: 5.4, d: 4.4, floors: 1, hue: 1, seed: 61 }));
+      on(side * 7.6, 24, () => K.lamp(0, 0, 3.2, 1.1));
+      keep.push([side * 11.5, 27, 4.6], [side * 7.6, 24, 1]);
+      p.at(0, 0, at(38), 0, () => K.gateway('STAGE 7', { w: 11, y: 5.2, h: 1.2 }));
+      keep.push([5.5, 38, 1], [-5.5, 38, 1]);
+    } else if (i === 1) {
+      on(-side * 9.4, 13, () => K.tent(0, 0, side > 0 ? 1 : -1, { w: 4.4, d: 3.6 }));
+      on(-side * 6.4, 15, () => K.lamp(0, 0, 3, 0.9));
+      keep.push([-side * 9.4, 13, 3.6], [-side * 6.4, 15, 1]);
+      on(side * 5.8, 38, () => K.snowman({ x: 0, y: 0, z: 0, ry: 0.4, s: 1.1 }));
+    } else {
+      on(-side * 11, 9, () => K.cottage(0, 0, side > 0 ? 1.2 : -1.2, { w: 4.6, d: 4, floors: 2, hue: 5, seed: 67, roof: 'front' }));
+      keep.push([-side * 11, 9, 4.4]);
+      p.at(0, 0, at(30), 0, () => {
+        K.pole(-5.6, 0, 5.8, { r: 0.11, bead: C.gold });
+        K.pole(5.6, 0, 5.8, { r: 0.11, bead: C.gold });
+        K.bunting([-5.6, 5.7, 0], [5.6, 5.7, 0], { sag: 0.9, size: 0.62 });
+      });
+      on(side * 6.4, 26, () => K.lamp(0, 0, 3.2, 1));
+      keep.push([side * 6.4, 26, 1], [5.6, 30, 0.8], [-5.6, 30, 0.8]);
+    }
+    const free = (x, z) => Math.abs(x) > 6.2 && z < z1 - 0.9 && z > z0 + 0.9 && keep.every(([a, u, r]) => Math.hypot(a - x, at(u) - z) > r + 0.5);
+    for (const s of [-1, 1]) {
+      const span = (a, b) => (s > 0 ? [a, b] : [-b, -a]);
+      K.forest([...span(6.2, 12), z0, z1], 13, { free, s: [0.7, 1.25], seed: 5 + i * 2 + s, y: woods });
+      K.forest([...span(12, 30), z0, z1], 19, { free, s: [1.2, 2], seed: 25 + i * 2 + s, y: woods, lod: 1 });
+    }
+    for (let k = 0; k < 2; k++) on(side * (k ? -1 : 1) * 7.4, 5 + k * 32, () => K.twigs(0, 0, 1.15, { k: (i + k) % 3 }));
+  }
+
+  // the mountain at the far end, which stands still
+  p.chunk('far');
+  p.at(0, 0, TUNNEL, 0, () => {
+    K.portal(0, 0, { w: 10, h: 5.6, deep: 3 });
+    for (const s of [-1, 1]) {
+      K.layers(s * 30, -5, { rx: 24, rz: 13, h: 19, n: 15, seed: 4 + s });
+      K.layers(s * 62, -2, { rx: 26, rz: 16, h: 13, n: 11, seed: 9 + s });
+    }
+    K.layers(0, -18, { rx: 26, rz: 12, h: 27, n: 19, seed: 2 });
+  });
+  p.chunk('main');
+  S.sky({ r: 190, h: 100, arc: 2.6, y: -12, z: 20, seed: 9 });
+  S.hang([[-27, 17, -72, 2], [-13, 21, -84, 1.6, 'white'], [15, 18.6, -76, 1.8], [30, 20, -84, 2.8, 'moon'], [-42, 21, -84, 1.7, 'white'], [44, 15, -78, 1.7]], { top: 40 });
 }
 
 class PaceNotes {
@@ -66,16 +158,25 @@ class PaceNotes {
     this.flashK = 0;
     this.flash = null;
     this.players = ctx.players.map((p) => ({ p, lives: this.T.lives, got: 0, state: 'ok', outRound: null, best: 0, time: 0, notes: 0, roundTime: null }));
-    const { scene, camera, lights } = makeScene({ shadowSize: 16 });
+    const { scene, camera, stage } = makeSet({
+      sim: ctx.sim,
+      box: [-36, 36, NEAR - LOOP, NEAR],
+      loop: true,
+      floor: woods,
+      sun: { size: 21, elev: 42, target: [0, 0, -8] },
+      pool: [0, -22, 46, 74],
+      lens: { near: [0.4, 1.1], far: [0.9, 0.5] },
+    });
     this.scene = scene;
     this.camera = camera;
-    lights.sun.position.set(-8, 20, -10);
+    this.stage = stage;
     this.road = { scroll: 0, speed: 8 };
     if (!ctx.sim) this.buildWorld();
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 160 });
     const hero = { id: 'stage', name: '', color: palette.brand[600], car: { ...defaultCar(palette.brand[600], 0), type: 'estate', number: 7 } };
     this.car = createCar(hero, { label: false });
+    this.car.userData.ground = 0; // (it jumps)
     this.car.position.set(0, 0, 0);
     scene.add(this.car);
     this.carFx = { lean: 0, jump: 0, yaw: 0, brake: 0 };
@@ -96,62 +197,32 @@ class PaceNotes {
   }
 
   buildWorld() {
-    const { scene } = this;
-    // A gravel stage through the pines, built from tiles that loop under the car
-    const gravel = document.createElement('canvas');
-    gravel.width = gravel.height = 256;
-    const g = gravel.getContext('2d');
-    g.fillStyle = '#a18b6f';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 3000; i++) {
-      const v = 120 + Math.random() * 80;
-      g.fillStyle = `rgb(${v},${v * 0.88},${v * 0.72})`;
-      g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
-    }
-    g.fillStyle = 'rgba(80,64,48,0.35)';
-    g.fillRect(70, 0, 22, 256);
-    g.fillRect(164, 0, 22, 256);
-    const tex = new THREE.CanvasTexture(gravel);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1, 12);
-    this.roadTex = tex;
-    const road = new THREE.Mesh(new THREE.PlaneGeometry(7, 140), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }));
-    road.rotation.x = -Math.PI / 2;
-    road.position.z = -60;
-    road.receiveShadow = true;
-    scene.add(road);
-    const grass = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#4d7a3a', roughness: 1 }));
-    grass.rotation.x = -Math.PI / 2;
-    grass.position.set(0, -0.02, -60);
-    grass.receiveShadow = true;
-    scene.add(grass);
-    // The forest stage scrolls past in clay tiles that wrap round under the car.
-    this.props = [];
-    const trunk = new THREE.MeshStandardMaterial({ color: '#5b3f2a' });
-    this.tiles = [];
-    for (let i = 0; i < TILES; i++) {
-      const tile = new THREE.Group();
-      dressTile(scene, tile, i);
-      tile.position.z = 10 - TILE * i;
-      scene.add(tile);
-      this.tiles.push(tile);
-    }
-    // the far end of the valley
-    const far = new Arena(scene, { seed: 3 });
-    for (let i = 0; i < 6; i++) far.mountain(-90 + i * 36 + far.R() * 10, -165 - far.R() * 30, { r: 28 + far.R() * 14, h: 34 + far.R() * 24, snow: 0.3 });
-    for (let i = 0; i < 6; i++) far.hill(-60 + i * 24, -128 - far.R() * 8, { r: 16 + far.R() * 8, h: 7 + far.R() * 5, color: '#5f9e45' });
-    far.done();
-    // Pace-note boards that pop up beside the road
-    this.signs = NOTES.map((n) => {
-      const s = textSign(n.icon, { w: 1.6, h: 1.6, bg: n.color, fg: '#ffffff', px: 256, font: '800 200px Saira, sans-serif' });
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6, 6), trunk);
-      post.position.y = -1.5;
-      s.add(post);
-      s.visible = false;
-      scene.add(s);
-      return s;
-    });
+    const { scene, stage } = this;
+    const { C } = stage;
+    buildWoods(stage);
+    stage.finish();
+    this.tiles = Array.from({ length: TILES }, (_, i) => scene.getObjectByName(`tile${i}`));
+    this.flakes = stage.snow([-15, 15, 0, 13, -34, 8], 170, { drift: [0.5, -1.5, 8] });
+    stage.focus.set(0, 0.8, -1.4);
+    // The co-driver's notes on boards that spring up beside the road
+    const bent = (r, n = 12) => Array.from({ length: n + 1 }, (_, i) => [Math.cos((i / n) * Math.PI) * r, 0.16 + Math.sin((i / n) * Math.PI) * r]);
+    const arrows = {
+      crest: [[0, 0.6], [-0.68, -0.42], [-0.24, -0.42], [0, -0.06], [0.24, -0.42], [0.68, -0.42]],
+      left: [[-0.72, 0], [-0.06, -0.6], [-0.06, -0.25], [0.68, -0.25], [0.68, 0.25], [-0.06, 0.25], [-0.06, 0.6]],
+      right: [[0.72, 0], [0.06, 0.6], [0.06, 0.25], [-0.68, 0.25], [-0.68, -0.25], [0.06, -0.25], [0.06, -0.6]],
+      hairpin: [[0.58, -0.62], [0.58, 0.16], ...bent(0.58).slice(1, -1), [-0.58, 0.16], [-0.58, -0.08], [-0.82, -0.08], [-0.42, -0.62], [-0.02, -0.08], [-0.26, -0.08], [-0.26, 0.16], ...bent(0.26).slice(1, -1).reverse(), [0.26, 0.16], [0.26, -0.62]],
+    };
+    this.signs = NOTES.map((n) => stage.solid((p, K) => {
+      for (const s of [-1, 1]) K.rod([s * 0.62, -0.1, -0.05], [s * 0.62, 1.5, -0.05], 0.075, C.woodLight, { seg: 8, kind: KIND.wood });
+      p.at(0, 2.2, 0, 0, () => {
+        K.block(2.2, 2.2, 0.16, C.woodDark, { y: -1.1, bevel: 0.06, kind: KIND.wood });
+        K.block(2, 2, 0.1, n.color, { y: -1, z: 0.07, bevel: 0.03, gloss: 0.35 });
+        // (cut() wants its outline turning the same way for all of them)
+        const line = arrows[n.id];
+        const area = line.reduce((a, [x, y], i) => a + x * line[(i + 1) % line.length][1] - y * line[(i + 1) % line.length][0], 0);
+        K.upright(area > 0 ? line : [...line].reverse(), 0.16, 0.1, '#ffffff', { edge: '#e7ddcf', glow: 0.25 });
+      });
+    }, { parent: null }));
     this.liveSigns = [];
   }
 
@@ -309,8 +380,9 @@ class PaceNotes {
     else fx.brake = 1;
     if (this.signs) {
       const s = this.signs[n].clone();
-      s.visible = true;
-      s.position.set(n === 1 ? -4.2 : n === 2 ? 4.2 : i % 2 ? 4.2 : -4.2, 2.3, -26);
+      s.position.set(n === 1 ? -4.6 : n === 2 ? 4.6 : i % 2 ? 4.6 : -4.6, 0.3, -24);
+      s.scale.setScalar(0.01);
+      s.userData.age = 0;
       this.scene.add(s);
       this.liveSigns.push(s);
     }
@@ -336,13 +408,18 @@ class PaceNotes {
     this.road.speed += (sp - this.road.speed) * Math.min(1, dt * 2);
     const v = this.road.speed * (1 - fx.brake * 0.6);
     this.road.scroll += v * dt;
-    if (this.roadTex) this.roadTex.offset.y = this.road.scroll / (140 / 12);
-    if (this.props) {
-      for (const tile of this.tiles) {
-        tile.position.z += v * dt;
-        if (tile.position.z - TILE > 10) tile.position.z -= TILE * TILES;
+    if (this.tiles) {
+      const gone = this.road.scroll % LOOP;
+      this.stage.roll(gone);
+      // (a tile that has gone by starts again at the far end)
+      this.tiles.forEach((tile, i) => (tile.position.z = gone > TILE * (i + 1) ? gone - LOOP : gone));
+      this.flakes[2] = v * 0.8;
+      for (const s of this.liveSigns) {
+        s.position.z += v * dt;
+        const k = Math.min(1, (s.userData.age += dt) / 0.42);
+        s.scale.setScalar(1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2);
+        s.rotation.y = (1 - k) * 2.2;
       }
-      for (const s of this.liveSigns) s.position.z += v * dt;
       for (const s of this.liveSigns.filter((x) => x.position.z > 9)) this.scene.remove(s);
       this.liveSigns = this.liveSigns.filter((x) => x.position.z <= 9);
     }
@@ -356,7 +433,7 @@ class PaceNotes {
     c.rotation.y = Math.PI + fx.yaw * 0.5 + (fx.brake > 0.3 ? Math.sin(t * 20) * 0.04 : 0);
     if (c.userData.state) c.userData.state.moving = Math.min(1, v / 9);
     c.userData.tick?.(dt, t);
-    if ((Math.abs(fx.yaw) > 0.3 || fx.brake > 0.3) && Math.random() < dt * 30) this.fx.emit({ pos: { x: c.position.x, y: 0.2, z: 1.2 }, vel: { x: 0, y: 1, z: 3 }, spread: 0.8, color: '#c9b08a', size: 0.6, grow: 2.4, life: 0.8 });
+    if ((Math.abs(fx.yaw) > 0.3 || fx.brake > 0.3) && Math.random() < dt * 30) this.fx.emit({ pos: { x: c.position.x, y: 0.2, z: 1.2 }, vel: { x: 0, y: 1, z: 3 }, spread: 0.8, color: '#f3ede2', size: 0.6, grow: 2.4, life: 0.8 });
     this.confetti.update(dt);
     this.fx.update(dt);
   }

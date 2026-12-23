@@ -27,9 +27,9 @@ export const WORLDS = [
   {
     id: 'nye',
     name: 'Uppsala NYE',
-    blurb: "New Year's Eve in clay Uppsala: fireworks and a countdown to midnight",
-    colors: ['#1b2148', '#ffcf73', '#ff4f6d'],
-    load: () => import('./nye.js'),
+    blurb: "New Year's Eve in a handmade model of Uppsala: fireworks and a countdown to midnight",
+    colors: ['#17336b', '#f7efe0', '#a5122a'],
+    load: () => import('../nye/model.js'),
   },
   // the original worlds (classic circuit)
   {
@@ -62,14 +62,16 @@ export function worldInfo(id) {
 }
 
 /**
- * Other looks for the New Year's Eve map, up for a vote: the same town and circuit, drawn four
- * ways (see ../nye/). Open one with ?world=nye&look=film; ?looks flips between them live.
+ * The New Year's Eve map comes in several looks: the same town and circuit, drawn another way
+ * (see ../nye/). The first is the one it is raced in, open another with ?world=nye&look=film;
+ * ?looks flips between them live.
  */
 export const NYE_LOOKS = [
-  { id: 'film', name: 'Blue Hour', blurb: 'A frame from an animated film', swatch: ['#2a4a98', '#f0948a', '#ffd79a'], load: () => import('../nye/film.js') },
   { id: 'model', name: 'Model Town', blurb: 'Handmade on a table, seen through a close-up lens', swatch: ['#17336b', '#f7efe0', '#a5122a'], load: () => import('../nye/model.js') },
+  { id: 'film', name: 'Blue Hour', blurb: 'A frame from an animated film', swatch: ['#2a4a98', '#f0948a', '#ffd79a'], load: () => import('../nye/film.js') },
   { id: 'poster', name: 'Screen Print', blurb: 'A travel poster printed in ten inks', swatch: ['#16224a', '#fae0a6', '#c8342f'], load: () => import('../nye/poster.js') },
   { id: 'ginger', name: 'Gingerbread', blurb: 'The whole town baked and iced', swatch: ['#643284', '#f49ab0', '#8a4a24'], load: () => import('../nye/ginger.js') },
+  { id: 'clay', name: 'Clay', blurb: 'As it was first built, in modelling clay', swatch: ['#3b3566', '#8f86c4', '#f4ead2'], load: () => import('./nye.js') },
 ];
 const lookParam = () => new URLSearchParams(globalThis.location?.search || '').get('look');
 
@@ -78,7 +80,8 @@ const cache = new Map();
 /** Load a world's module and models; resolves to a fresh World instance ready to build. */
 export async function loadWorld(id, options) {
   const info = worldInfo(id);
-  const look = info.id === 'nye' && NYE_LOOKS.find((l) => l.id === (options?.style ?? lookParam()));
+  const wanted = options?.style ?? lookParam();
+  const look = info.id === 'nye' && (NYE_LOOKS.find((l) => l.id === wanted) || NYE_LOOKS[0]);
   const key = look ? `${info.id}/${look.id}` : info.id;
   let mod = cache.get(key);
   if (!mod) {
