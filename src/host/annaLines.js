@@ -130,6 +130,9 @@ const TEASES = {
   'photo-finish': 'Quick-fire guessing. Closest guess wins.',
   'tow-tug': 'Tow truck against the crew. Heave!',
   'racing-line': 'Draw the perfect racing line.',
+  'slot-cars': 'Toy cars on my desk. Greed ends in the cocoa.',
+  'annas-watching': 'I count to three. I hear everything.',
+  'overpacked': 'A piano on a bicycle? Yes. Bring the moose too.',
 };
 
 export function teaseFor(id) {

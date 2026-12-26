@@ -2705,6 +2705,338 @@ body.pad-mode {
   padding: 0 14px calc(env(safe-area-inset-bottom) + 12px);
 }
 
+/* a trigger: one big button in the driver's colour, to hold or to tap */
+.trigger {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin: 8px 16px calc(env(safe-area-inset-bottom) + 24px);
+  border: 0;
+  border-radius: 36px;
+  background: radial-gradient(circle at 50% 28%, rgba(255, 255, 255, 0.26), rgba(0, 0, 0, 0.16) 75%), var(--c);
+  box-shadow: 0 14px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 5px rgba(255, 255, 255, 0.2);
+  color: var(--ivory);
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.32);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.trigger b {
+  position: relative;
+  font-size: min(20vw, 84px);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+}
+.trigger small {
+  position: relative;
+  font-size: 17px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+.trigger.down {
+  transform: translateY(11px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), inset 0 0 0 5px rgba(255, 255, 255, 0.45);
+}
+.trigger.waiting {
+  filter: grayscale(0.7) brightness(0.62);
+}
+.trigger-heat {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--heat, 0) * 100%);
+  background: linear-gradient(0deg, rgba(229, 51, 63, 0.9), rgba(255, 194, 26, 0.75));
+  transition: height 0.12s;
+}
+.trigger.hot {
+  animation: nudge 0.22s infinite;
+}
+
+/* a lever: the higher the finger, the faster the car (Anna's Watching) */
+.lever {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  padding: 4px 16px calc(env(safe-area-inset-bottom) + 14px);
+}
+.lever-slot {
+  --m: min(44px, 16%);
+  position: relative;
+  width: min(78vw, 340px);
+  border-radius: 30px;
+  overflow: hidden;
+  border: 3px solid var(--carbon-500);
+  background: linear-gradient(0deg, #1d3a2b, #4a3f1c 50%, #571a22);
+  touch-action: none;
+}
+.lever-fill {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--v, 0) * (100% - 2 * var(--m)) + var(--m));
+  background: linear-gradient(0deg, var(--flag-green), var(--flag-yellow) 60%, var(--flag-red));
+  opacity: 0.5;
+}
+.lever-end {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 22px;
+  text-transform: uppercase;
+  color: rgba(246, 241, 236, 0.62);
+  pointer-events: none;
+}
+.lever-end small {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.lever-end.top {
+  top: calc(var(--m) - 14px);
+}
+.lever-end.mid {
+  top: calc(50% - 16px);
+}
+.lever-end.low {
+  bottom: calc(var(--m) - 14px);
+}
+.lever-grip {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: calc(var(--v, 0) * (100% - 2 * var(--m)) + 4px);
+  height: calc(2 * var(--m) - 8px);
+  border-radius: 24px;
+  border: 4px solid var(--ivory);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.2) 0 4px, transparent 4px 12px) center / 46% 44% no-repeat, linear-gradient(0deg, rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.22)), var(--c);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+  transition: bottom 0.12s;
+}
+.lever-slot.held .lever-grip,
+.lever-slot.held .lever-fill {
+  transition: none;
+}
+.lever-pad.uneasy .lever-slot {
+  border-color: var(--flag-yellow);
+}
+.lever-pad.looking {
+  background: var(--brand-800);
+}
+.lever-pad.looking .lever-slot {
+  border-color: var(--flag-red);
+  animation: nudge 0.2s 2;
+}
+.lever-pad.looking .pad-text {
+  color: var(--ivory);
+  font-size: 26px;
+}
+
+/* a rubber band: pull the car back and let go (Twang!) */
+.pad-timer {
+  margin: 10px 16px calc(env(safe-area-inset-bottom) + 14px);
+}
+.sling-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 4px 14px 0;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.sling-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.sling-power {
+  position: absolute;
+  right: 16px;
+  top: 10px;
+  font-size: 38px;
+  font-style: italic;
+  font-weight: 800;
+  color: #4a2212;
+  pointer-events: none;
+}
+.sling-wrap.locked::after {
+  content: 'Locked in. Grab it to change';
+  position: absolute;
+  left: 14px;
+  top: 14px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: #4a2212;
+  color: var(--ivory);
+  font-weight: 700;
+  font-size: 14px;
+  pointer-events: none;
+}
+.sling-pad[data-phase='watch'] .sling-canvas {
+  filter: grayscale(0.6) brightness(0.7);
+}
+
+/* a sketch pad: draw a word, guess a drawing (Sketchy Signs) */
+.sketch-pad.drawing {
+  gap: 6px;
+}
+.sketch-pad.drawing .pad-text:empty {
+  display: none;
+}
+.sk-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 10px;
+  padding: 0 12px;
+  text-align: center;
+}
+.sk-word small {
+  color: var(--text-muted);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.sk-word b {
+  font-size: 30px;
+  font-style: italic;
+  font-weight: 800;
+  color: var(--gold-300);
+}
+.sk-word span {
+  flex-basis: 100%;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.sk-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  padding: 0 12px;
+}
+.sk-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sk-canvas {
+  border-radius: 12px;
+  touch-action: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.sk-tools {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+.sk-ink,
+.sk-tool {
+  width: 38px;
+  height: min(38px, 8.5vh);
+  padding: 0;
+  border: 3px solid var(--carbon-500);
+  border-radius: 19px;
+  background: var(--k, var(--carbon-700));
+  color: var(--ivory);
+  font-size: 22px;
+  line-height: 1;
+  flex: 0 1 auto;
+}
+.sk-ink.on {
+  border-color: var(--gold-300);
+  box-shadow: 0 0 0 3px var(--gold-500);
+}
+.sk-ink.rub {
+  background: linear-gradient(135deg, var(--k) 46%, #e2839a 46%);
+}
+.sk-fat i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ivory);
+  vertical-align: middle;
+}
+.sk-fat.on {
+  border-color: var(--gold-300);
+}
+.sk-fat.on i {
+  width: 22px;
+  height: 22px;
+}
+.sk-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px calc(env(safe-area-inset-bottom) + 12px);
+}
+.sk-foot .pad-timer {
+  flex: 1;
+  margin: 0;
+}
+.sk-done {
+  padding: 10px 22px;
+}
+.guess-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 8px 14px;
+}
+.guess-btn {
+  border: 0;
+  border-radius: 18px;
+  background: var(--surface-2);
+  box-shadow: 0 8px 0 var(--carbon-950);
+  color: var(--ivory);
+  font-weight: 800;
+  font-style: italic;
+  font-size: 24px;
+  transition: transform 0.06s, opacity 0.15s;
+}
+.guess-btn.picked {
+  transform: translateY(6px);
+  box-shadow: 0 2px 0 var(--carbon-950), 0 0 0 4px var(--gold-400);
+}
+.guess-grid.sent .guess-btn:not(.picked) {
+  opacity: 0.4;
+}
+.guess-btn.right {
+  background: var(--flag-green);
+  color: var(--carbon-950);
+  opacity: 1 !important;
+}
+.guess-btn.wrong.picked {
+  background: var(--brand-600);
+}
+.sketch-wait {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--text-muted);
+}
+.sketch-wait b {
+  font-size: 34px;
+  font-style: italic;
+  font-weight: 800;
+  color: var(--gold-300);
+}
+
 /* ------------------------------------------------------------ minigame HUD pieces (host) */
 .mg-call {
   background: var(--glass);
@@ -2756,6 +3088,37 @@ body.pad-mode {
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--flag-red), var(--gold-400));
+}
+.anna-count {
+  min-width: 420px;
+}
+.anna-count.looking {
+  background: #a5182c;
+  border-bottom-color: #ffd3a0;
+}
+.anna-count small b {
+  background: rgba(255, 250, 240, 0.92);
+  border-radius: 5px;
+  padding: 0 7px;
+}
+/* everybody's noise, in their own colour, until she has had enough */
+.mg-noise {
+  display: flex;
+  width: 420px;
+  height: 18px;
+  border-radius: 9px;
+  overflow: hidden;
+  border: 3px solid #1b1516;
+  background: repeating-linear-gradient(115deg, rgba(201, 40, 60, 0.55) 0 8px, rgba(27, 21, 22, 0.82) 8px 16px) 0 0 / 100% 100%;
+  background-color: #1b1516;
+}
+.mg-noise i {
+  display: block;
+  height: 100%;
+  flex: none;
+}
+.mg-noise i:first-child {
+  background: #8d8580;
 }
 .mg-progress {
   position: relative;
@@ -3634,6 +3997,44 @@ body.demo-host {
   }
   body.pad-mode .flag-btn:last-child:nth-child(odd) .flag-swatch {
     width: 27%;
+  }
+  body.pad-mode .trigger {
+    border-radius: 26px;
+    margin-bottom: 18px;
+  }
+  body.pad-mode .trigger b {
+    font-size: min(17vw, 60px);
+  }
+  body.pad-mode .lever-end {
+    font-size: 16px;
+  }
+  body.pad-mode .sling-power {
+    font-size: 28px;
+  }
+  body.pad-mode .sk-word b {
+    font-size: 21px;
+  }
+  body.pad-mode .sk-word span {
+    display: none;
+  }
+  body.pad-mode .sk-ink,
+  body.pad-mode .sk-tool {
+    width: 32px;
+    height: 32px;
+    border-width: 2px;
+  }
+  body.pad-mode .sk-tools {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: center;
+    gap: 6px;
+  }
+  body.pad-mode .sk-done {
+    padding: 6px 16px;
+    font-size: 16px;
+  }
+  body.pad-mode .guess-btn {
+    font-size: 18px;
   }
   body.pad-mode .est-pad {
     gap: 6px;

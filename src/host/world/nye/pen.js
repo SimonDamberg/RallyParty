@@ -439,6 +439,10 @@ export class Pen {
     if (cap && r1 > 0.001) p.push([0, y + h]);
     return this.lathe(p, seg, { shade });
   }
+  /** A cone standing on y. */
+  cone(r, h, seg = 12, o) {
+    return this.cyl(r, 0, h, seg, o);
+  }
   ball(r, seg = 12, { y = 0, sy = 1, top = 1, bottom = -1, shade = null } = {}) {
     const n = Math.max(3, Math.round((seg / 2) * ((top - bottom) / 2)));
     const a0 = Math.asin(bottom);

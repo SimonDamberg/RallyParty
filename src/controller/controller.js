@@ -66,7 +66,7 @@ const GARAGE_TABS = [
 const vibrate = (p) => navigator.vibrate?.(p);
 
 /** Minigame pads that need more height than a joystick or a big button. */
-const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate'];
+const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate', 'lever', 'sling', 'sketch', 'pack'];
 
 /** Which part of the demo page a screen needs: the garage, a minigame pad, or a slim strip. */
 function demoSize(view) {

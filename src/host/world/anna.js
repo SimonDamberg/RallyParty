@@ -10,7 +10,7 @@ import { ANNA } from '../../shared/annaSvg.js';
  *
  * Feet at y = 0, facing +z, about 3.2 units tall (a car is about 4 long).
  * Drive her with root.userData.tick(dt, t). Then:
- *   pose('wave' | 'cheer' | 'point' | 'present' | 'think' | 'shrug' | 'idle', seconds?)
+ *   pose('wave' | 'cheer' | 'point' | 'present' | 'think' | 'shrug' | 'hide' | 'fright' | 'idle', seconds?)
  *   talk(seconds)   the mouth lights up like a level meter and her head nods
  *   look(target)    turn her head towards a world point (null to look ahead)
  */
@@ -142,7 +142,8 @@ function makeLeg() {
   return hip;
 }
 
-// Arm poses: [shoulder pitch (− = forward), shoulder roll (outwards), elbow pitch (− = bend forward), elbow roll]
+// Arm poses: [shoulder pitch (− = forward), shoulder roll (outwards), elbow pitch (− = bend forward), elbow roll].
+// reach: her arms are telescopic, hands: how large the gloves are, shut: eyes closed, wide: eyes that much bigger.
 const POSES = {
   idle: { R: [0.05, 0.16, -0.35, 0], L: [0.05, 0.16, -0.35, 0] },
   wave: { R: [0, 2.45, 0, 0.4], L: [0.05, 0.16, -0.35, 0], wave: true },
@@ -151,6 +152,8 @@ const POSES = {
   present: { R: [-0.35, 1.05, -0.9, 0], L: [0.05, 0.16, -0.35, 0] },
   think: { R: [-0.75, -0.15, -2.3, 0], L: [-0.35, -0.05, -1.55, 0] },
   shrug: { R: [0.1, 0.75, -1.5, 0], L: [0.1, 0.75, -1.5, 0] },
+  hide: { R: [-2.22, -0.24, -0.38, -0.89], L: [-2.22, -0.24, -0.38, -0.89], reach: 1.3, hands: 1.75, shut: true }, // both hands over her eyes, counting
+  fright: { R: [-0.3, 2.1, -0.5, 0.5], L: [-0.3, 2.1, -0.5, 0.5], hands: 1.2, wide: 1.45 }, // (eyes wide open)
 };
 
 export function createAnna() {
@@ -246,6 +249,8 @@ export function createAnna() {
     level: new Array(COLS).fill(2),
   };
   const cur = { R: [...POSES.idle.R], L: [...POSES.idle.L] };
+  let reach = 1;
+  let hands = 1;
   const tmp = V(0, 0, 0);
 
   // worlds can dress her up (a party hat on New Year's Eve)
@@ -260,9 +265,13 @@ export function createAnna() {
     }
     const P = POSES[st.pose] || POSES.idle;
     const k = 1 - Math.exp(-dt * 9);
+    reach += ((P.reach || 1) - reach) * k;
+    hands += ((P.hands || 1) - hands) * k;
     for (const side of ['R', 'L']) {
       const a = arms[side];
       const c = cur[side];
+      a.shoulder.scale.setScalar(reach);
+      a.hand.scale.setScalar(hands);
       P[side].forEach((v, i) => (c[i] += (v - c[i]) * k));
       const swing = st.pose === 'idle' ? Math.sin(time * 1.6 + (side === 'R' ? 0 : Math.PI)) * 0.06 : 0;
       a.shoulder.rotation.set(c[0] + swing, 0, c[1] * a.side);
@@ -291,8 +300,11 @@ export function createAnna() {
       st.blinkIn = 2.4 + Math.random() * 3.5;
     }
     st.blink = Math.max(0, st.blink - dt);
-    const open = st.blink > 0 ? 0.12 : 1;
-    for (const e of eyes) e.scale.y += (open - e.scale.y) * Math.min(1, dt * 30);
+    const open = st.blink > 0 || P.shut ? 0.12 : 1;
+    for (const e of eyes) {
+      e.scale.x += ((P.wide || 1) - e.scale.x) * Math.min(1, dt * 20);
+      e.scale.y += (open * (P.wide || 1) - e.scale.y) * Math.min(1, dt * 30);
+    }
 
     // Mouth: a level meter while talking, all keys lit at rest
     if (st.talk > 0) {

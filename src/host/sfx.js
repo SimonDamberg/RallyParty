@@ -258,6 +258,18 @@ export const sfx = {
   rev: () => tone(110, 0.5, { type: 'sawtooth', slide: 260, vol: 0.12 }),
   whoosh: () => noise(0.7, { vol: 0.3, freq: 300, slide: 2600, q: 0.7 }),
   pop: () => tone(700, 0.06, { type: 'triangle', slide: 400, vol: 0.18 }),
+  horn: () => {
+    for (const d of [0, 0.17]) for (const f of [392, 494]) tone(f, d ? 0.42 : 0.11, { type: 'sawtooth', vol: 0.13, delay: d });
+  },
+  bubble: () => tone(420 + Math.random() * 500, 0.05, { type: 'triangle', slide: 500, vol: 0.13 }),
+  count: (n) => tone([262, 330, 392][n % 3], 0.32, { type: 'triangle', vol: 0.3 }),
+  gasp: () => {
+    noise(0.28, { vol: 0.25, freq: 700, slide: 1800, q: 1.4 });
+    tone(520, 0.22, { type: 'triangle', slide: 700, vol: 0.2, delay: 0.05 });
+  },
+  winch: () => {
+    for (let i = 0; i < 12; i++) tone(260 - i * 6, 0.03, { type: 'square', vol: 0.09, delay: i * 0.07 });
+  },
   engine: engineHum,
   crowdCheer: () => {
     crowdRoar({ freq: 1400, vol: 0.16, dur: 1.6 });

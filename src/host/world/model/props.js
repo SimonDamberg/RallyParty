@@ -44,6 +44,12 @@ function cloudLine(w, h, seed) {
 }
 
 export class SetKit extends ModelKit {
+  /** Summer: no snow on anything drawn from here on. */
+  summer() {
+    this.noSnow = true;
+    this.C = { ...this.C, snow: CARD, snowWorn: '#e3d3ae' };
+    return this;
+  }
   constructor(o) {
     super(o);
     this.stage = o.stage;

@@ -377,6 +377,7 @@ export class ModelKit extends Kit {
   }
   /** Felt, cut to size. */
   snowOn(w, d, t, o = {}) {
+    if (this.noSnow) return;
     this.p.ink(this.C.snow, { kind: KIND.snow }).box(w * 0.97, Math.min(0.12, t * 0.6), d * 0.97, { x: o.x ?? 0, y: o.y ?? 0, z: o.z ?? 0, skip: 'd', foot: 0.8, footH: 9 });
   }
   roof(w, run, rise, { over = 0.3, joinL = false, joinR = false, color = this.C.roofs[0], wall = null, seed = 1, lod = 2 } = {}) {
@@ -395,7 +396,7 @@ export class ModelKit extends Kit {
     for (const s of [1, -1]) {
       const a = [s > 0 ? x0 : x1, ye, s * ze];
       const b = [s > 0 ? x1 : x0, ye, s * ze];
-      p.ink(color, { kind: KIND.dusted });
+      p.ink(color, { kind: this.noSnow ? KIND.print : KIND.dusted });
       p.quad([a[0], ye + t, s * ze], [b[0], ye + t, s * ze], [b[0], rise + t, 0], [a[0], rise + t, 0]);
       p.ink(CARD);
       p.quad(a, b, [b[0], ye + t, s * ze], [a[0], ye + t, s * ze]);
@@ -411,6 +412,7 @@ export class ModelKit extends Kit {
   }
   /** Felt over the ridge, cut by hand in waves. */
   snowRoof(x0, x1, ze, ye, yr, { seed = 1, lod = 2 }) {
+    if (this.noSnow) return;
     const p = this.p;
     const L = Math.hypot(ze, yr - ye);
     const dz = ze / L;

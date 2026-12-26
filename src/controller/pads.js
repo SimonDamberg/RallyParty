@@ -2,48 +2,8 @@
 // may update in place when only small details of the view change (same `controls` and `rev`).
 // The host owns all game state; pads only send what the player pressed.
 
-const esc = (s) =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const vibrate = (p) => navigator.vibrate?.(p);
-
-/** Run fn on a pointer press, ignoring the synthetic mouse events phones send afterwards. */
-/** Pointer capture keeps a held button pressed when the finger slides off; it throws for a pointer that is already gone. */
-function capture(el, id) {
-  try {
-    el.setPointerCapture(id);
-  } catch {
-    /* the press still counts */
-  }
-}
-
-function press(el, fn, up) {
-  el.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    fn(e);
-  });
-  if (up) {
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('pointerleave', up);
-  }
-}
-
-const frame = (v, body, cls = '') => `
-  <div class="screen mg-pad ${cls}">
-    <div class="mg-title">${esc(v.name)}</div>
-    <div class="pad-text">${esc(v.text || '')}</div>
-    ${body}
-  </div>`;
-
-function setText(c, v) {
-  const t = c.main.querySelector('.pad-text');
-  if (t && t.textContent !== (v.text || '')) {
-    t.textContent = v.text || '';
-    t.classList.remove('pop');
-    void t.offsetWidth;
-    t.classList.add('pop');
-  }
-}
+import { capture, esc, frame, press, setText, vibrate } from './padKit.js';
+import { toyPads } from './toyPads.js';
 
 // ------------------------------------------------------------------ Marshal Says: flags
 
@@ -662,4 +622,4 @@ const draw = {
   },
 };
 
-export const pads = { flags, pedals, livery, pit, notes, estimate, tug, draw };
+export const pads = { flags, pedals, livery, pit, notes, estimate, tug, draw, ...toyPads };
