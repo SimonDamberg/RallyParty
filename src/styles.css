@@ -3164,6 +3164,21 @@ body.pad-mode {
   padding: 2px 22px;
   text-align: center;
 }
+.mg-news {
+  font-weight: 700;
+  font-size: 1.05em;
+  background: rgba(253, 243, 223, 0.94);
+  color: #3a2a26;
+  border-radius: 8px;
+  padding: 3px 16px;
+  animation: mg-news 0.25s ease-out;
+}
+@keyframes mg-news {
+  from {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+}
 .mg-big small {
   display: block;
   font-size: 0.45em;

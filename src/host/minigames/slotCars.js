@@ -406,7 +406,10 @@ class SlotCars {
       const g = T.at(T.start, T.half + 1.1, {});
       const f = T.at(T.start, -T.half - 1.1, {});
       const chequer = stage.picture('slot:chequer', 96, 64, (c) => {
-        for (let i = 0; i < 6; i++) for (let j = 0; j < 4; j++) (c.fillStyle = (i + j) % 2 ? '#2a2527' : CARD), c.fillRect(i * 16, j * 16, 16, 16);
+        for (let i = 0; i < 24; i++) {
+          c.fillStyle = ((i % 6) + Math.floor(i / 6)) % 2 ? '#2a2527' : CARD;
+          c.fillRect((i % 6) * 16, Math.floor(i / 6) * 16, 16, 16);
+        }
       });
       for (const e of [f, g]) stage.kit.flag(e.x, e.z, { h: 4.4, w: 2.2, uv: chequer, tail: false });
       const near = f.z > g.z ? f : g;

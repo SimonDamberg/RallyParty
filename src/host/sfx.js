@@ -267,6 +267,13 @@ export const sfx = {
     noise(0.28, { vol: 0.25, freq: 700, slide: 1800, q: 1.4 });
     tone(520, 0.22, { type: 'triangle', slide: 700, vol: 0.2, delay: 0.05 });
   },
+  brush: () => noise(0.09, { vol: 0.1, freq: 1500 + Math.random() * 1300, q: 0.9 }),
+  /** A rubber band let go; k from 0 (limp) to 1 (as far as it goes). */
+  twang: (k = 1) => {
+    tone(130 + k * 120, 0.5, { type: 'sawtooth', vol: 0.16, slide: 40 });
+    tone(262 + k * 240, 0.28, { type: 'triangle', vol: 0.16, slide: -90 });
+    noise(0.05, { vol: 0.2, freq: 2400, q: 0.7 });
+  },
   winch: () => {
     for (let i = 0; i < 12; i++) tone(260 - i * 6, 0.03, { type: 'square', vol: 0.09, delay: i * 0.07 });
   },

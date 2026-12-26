@@ -133,6 +133,9 @@ const TEASES = {
   'slot-cars': 'Toy cars on my desk. Greed ends in the cocoa.',
   'annas-watching': 'I count to three. I hear everything.',
   'overpacked': 'A piano on a bicycle? Yes. Bring the moose too.',
+  'incognito': 'One of these moustaches is false. Oh. All of them.',
+  'sketchy-signs': 'Is it a penguin? Is it a ghost? It is art.',
+  'twang': 'Pull. Aim. Regret. In that order.',
 };
 
 export function teaseFor(id) {

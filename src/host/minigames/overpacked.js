@@ -555,7 +555,7 @@ class Overpacked {
         this.off = engine.onUpdate((d, tt) => {
           for (const r of this.racers) {
             r.clock += d;
-            while (r.clock >= STEP) (r.clock -= STEP), this.physics(r, STEP, 0);
+            for (; r.clock >= STEP; r.clock -= STEP) this.physics(r, STEP, 0);
           }
           this.effects(d, tt);
         });
@@ -588,7 +588,7 @@ function bot(game, p, skill, rng) {
     const L = LUGGAGE[game.queue[r.next % game.queue.length]];
     const w = L.r ? L.r * 1.4 : L.w;
     // how high the load is, all along the rack
-    const high = new Array(N).fill(0);
+    const high = Array.from({ length: N }, () => 0);
     let load = 0;
     let mass = 0.01;
     for (const o of r.things) {

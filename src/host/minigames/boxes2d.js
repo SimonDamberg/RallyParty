@@ -37,7 +37,10 @@ export class Boxes2D {
 
   step(dt) {
     const { bodies, pairs } = this;
-    for (const b of bodies) (b.c = Math.cos(b.a)), (b.s = Math.sin(b.a));
+    for (const b of bodies) {
+      b.c = Math.cos(b.a);
+      b.s = Math.sin(b.a);
+    }
     for (let i = 0; i < bodies.length; i++)
       for (let j = i + 1; j < bodies.length; j++) {
         const [a, b] = [bodies[i], bodies[j]];
@@ -141,8 +144,17 @@ function ballOnBox(o, b, sign) {
   if (d < 1e-6) {
     // its middle is inside: out through the nearest side
     const [ex, ey] = [hw - Math.abs(lx), hh - Math.abs(ly)];
-    if (ex < ey) (nx = Math.sign(lx) || 1), (ny = 0), (qx = nx * hw), (gap = -ex - o.r);
-    else (nx = 0), (ny = Math.sign(ly) || 1), (qy = ny * hh), (gap = -ey - o.r);
+    if (ex < ey) {
+      nx = Math.sign(lx) || 1;
+      ny = 0;
+      qx = nx * hw;
+      gap = -ex - o.r;
+    } else {
+      nx = 0;
+      ny = Math.sign(ly) || 1;
+      qy = ny * hh;
+      gap = -ey - o.r;
+    }
     d = 1;
   }
   nx /= d;
@@ -163,7 +175,10 @@ function boxOnBox(a, b) {
   let axis = 0;
   let best = sides[0];
   const half = [aw, ah, bw, bh];
-  for (let i = 1; i < 4; i++) if (sides[i] > 0.95 * best + 0.01 * half[i]) (axis = i), (best = sides[i]);
+  for (let i = 1; i < 4; i++) if (sides[i] > 0.95 * best + 0.01 * half[i]) {
+    axis = i;
+    best = sides[i];
+  }
   const onA = axis < 2;
   const [ref, inc] = onA ? [a, b] : [b, a];
   const along = axis % 2 === 0; // the side whose normal is the box's own x

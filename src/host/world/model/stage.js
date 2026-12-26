@@ -15,7 +15,7 @@ import { drawPictures, lettering } from '../nye/pictures.js';
 import { clamp, rng, smooth } from '../nye/util.js';
 import { sunDirection } from '../worlds/sky.js';
 import { BRASS, CARD, CRAFT, LAMPLIGHT, MODEL_LOOK, MODEL_PALETTE, backdrop, brassPlate, craftHooks, paintedSky, paperMoon, roomDome, roomScene } from './craft.js';
-import { HomeKit } from './household.js';
+import { FairKit } from './fair.js';
 import { toyAtlas } from './toys.js';
 
 export { face } from './props.js';
@@ -120,7 +120,7 @@ export class Stage {
     this.toys = this.surface({ map: toyAtlas().texture() }); // the vehicles have stickers of their own
     this.pen = new Pen();
     this.pen.white = atlas.white;
-    this.kit = new HomeKit({ pen: this.pen, atlas, plan: { Y: () => 0, river: { water: 0, w: 4, z: () => 0 } }, colors: C, stage: this });
+    this.kit = new FairKit({ pen: this.pen, atlas, plan: { Y: () => 0, river: { water: 0, w: 4, z: () => 0 } }, colors: C, stage: this });
 
     // light, lens and print
     this.lights = addSunLights(scene, { size: 22 });

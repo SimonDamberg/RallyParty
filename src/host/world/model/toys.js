@@ -193,7 +193,7 @@ function rounded(points) {
   return out;
 }
 
-class ToyKit extends SetKit {
+export class ToyKit extends SetKit {
   /** Vertices with their normals and shades, as a face that looks the way the normals do. */
   facet(P, N, S) {
     const p = this.p;

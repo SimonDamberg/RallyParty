@@ -25,5 +25,8 @@ import racingLine from './racingLine.js';
 import slotCars from './slotCars.js';
 import annasWatching from './annasWatching.js';
 import overpacked from './overpacked.js';
+import incognito from './incognito.js';
+import sketchySigns from './sketchySigns.js';
+import twang from './twang.js';
 
-export const MINIGAMES = [coinScramble, gridCollapse, dragRace, lightsOut, marshalSays, hillClimb, turntableTumble, liveryCode, pitStop, paceNotes, photoFinish, towTug, racingLine, slotCars, annasWatching, overpacked];
+export const MINIGAMES = [coinScramble, gridCollapse, dragRace, lightsOut, marshalSays, hillClimb, turntableTumble, liveryCode, pitStop, paceNotes, photoFinish, towTug, racingLine, slotCars, annasWatching, overpacked, incognito, sketchySigns, twang];
