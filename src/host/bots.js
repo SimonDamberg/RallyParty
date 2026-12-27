@@ -15,11 +15,11 @@ export const BOT_LEVELS = {
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-/** A random car in a paint nobody else uses. */
-export function botCar(taken, index) {
+/** A random car in a paint nobody else uses and, while there are any left, of a kind nobody else drives. */
+export function botCar(taken, index, driven = []) {
   const free = CAR_COLORS.filter((c) => !taken.map((h) => h.toUpperCase()).includes(c.hex.toUpperCase()));
   const base = defaultCar(pick(free).hex, index);
-  const veh = Math.random() < 0.45 ? VEHICLES[0] : pick(VEHICLES);
+  const veh = pick(VEHICLES.filter((v) => !driven.includes(v.id))) || pick(VEHICLES);
   const accents = ACCENT_COLORS.filter((c) => c.hex !== base.primary);
   return sanitizeCar(
     {

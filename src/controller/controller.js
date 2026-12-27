@@ -443,7 +443,10 @@ export class Controller {
         this.renderGarageTabs();
         this.renderGarageBody();
       };
-      foot.querySelector('.start-btn').onclick = () => this.send({ t: 'start' });
+      foot.querySelector('.start-btn').onclick = () => {
+        this.sendCar();
+        this.send({ t: 'start' });
+      };
       return;
     }
     // The big screen picks the world and the race and starts it: the phones just get ready.
@@ -566,7 +569,15 @@ export class Controller {
     this.renderGarageBody();
     this.pendingUntil = Date.now() + 1500;
     clearTimeout(this.carTimer);
-    this.carTimer = setTimeout(() => this.send({ t: 'car', car: this.draft }), 150);
+    this.carTimer = setTimeout(() => this.sendCar(), 150);
+  }
+
+  /** Show the host what was just changed on the car (at the latest when the race starts). */
+  sendCar() {
+    if (!this.carTimer) return;
+    clearTimeout(this.carTimer);
+    this.carTimer = 0;
+    this.send({ t: 'car', car: this.draft });
   }
 
   screen_wait(v) {

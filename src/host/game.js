@@ -464,7 +464,7 @@ export class HostGame {
   addBot() {
     const taken = this.players.map((x) => x.car.primary);
     const name = BOT_NAMES.find((n) => !this.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) || `Bot ${this.players.length}`;
-    const car = botCar(taken, this.players.length);
+    const car = botCar(taken, this.players.length, this.players.map((x) => x.car.type));
     const p = {
       id: 'b' + Math.random().toString(36).slice(2, 10),
       name,
@@ -862,6 +862,7 @@ export class HostGame {
   async startGame(resume = null) {
     if (this.phase !== (resume ? 'resume' : 'lobby')) return;
     if (!resume) {
+      this.syncBots(); // (a quick start in the demo: the bots that were still on their way to the grid)
       const active = this.players.filter((p) => p.connected);
       if (!active.length) return;
       for (const p of this.players) if (!p.connected) this.board.scene.remove(p.mesh);
