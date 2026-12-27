@@ -667,15 +667,25 @@ export class Board {
     return side.multiplyScalar(Math.sign(side.dot(n.pos.clone().setY(0))) || 1);
   }
 
-  /** Lobby: front three-quarter view of the grid, framed to the right of the lobby panel. */
-  gridView() {
+  /**
+   * Lobby: across the grid from its front corner, with every car in the picture and Anna behind them.
+   * The join card is on the left, so the cars stand to the right of it. In the demo (`centred`) there is
+   * no card, and the first car on the grid, yours, is in the middle.
+   */
+  gridView(centred = false) {
     this._place();
     const n = this.nodes[0];
     const out = this._startOutward();
+    const ahead = n.dir.clone().multiplyScalar(-9.5).addScaledVector(out, -7).setY(0).normalize();
+    const right = new THREE.Vector3(-ahead.z, 0, ahead.x);
     // camLobby (world look) tilts the camera up to show more of the world behind the grid
-    const lift = this.world.look?.camLobby ?? 0;
-    this.camTarget.copy(n.pos).addScaledVector(n.dir, -2).addScaledVector(out, -3.2).add(new THREE.Vector3(0, 0.6 + lift, 0));
-    this.camOffset.copy(n.dir).multiplyScalar(9.5).addScaledVector(out, 7).add(new THREE.Vector3(0, 4.2 - lift, 0));
+    const far = centred ? 12.2 : 13.6;
+    const down = centred ? 8.4 : 8.5 - (this.world.look?.camLobby ?? 0) * 1.15;
+    const high = 4.8;
+    this.camTarget.copy(n.pos).addScaledVector(n.dir, -1.3).addScaledVector(out, centred ? -0.5 : 0);
+    if (!centred) this.camTarget.addScaledVector(right, -3.3);
+    this.camTarget.y += high - far * Math.tan(THREE.MathUtils.degToRad(down));
+    this.camOffset.copy(ahead).multiplyScalar(-far).setY(n.pos.y + high - this.camTarget.y);
     // The cars sit off-centre (right of the lobby panel): keep them clear of occluders too.
     this.focus = [n.pos.clone().setY(0.6), n.pos.clone().addScaledVector(n.dir, -2.5).setY(0.6)];
     this.fadeTags = new Set(['gantry']);
@@ -884,7 +894,9 @@ export class Board {
     const pos = n.pos.clone().setY(n.surfaceY);
     if (count > 1) {
       const row = Math.floor(index / 2);
-      const lat = index % 2 ? 0.95 : -0.95;
+      // (on the grid the first car stands on the outside, in front of the camera)
+      const near = nodeId === this.startNode && side.dot(this._startOutward()) > 0 ? 1 : -1;
+      const lat = index % 2 ? -0.95 * near : 0.95 * near;
       const tight = nodeId === this.startNode ? 2.2 : 1.1;
       const lon = (count > 2 ? 0.6 : 0) - row * tight - (index % 2) * 0.5;
       pos.addScaledVector(side, lat).addScaledVector(n.dir, lon);

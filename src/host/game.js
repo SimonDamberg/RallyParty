@@ -102,7 +102,7 @@ export class HostGame {
     this.skipWait = null;
 
     this.board.orbit = 0.25;
-    this.board.gridView();
+    this.board.gridView(this.demo);
     this.board.snapCamera();
     this.engine.onUpdate((dt, t) => {
       if (this.engine.scene !== this.board.scene) return;
@@ -657,7 +657,9 @@ export class HostGame {
   say(key, vars = {}, { pose = 'idle', ms, pinned = false } = {}) {
     const text = line(key, vars);
     this._saidAt = performance.now();
-    if (pinned && this.annaScreenPoint(true)) {
+    const at = pinned && this.annaScreenPoint(true);
+    if (at && this.phase === 'lobby' && this.hud.covers(at)) return 0; // (a narrow screen: the lobby's card is in front of her)
+    if (at) {
       const secs = this.hud.say(text, { ms, at: () => this.annaScreenPoint() });
       this.anna.userData.talk(Math.min(secs, 0.8 + text.length * 0.045));
       if (pose !== 'idle') this.anna.userData.pose(pose, secs);
@@ -761,7 +763,7 @@ export class HostGame {
       this.arrangeOnNode(this.board.startNode, true);
       this.engine.setView(this.board.scene, this.board.camera);
       this.board.orbit = 0.25;
-      this.board.gridView();
+      this.board.gridView(this.demo);
       this.board.snapCamera();
       disposeScene(old.scene);
       try {
@@ -845,7 +847,7 @@ export class HostGame {
     this.board.world.onRound?.(0, this.settings.rounds);
     this.engine.setView(this.board.scene, this.board.camera);
     this.board.orbit = 0.25;
-    this.board.gridView();
+    this.board.gridView(this.demo);
     this.board.snapCamera();
     this.board.setStartLights(0);
     this.camFollow = null;

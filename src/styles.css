@@ -795,11 +795,14 @@ body.idle-cursor * {
 .tower[hidden] {
   display: none;
 }
-/* Anna stands behind it when she opens the race: it waits until she has spoken */
+/* Anna stands behind it when she opens the race: it waits until she has spoken. A card that would
+   cover part of it has the floor, too (hud.js). Isolated: rows that slide past each other stay under the cards. */
 .tower {
-  transition: opacity 0.25s;
+  isolation: isolate;
+  transition: opacity 0.2s;
 }
-.hud:has(.anna-host.anchored:not([hidden])) .tower {
+.hud:has(.anna-host.anchored:not([hidden])) .tower,
+.tower.under {
   opacity: 0;
 }
 .tower-head {
@@ -4573,6 +4576,12 @@ body.demo-host {
 /* Host frame: room for the demo's own buttons in the corner. */
 .room-chip.demo-chip {
   margin-right: 230px;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .room-chip.demo-chip {
+    display: none; /* (no room for it, and the controller says it, too) */
+  }
 }
 /* Minigame pads on a short screen (the demo's frame, a phone on its side): a slimmer title
    and status line. */
@@ -4767,6 +4776,9 @@ body.demo-pad .pad-head {
   font-size: 17px;
   text-transform: none;
   letter-spacing: 0;
+}
+.vip-row.demo-start .btn.start-btn {
+  flex: 1;
 }
 .demo-start .race-chip {
   flex: none;
@@ -6316,18 +6328,6 @@ body.demo-pad .pad-head {
 .who {
   padding-left: 0.4em;
   border-left: 0.28em solid var(--c);
-}
-/* narrow, as the demo on a phone: the banner hangs under the standings instead of over them */
-@media (max-width: 760px) and (min-height: 680px) {
-  .hud:has(.tower:not([hidden])) .banner {
-    top: calc(78px + var(--tower, 170px) + 12px);
-  }
-}
-/* …and where there is no room for that, they wait until it has gone */
-@media (max-width: 760px) and (max-height: 679px) {
-  .hud:has(.banner:not([hidden]):not(.out)) .tower {
-    opacity: 0;
-  }
 }
 /* very low: the demo above a tall controller */
 @media (max-height: 460px) {

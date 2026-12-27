@@ -301,8 +301,8 @@ export class Hud {
         </div>`,
         )
         .join('')}`;
+    this._makeWay();
     if (tower.hidden) return;
-    this.root.style.setProperty('--tower', `${tower.offsetHeight}px`); // (on a narrow screen the banner hangs under it)
     // Who gains a place slides up past the others, and a number that changes hops.
     const rows = [...tower.querySelectorAll('.trow')];
     const ys = rows.map((r) => r.getBoundingClientRect().top);
@@ -338,12 +338,14 @@ export class Hud {
     this.el.banner.classList.remove('pop', 'out');
     void this.el.banner.offsetWidth;
     this.el.banner.classList.add('pop');
+    this._makeWay();
   }
 
   /** Change the banner's second line without popping it again. */
   bannerSub(sub = '') {
     this.el.bannerSub.textContent = sub;
     this.el.bannerSub.hidden = !sub;
+    this._makeWay();
   }
 
   /** The winner's name in big letters, in their colour, with how they did it. */
@@ -369,6 +371,7 @@ export class Hud {
     const b = this.el.banner;
     if (b.hidden || b.classList.contains('out')) return;
     b.classList.add('out');
+    this._makeWay();
     this._bannerT = setTimeout(() => {
       b.hidden = true;
       b.classList.remove('out');
@@ -394,7 +397,47 @@ export class Hud {
     panel.style.animation = 'none';
     void panel.offsetWidth;
     panel.style.animation = '';
+    this._makeWay();
     return panel;
+  }
+
+  /** Would a speech bubble over this point lie on the card? */
+  covers({ x, y }) {
+    const { panel } = this.el;
+    if (panel.hidden) return false;
+    const b = panel.getBoundingClientRect();
+    return x + 95 > b.left && x - 95 < b.right && y > b.top && y - 110 < b.bottom;
+  }
+
+  /**
+   * Nothing is ever drawn half over the standings. A card that would cover part of them makes them wait
+   * until it has gone. The banner hangs in the middle, beside the standings when it is too wide for that,
+   * or under them where there is no room beside (the demo on a phone).
+   */
+  _makeWay() {
+    const { panel, tower, banner } = this.el;
+    const leaving = banner.classList.contains('out');
+    if (!leaving) banner.style.left = banner.style.top = '';
+    let under = false;
+    if (!tower.hidden) {
+      const a = tower.getBoundingClientRect();
+      if (!panel.hidden) {
+        const b = panel.getBoundingClientRect();
+        // (it may still be popping up, around its middle)
+        under = (b.left + b.right - panel.offsetWidth) / 2 < a.right + 6 && (b.top + b.bottom - panel.offsetHeight) / 2 - 26 < a.bottom;
+      }
+      if (!banner.hidden && !leaving) {
+        const w = banner.offsetWidth;
+        const beside = a.right + 24; // (the row of whoever's turn it is stands out a little)
+        const below = a.bottom + 12;
+        if ((innerWidth - w) / 2 < beside) {
+          if (beside + w + 14 < innerWidth) banner.style.left = `${beside + w / 2}px`;
+          else if (below + banner.offsetHeight < innerHeight * 0.6) banner.style.top = `${below}px`;
+          else under = true;
+        }
+      }
+    }
+    tower.classList.toggle('under', under);
   }
 
   hidePanel() {
@@ -409,6 +452,7 @@ export class Hud {
     setTimeout(() => gone.remove(), 200);
     panel.hidden = true;
     panel.innerHTML = '';
+    this._makeWay();
   }
 
   /** The strip at the top of a minigame: its clock and everyone's score. */
