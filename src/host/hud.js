@@ -302,6 +302,7 @@ export class Hud {
         )
         .join('')}`;
     if (tower.hidden) return;
+    this.root.style.setProperty('--tower', `${tower.offsetHeight}px`); // (on a narrow screen the banner hangs under it)
     // Who gains a place slides up past the others, and a number that changes hops.
     const rows = [...tower.querySelectorAll('.trow')];
     const ys = rows.map((r) => r.getBoundingClientRect().top);

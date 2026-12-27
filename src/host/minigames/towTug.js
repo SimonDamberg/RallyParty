@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rankBy, makeConfetti, makeParticles, makeShake } from './common.js';
+import { rankBy, makeConfetti, makeParticles, makeShake, inkOn } from './common.js';
 import { createCar, makeLabel } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -343,16 +343,12 @@ class TowTug {
     const truckCol = this.solo.p.color;
     const crewCol = this.duel ? this.team[0].p.color : CREW_COLOR;
     this.sideColors = { crew: crewCol, truck: truckCol };
-    const ink = (hex) => {
-      const { r, g, b } = new THREE.Color(hex); // (linear: this is how light it looks)
-      return 0.21 * r + 0.72 * g + 0.07 * b > 0.36 ? palette.carbon[900] : '#fff';
-    };
     for (const [key, col, text] of [
       ['CREW', crewCol, this.duel ? this.team[0].p.name.toUpperCase() : 'CREW'],
       ['TRUCK', truckCol, 'TRUCK'],
     ]) {
       this.sides[key].line.material.color.set(col);
-      this.sides[key].sign.userData.draw(text, { bg: col, fg: ink(col) });
+      this.sides[key].sign.userData.draw(text, { bg: col, fg: inkOn(col) });
     }
   }
 

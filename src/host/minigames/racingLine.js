@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rankBy, makeConfetti, makeParticles } from './common.js';
+import { rankBy, makeConfetti, makeParticles, makeShake, phoneLine } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -24,6 +24,8 @@ const DS = 0.5;
 const V_TOP = 48;
 const V_START = 20;
 const POINTS = [5, 3, 2, 1, 0, 0];
+const HOP = 0.62; // s: a toy car's jump from the table to the start line
+const LINE_UP = 1.25; // s from "everybody is ready" to the start of the race
 
 /** Corner templates: control points in metres, the car enters at the bottom going "up" (-z). */
 const CORNERS = {
@@ -240,6 +242,7 @@ class RacingLine {
       for (const pl of this.players) {
         pl.car = createCar(pl.p, { label: true, labelScale: 2.2 });
         pl.car.scale.setScalar(1.6);
+        pl.tag = pl.car.userData.label.scale.clone();
         this.layer.add(pl.car);
       }
       const bit = [{ x: 0, z: 0 }, { x: 4, z: 0 }];
@@ -249,10 +252,11 @@ class RacingLine {
     }
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 200 });
+    this.shake = makeShake();
     this.ghosts = [];
     // The whole 64 m square fits between the side panels, both gates clear of the HUD
-    camera.position.set(0, 83, 34.8);
-    camera.lookAt(0, 0, 1);
+    this.shot = { x: 0, z: 1, far: 89.6, elev: 1.184 };
+    this.film(0);
     if (!ctx.sim) stage.put(this.corners[0].set);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
@@ -293,6 +297,38 @@ class RacingLine {
     this.ghosts = [];
     this.ideal = null;
     this.stage.put(corner.set);
+    // the toy cars wait outside the picture: each takes its pencil's place when the line is in
+    if (!this.ctx.sim) for (const pl of this.players) {
+      this.layer.add(pl.car);
+      pl.car.visible = false;
+      pl.ready = 0;
+    }
+  }
+
+  /** The whole plan while they draw; down among the cars while they race, and up again to compare the lines. */
+  film(dt) {
+    const { shot } = this;
+    const to = { x: 0, z: 1, far: 89.6, elev: 1.184 };
+    if (this.phase === 'watch' && this.raceT > -0.5) {
+      const at = [];
+      for (const g of this.ghosts) if (!g.r.none && !(g.lost > 0.8)) at.push(g.done ? g.r.pts.at(-1) : g.car.position);
+      if (at.length) {
+        const [xs, zs] = ['x', 'z'].map((k) => at.map((q) => q[k]));
+        const [w, d] = [Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)];
+        to.x = (Math.max(...xs) + Math.min(...xs)) / 2;
+        to.z = (Math.max(...zs) + Math.min(...zs)) / 2;
+        to.far = Math.min(89.6, Math.max(50, 34 + w * 1.7, 34 + d * 1.5));
+        to.elev = 0.92 + (to.far - 50) * 0.0066;
+        to.z = Math.min(to.z, 36 - to.far * 0.44); // (not a picture of the table's edge)
+      }
+    }
+    const k = 1 - Math.exp(-dt * (this.phase === 'watch' ? 3.4 : 2.6));
+    for (const key in to) shot[key] += (to[key] - shot[key]) * k;
+    const { x, z, far, elev } = shot;
+    const o = this.shake.offset(dt);
+    this.camera.position.set(x + o.x, Math.sin(elev) * far + o.y, z + Math.cos(elev) * far);
+    this.camera.lookAt(x, 0, z);
+    this.stage.focus.set(x, 0, z);
   }
 
   /** A length of wool along the points, which can be laid out bit by bit: lay(0..1). */
@@ -364,9 +400,17 @@ class RacingLine {
     if (!c) return { screen: 'mg', controls: 'draw', name: 'Racing Line', k: 0, phase: 'watch', track: CORNER_EMPTY, text: 'Get ready…', rev: 'wait' };
     let text = '';
     if (this.phase === 'draw') text = pl.line ? 'Line sent! Waiting for the others…' : `${c.name}: draw from START to FINISH`;
-    else if (this.phase === 'watch') text = 'Watch the ghosts race!';
+    else if (this.phase === 'watch') text = this.placeText(pl);
     else if (this.phase === 'result') text = pl.res ? (pl.res.dnf ? 'Didn’t finish!' : `${pl.res.time.toFixed(2)}s · P${pl.res.place + 1}`) : '';
     return { screen: 'mg', controls: 'draw', name: 'Racing Line', k: c ? this.k + 1 : 0, phase: this.phase === 'draw' ? (pl.line ? 'sent' : 'draw') : 'watch', track: c.track, text, rev: `k${this.k}` };
+  }
+
+  /** How it goes for this driver's car, for their phone. */
+  placeText(pl) {
+    if (pl.res?.none) return 'No line, no race!';
+    if (!(this.raceT > 0)) return 'Look up: your line is racing!';
+    if (pl.res?.dnf) return 'Where is it going?!';
+    return `P${this.order.indexOf(pl) + 1} · ${this.raceT >= pl.res.time ? 'over the line!' : 'look up!'}`;
   }
 
   view(p) {
@@ -387,23 +431,25 @@ class RacingLine {
       .filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.z));
     if (pts.length < 2) return;
     pl.line = pts;
-    this.ctx.sfx.click();
+    this.ctx.sfx.ding();
+    this.ctx.feel(p, 'Line sent!', 'good');
     this.ctx.setView(p, this.phoneView(pl));
   }
 
   /** Score a submitted line: it must leave from the start and reach the finish. */
   judge(pl) {
     const c = this.corner;
-    if (!pl.line) return { dnf: true, why: 'No line' };
+    if (!pl.line) return { dnf: true, none: true, why: 'No line' };
     const s0 = c.centre[0];
     const f0 = c.centre[c.centre.length - 1];
     const pts = [...pl.line];
     const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
-    if (!near(pts[pts.length - 1], f0, 12)) return { dnf: true, why: 'Missed the finish' };
-    if (!near(pts[0], s0, 12)) pts.unshift(s0);
-    pts.push(f0);
+    const lost = !near(pts[pts.length - 1], f0, 12);
+    if (lost || !near(pts[0], s0, 12)) pts.unshift(s0);
+    if (!lost) pts.push(f0);
     const r = driveLine(pts, c, this.T);
-    return r ? { ...r, dnf: false } : { dnf: true, why: 'No line' };
+    if (!r) return { dnf: true, none: true, why: 'No line' };
+    return { ...r, dnf: lost, why: lost ? 'Got lost!' : '' }; // (it drives that line all the same, for everybody to see)
   }
 
   // ------------------------------------------------------------------ flow
@@ -429,30 +475,44 @@ class RacingLine {
         if (engine.time - this.drawAt > 1.2) hud.countdown('');
       }
       hud.countdown('');
-      // Race the ghosts
+      // Race the ghosts: every car hops from the table to the start line, and off they go
       this.phase = 'watch';
+      this.raceT = -LINE_UP;
       for (const pl of this.players) pl.res = this.judge(pl);
       const finishers = this.players.filter((pl) => !pl.res.dnf);
       const ranked = rankBy(this.players.map((pl) => ({ id: pl.p.id, value: pl.res.dnf ? 1e6 : pl.res.time })), false);
       for (const pl of this.players) {
         pl.res.place = ranked.find((r) => r.id === pl.p.id).place;
-        const score = pl.res.dnf ? 0 : POINTS[pl.res.place] ?? 0;
-        pl.points += score;
-        pl.res.score = score;
+        pl.res.score = pl.res.dnf ? 0 : POINTS[pl.res.place] ?? 0;
         pl.total += pl.res.dnf ? 30 : pl.res.time;
         if (pl.res.dnf) pl.dnf++;
         if (!pl.res.dnf && pl.res.place === 0) pl.wins++;
       }
+      this.order = [...this.players];
       this.syncAll();
       this.spawnGhosts();
-      sfx.gun?.();
-      this.raceT = 0;
       const longest = Math.min(14, Math.max(3, ...finishers.map((pl) => pl.res.time)) + 0.8);
+      const text = phoneLine(this.ctx, (p) => this.view(p));
+      let green = false;
       while (this.raceT < longest) {
+        if (!green && this.raceT >= 0) {
+          green = true;
+          sfx.gun?.();
+          this.hum = sfx.engine?.();
+        }
+        this.standings();
+        for (const pl of this.players) text(pl.p, this.placeText(pl));
         this.hud();
         await engine.wait(0.1);
       }
+      this.hum?.stop();
       this.phase = 'result';
+      for (const pl of this.players) {
+        pl.points += pl.res.score;
+        const { dnf, place, score } = pl.res;
+        this.ctx.feel(pl.p, dnf ? pl.res.why : `P${place + 1} · +${score}`, dnf ? 'bad' : place ? 'good' : 'great');
+      }
+      this.order = [...this.players].sort((a, b) => a.res.place - b.res.place);
       this.showIdeal();
       this.syncAll();
       this.hud();
@@ -471,16 +531,40 @@ class RacingLine {
     );
   }
 
+  /** How far along its line a car is by now, 0..1. */
+  gone(r) {
+    if (r.none) return 0;
+    const { cum } = r;
+    if (this.raceT >= r.time) return 1;
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (cum[m] <= this.raceT) lo = m;
+      else hi = m;
+    }
+    return (lo + Math.max(0, (this.raceT - cum[lo]) / (cum[hi] - cum[lo] || 1))) / (cum.length - 1);
+  }
+
+  /** Who leads right now. (Two that are level do not swap places all the time.) */
+  standings() {
+    const at = new Map(this.players.map((pl) => {
+      const { res } = pl;
+      return [pl, res.dnf ? this.gone(res) * 0.9 - (res.none ? 1 : 0) : this.raceT >= res.time ? 10 - res.place : this.gone(res)];
+    }));
+    for (let i = 1; i < this.order.length; i++) for (let j = i; j > 0 && at.get(this.order[j]) > at.get(this.order[j - 1]) + 0.004; j--)
+      [this.order[j - 1], this.order[j]] = [this.order[j], this.order[j - 1]];
+  }
+
   spawnGhosts() {
     if (this.ctx.sim) return;
-    this.ghosts = this.players.map((pl) => {
-      const { car } = pl;
-      this.layer.add(car);
-      car.visible = !pl.res.dnf;
-      // each car unrolls its line in wool behind it; a line that never got there is only basted on
-      const wool = pl.res.pts?.length ? this.wool(pl.res.pts, pl.p.color) : null;
-      if (!wool && pl.line) this.stitches(pl.line, pl.p.color, 2).show(1e6);
-      return { pl, car, wool, done: false, on: 0, bay: this.bay(pl.res.place) };
+    this.ghosts = this.players.map((pl, i) => {
+      // each car unrolls its line in wool behind it
+      const { car, res: r } = pl;
+      const wool = r.none ? null : this.wool(r.pts, pl.p.color);
+      if (r.none) pl.ready = 1;
+      this.park(pl, i);
+      return { pl, r, car, wool, i, from: car.position.clone(), turn: car.rotation.y, bay: this.bay(r.place), on: 0, done: false, lost: 0 };
     });
   }
 
@@ -497,7 +581,14 @@ class RacingLine {
   /** (A car that never got to the last line comes over for the flowers.) */
   victory(winners) {
     const best = this.ghosts.filter((g) => winners.includes(g.pl.p));
-    for (const g of best) g.car.visible = true;
+    for (const g of best) {
+      const { car, bay } = g;
+      g.home = true;
+      if (g.r.dnf) car.userData.enter = 14;
+      car.position.set(bay.x, 0.05, bay.z);
+      car.rotation.set(0, bay.dir, 0);
+      car.userData.label.scale.copy(g.pl.tag);
+    }
     return best.map((g) => g.car);
   }
 
@@ -515,15 +606,15 @@ class RacingLine {
       const left = Math.max(0, this.T.drawTime - (this.ctx.engine.time - this.drawAt));
       mid = `<div class="mg-timer">${Math.ceil(left)}</div><div class="mg-row">${this.players.map((pl) => `<span class="mg-score ${pl.line ? '' : 'out'}" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${pl.line ? '✓' : '✎'}</b></span>`).join('')}</div>`;
     } else {
-      const order = [...this.players].sort((a, b) => (a.res?.dnf ? 1e6 : a.res?.time ?? 1e6) - (b.res?.dnf ? 1e6 : b.res?.time ?? 1e6));
-      mid = `<div class="mg-row">${order
+      const over = this.phase === 'result';
+      mid = `<div class="mg-row">${this.order
         .map((pl) => {
           const r = pl.res;
-          const fin = r && !r.dnf && this.raceT >= r.time;
-          const v = !r ? '' : r.dnf ? r.why : fin || this.phase === 'result' ? `${r.time.toFixed(2)}s${r.off > 0.05 ? ' · gravel!' : ''}` : '…';
-          return `<span class="mg-score" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${v}${this.phase === 'result' && r?.score ? ` <em>+${r.score}</em>` : ''}</b></span>`;
+          const fin = over || this.raceT >= r?.time;
+          const v = !r ? '' : r.dnf && (fin || r.none) ? r.why : fin ? `${r.time.toFixed(2)}s${r.off > 0.05 ? ' · gravel!' : ''}` : this.raceT > 0 ? `${Math.round(r.v[Math.round(this.gone(r) * (r.v.length - 1))] * 3.6) * 2} km/h` : '…';
+          return `<span class="mg-score" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${v}${over && r?.score ? ` <em>+${r.score}</em>` : ''}</b></span>`;
         })
-        .join('')}</div>${this.phase === 'result' ? `<div class="mg-note">Gold stitches: the ideal line (${c.ideal.time.toFixed(2)}s)</div>` : ''}`;
+        .join('')}</div>${over ? `<div class="mg-note">Gold stitches: the ideal line (${c.ideal.time.toFixed(2)}s)</div>` : ''}`;
     }
     // Side panels: the track square owns the middle of the screen
     this.ctx.hud.mg(`
@@ -542,57 +633,147 @@ class RacingLine {
 
   animate(dt, t) {
     if (this.phase === 'watch' || this.phase === 'result') this.raceT = (this.raceT ?? 0) + dt;
-    for (const g of this.ghosts) {
-      const r = g.pl.res;
-      if (!r) continue;
-      if (r.dnf) {
-        const { x, z, dir } = g.bay;
-        g.car.position.set(x, 0.05, z);
-        g.car.rotation.y = dir;
-        continue;
-      }
-      const tt = Math.min(this.raceT, r.time);
-      // find the sample at this time
-      let lo = 0;
-      let hi = r.cum.length - 1;
-      while (hi - lo > 1) {
-        const m = (lo + hi) >> 1;
-        if (r.cum[m] <= tt) lo = m;
-        else hi = m;
-      }
-      const f = r.cum[hi] > r.cum[lo] ? (tt - r.cum[lo]) / (r.cum[hi] - r.cum[lo]) : 0;
-      const a = r.pts[lo];
-      const b = r.pts[hi];
-      g.car.position.set(a.x + (b.x - a.x) * f, 0.05, a.z + (b.z - a.z) * f);
-      g.wool?.userData.lay((lo + f) / (r.pts.length - 1));
-      g.car.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-      const moving = tt < r.time;
-      if (!moving && g.on < 1) g.on = Math.min(1, g.on + dt / 0.9);
-      if (g.on) {
-        const to = g.bay;
-        const k = 1 - (1 - g.on) ** 3;
-        g.car.position.x += (to.x - g.car.position.x) * k;
-        g.car.position.z += (to.z - g.car.position.z) * k;
-        g.car.rotation.y += Math.atan2(Math.sin(to.dir - g.car.rotation.y), Math.cos(to.dir - g.car.rotation.y)) * k;
-      }
-      if (g.car.userData.state) g.car.userData.state.moving = moving ? Math.min(1, (r.v?.[lo] ?? 20) / 25) : 1 - g.on;
-      g.car.userData.tick?.(dt, t);
-      if (moving && r.v && r.v[lo] < this.T.vGravel + 0.5 && Math.random() < dt * 20) this.fx.emit({ pos: { x: g.car.position.x, y: 0.3, z: g.car.position.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 1.4, color: '#dcbd8c', size: 0.9, grow: 2, life: 0.7 });
-      if (!moving && !g.done) {
-        g.done = true;
-        if (r.place === 0) this.confetti.burst(g.car.position.clone().setY(2), [g.pl.p.color, palette.gold[400], palette.ivory], 50);
-      }
+    if (!this.ctx.sim) {
+      this.waiting(dt, t);
+      let pace = 0;
+      for (const g of this.ghosts) if (!g.home) pace = Math.max(pace, this.drive(g, dt, t));
+      this.hum?.rev(pace);
+      this.film(dt);
     }
     if (this.ideal && this.ideal.t < 1) this.ideal.show((this.ideal.t += dt / 1.4) * this.ideal.count);
-    this.pencils?.forEach((m, i) => {
-      const { home } = m.userData;
-      const busy = this.phase === 'draw' && !this.players[i].line;
-      const k = (m.userData.k = (m.userData.k ?? 0) + ((busy ? 1 : 0) - (m.userData.k ?? 0)) * Math.min(1, dt * 7));
-      m.position.set(home.x - k * 2.4 + k * Math.sin(t * 7 + i * 2) * 0.6, home.y + k * 0.7, home.z + k * Math.sin(t * 11 + i) * 0.5);
-      m.rotation.y = Math.PI + 0.1 * Math.sin(i * 2.4) + k * Math.sin(t * 9 + i * 3) * 0.09;
-    });
     this.confetti.update(dt);
     this.fx.update(dt);
+  }
+
+  /** On the table: a pencil that scribbles, until its driver's line is in and their car takes its place. */
+  waiting(dt, t) {
+    const { sfx } = this.ctx;
+    const draws = this.phase === 'draw';
+    this.pencils?.forEach((m, i) => {
+      const pl = this.players[i];
+      const { home } = m.userData;
+      const busy = draws && !pl.line;
+      const k = (m.userData.k = (m.userData.k ?? 0) + ((busy ? 1 : 0) - (m.userData.k ?? 0)) * Math.min(1, dt * 7));
+      const away = (m.userData.away = (m.userData.away ?? 0) + ((pl.line || this.phase !== 'draw' && this.k >= 0 ? 1 : 0) - (m.userData.away ?? 0)) * Math.min(1, dt * 5));
+      m.position.set(home.x - k * 2.4 + k * Math.sin(t * 7 + i * 2) * 0.6 + away * 30, home.y + k * 0.7, home.z + k * Math.sin(t * 11 + i) * 0.5);
+      m.rotation.y = Math.PI + 0.1 * Math.sin(i * 2.4) + k * Math.sin(t * 9 + i * 3) * 0.09;
+      if (busy && Math.random() < dt * 1.7) sfx.brush();
+      // the car
+      if (this.phase !== 'draw') return;
+      const { car } = pl;
+      const was = pl.ready;
+      pl.ready = pl.line ? Math.min(1, pl.ready + dt / 0.7) : 0;
+      if (!was && pl.ready) sfx.whoosh();
+      if (!pl.ready) return;
+      this.park(pl, i);
+      car.userData.state.moving = 1 - pl.ready;
+      car.userData.tick(dt, t);
+    });
+  }
+
+  /** A driver's car on the table, where the pencil was (or still on its way there). */
+  park(pl, i) {
+    const { car, ready } = pl;
+    const { home } = this.pencils[i].userData;
+    car.visible = true;
+    car.userData.label.scale.copy(pl.tag);
+    car.position.set(home.x - 4.5 + (1 - ready) ** 3 * 34, TABLE, home.z);
+    car.rotation.set(0, -Math.PI / 2, 0);
+  }
+
+  /** One car along its line; how hard its engine works, 0..1. */
+  drive(g, dt, t) {
+    const { r, car, bay } = g;
+    const { sfx, float, feel } = this.ctx;
+    const { state, label, tick } = car.userData;
+    label.scale.copy(g.pl.tag).multiplyScalar(0.3 + 0.7 * (this.shot.far / 89.6)); // (as large on the screen from nearer by)
+    if (r.none) {
+      // never drew anything: it stays on the table and sulks
+      if (!g.done && this.raceT > 0.4) {
+        g.done = true;
+        car.userData.sad(5);
+      }
+      tick(dt, t);
+      return 0;
+    }
+    const n = r.pts.length - 1;
+    const u = this.gone(r) * n;
+    const lo = Math.min(n - 1, Math.floor(u));
+    const [a, b] = [r.pts[lo], r.pts[lo + 1]];
+    const at = { x: a.x + (b.x - a.x) * (u - lo), z: a.z + (b.z - a.z) * (u - lo) };
+    const dir = Math.atan2(b.x - a.x, b.z - a.z);
+    const v = r.v[lo] ?? 20;
+    let pace = 0;
+    if (this.raceT < 0) {
+      // a hop from the table to the start line, one after the other
+      const k = Math.min(1, Math.max(0, (this.raceT + LINE_UP - 0.1 - g.i * 0.09) / HOP));
+      if (k > 0 && !g.hop) {
+        g.hop = true;
+        sfx.hop();
+      }
+      if (k === 1 && !g.down) {
+        g.down = true;
+        sfx.tok(4);
+        this.fx.emit({ pos: { x: at.x, y: 0.3, z: at.z }, vel: { x: 0, y: 1.2, z: 0 }, spread: 2.2, color: '#f3ede2', size: 0.8, grow: 2, life: 0.5, count: 4 });
+      }
+      const e = k * k * (3 - 2 * k);
+      car.position.set(g.from.x + (at.x - g.from.x) * e, g.from.y + (0.05 - g.from.y) * e + Math.sin(k * Math.PI) * 9, g.from.z + (at.z - g.from.z) * e);
+      const turn = Math.atan2(Math.sin(dir - g.turn), Math.cos(dir - g.turn));
+      car.rotation.y = g.turn + turn * e;
+      car.rotation.x = -Math.sin(k * Math.PI) * 0.35;
+      state.moving = k === 1 ? 0.3 : 0;
+    } else {
+      const moving = this.raceT < r.time;
+      const slow = moving && v < this.T.vGravel + 0.5;
+      car.position.set(at.x, 0.05 + (slow ? Math.abs(Math.sin(t * 26)) * 0.16 : 0), at.z);
+      car.rotation.x = 0;
+      // the tail steps out where it turns hard
+      const next = r.pts[Math.min(n, lo + 5)];
+      const bend = Math.atan2(next.x - at.x, next.z - at.z) - dir;
+      const slide = Math.max(-0.5, Math.min(0.5, Math.atan2(Math.sin(bend), Math.cos(bend)) * 1.1));
+      g.slide = (g.slide ?? 0) + ((moving && !slow ? slide : 0) - (g.slide ?? 0)) * Math.min(1, dt * 9);
+      car.rotation.y = dir + g.slide;
+      state.moving = moving ? Math.min(1, v / 25) : 0;
+      if (moving) pace = Math.min(1, 0.25 + v / 60);
+      if (moving && Math.abs(g.slide) > 0.16 && Math.random() < dt * 26) this.fx.emit({ pos: { x: at.x - Math.sin(dir) * 2.4, y: 0.3, z: at.z - Math.cos(dir) * 2.4 }, vel: { x: 0, y: 1, z: 0 }, spread: 0.7, color: '#f3ede2', size: 0.7, grow: 2.2, life: 0.6 });
+      if (slow) {
+        if (Math.random() < dt * 34) this.fx.emit({ pos: { x: at.x, y: 0.3, z: at.z }, vel: { x: -Math.sin(dir) * 3, y: 2, z: -Math.cos(dir) * 3 }, spread: 1.6, color: '#dcbd8c', size: 0.9, grow: 2, life: 0.7 });
+        if (Math.random() < dt * 14) sfx.rattle();
+        if (!g.gravel && u > 6) {
+          g.gravel = true;
+          float(car.position, r.dnf ? 'WHERE TO?!' : 'GRAVEL!', palette.flag.yellow);
+          feel(g.pl.p, r.dnf ? 'Where to?!' : 'Gravel!', 'bad');
+        }
+      }
+      if (!moving && !g.done) {
+        g.done = true;
+        if (r.dnf) {
+          float(car.position, 'LOST!', palette.flag.red);
+          sfx.horn();
+          car.userData.sad(5);
+        } else if (r.place === 0) {
+          this.confetti.burst(car.position.clone().setY(2), [g.pl.p.color, palette.gold[400], palette.ivory], 50);
+          sfx.lucky();
+          this.shake.kick(0.5);
+        } else sfx.tok(2 + r.place);
+      }
+      if (g.done && r.dnf) {
+        // round and round it goes, looking for the way
+        g.lost += dt;
+        car.rotation.y = dir + Math.sin(Math.min(1, g.lost / 1.6) * Math.PI) * 1.1 * Math.sin(g.lost * 5);
+      } else if (g.done) {
+        // over the line everybody rolls on to a place of their own
+        g.on = Math.min(1, g.on + dt / 0.9);
+        const k = 1 - (1 - g.on) ** 3;
+        car.position.x += (bay.x - at.x) * k;
+        car.position.z += (bay.z - at.z) * k;
+        car.rotation.y += Math.atan2(Math.sin(bay.dir - car.rotation.y), Math.cos(bay.dir - car.rotation.y)) * k;
+        state.moving = 1 - g.on;
+      }
+    }
+    g.wool.userData.lay(u / n);
+    tick(dt, t);
+    return pace;
   }
 
   labState() {
@@ -605,12 +786,13 @@ class RacingLine {
 
   dispose() {
     this.offAnim?.();
+    this.hum?.stop();
   }
 }
 
 const TABLE = -3.4; // the table the board lies on
 // where they stop beyond the finish, by place: metres to the side, and on
-const BAYS = [[0, 5.4], [-3.3, 3.6], [3.3, 3.6], [-6.4, 1.8], [6.4, 1.8], [0, -1.4]];
+const BAYS = [[0, 1.7], [-3.7, 0.4], [3.7, 0.4], [-7.2, -0.8], [7.2, -0.8], [0, -5.6]];
 
 /** A corner of a circuit on the model maker's board: card, cork and painted kerbs in a snowy village. */
 function buildPlan(S, corner, near, colors) {
@@ -781,7 +963,7 @@ export default {
   name: 'Racing Line',
   ownStart: false,
   howTo:
-    'A corner appears on your phone. Draw your racing line with your finger from START to FINISH. Then all the lines race as ghost cars! Wide, smooth lines carry more speed; wobbles slow you down and cutting across the grass sends you through the gravel. Fastest ghost scores most. Three corners.',
+    'A corner appears on your phone. Draw a line through it with your finger, from START to FINISH, and your car drives exactly that! Wide and smooth is fast, wobbles are slow, and cutting the corner takes you through the gravel. Miss the finish and you get lost. Fastest scores most. Three corners.',
   controlsText: 'Draw your line through the corner',
   create: (ctx) => new RacingLine(ctx),
   bot,

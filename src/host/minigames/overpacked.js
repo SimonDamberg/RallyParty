@@ -406,6 +406,7 @@ class Overpacked {
 
   land(r, o) {
     const { sfx } = this.ctx;
+    this.ctx.feel(r.p, '', 'tick');
     if (o.kind === 'piano') [0, 1, 3].forEach((n) => sfx.note(n));
     else if (o.kind === 'ball' || o.kind === 'flamingo') sfx.bubble();
     else sfx.thud();
@@ -422,6 +423,11 @@ class Overpacked {
     sfx.clunk();
     r.mesh.userData.sad?.(0.8);
     this.sendView(r);
+    // (one word is enough for a whole avalanche)
+    if (this.time - (r.told ?? -9) > 0.8) {
+      r.told = this.time;
+      this.ctx.feel(r.p, 'Oh no!', 'bad');
+    }
     if (!o.mesh) return;
     const b = o.body;
     this.debris.push({ m: o.mesh, r: LUGGAGE[o.kind].r || 0, w: b.w, h: b.h, x: r.x + b.x, y: RACK + b.y, z: 0.9, vx: b.vx + this.v * 0.9, vy: Math.min(0, b.vy), stop: 6.4 + Math.random() * 3.6, a: b.a, va: b.va + (Math.random() - 0.5) * 2 });

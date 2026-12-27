@@ -727,6 +727,8 @@ class PaintTheTown {
       });
       if (top < 0 || top === h.owner || h.by[top] < h.size * 0.42 || h.by[top] < (h.by[h.owner] ?? 0) * 1.12 + 1) continue;
       const c = this.cars[top];
+      if (this.cars[h.owner]) this.ctx.feel(this.cars[h.owner].p, '', 'tick');
+      this.ctx.feel(c.p, 'Your house!', 'good');
       h.owner = top;
       h.hop = 1;
       c.flips++;
@@ -884,6 +886,7 @@ class PaintTheTown {
         this.pops?.pop('BIG ROLLER!', { x: o.x, y: 3, z: o.z }, '#ffe08a', 1.3);
       } else this.burst(o, c);
       this.sendView(c);
+      this.ctx.feel(c.p, o.kind === 'big' ? 'Big roller!' : 'SPLAT!', 'great');
     }
   }
   /** Paint everywhere, and over everybody near it. */
@@ -903,6 +906,7 @@ class PaintTheTown {
       this.newsAt = this.time;
       this.pops?.pop('YUCK!', { x: q.x, y: 3.2, z: q.z }, '#ffb0a0', 1.1);
       this.sendView(q);
+      ctx.feel(q.p, 'Yuck!', 'bad');
     }
   }
 
@@ -960,6 +964,7 @@ class PaintTheTown {
       this.pops?.pop('SQUEAKY CLEAN!', { x: c.x, y: 3, z: c.z }, '#cfe8f4', 1.15);
       for (let k = 0; k < 12; k++) this.puffs?.emit({ pos: { x: c.x, y: 0.8, z: c.z }, vel: { x: Math.sin(k * 2.4) * 2, y: 2.4, z: Math.cos(k * 2.4) * 2 }, spread: 1.4, color: k % 2 ? '#ffffff' : '#cfe8f4', size: 0.5, grow: 1.4, life: 0.9 });
       this.sendView(c);
+      this.ctx.feel(c.p, 'Squeaky clean!', 'bad');
     }
   }
 

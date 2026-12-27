@@ -349,6 +349,25 @@ export const sfx = {
     tone(170 - k * 50, 0.13, { type: 'triangle', slide: -70, vol: 0.18 + k * 0.2 });
     noise(0.07, { vol: 0.1 + k * 0.16, freq: 900 + k * 500, q: 0.7 });
   },
+  /** Tyres that lose their grip, k hard (0..1). */
+  skid: (k = 0.5) => {
+    noise(0.14, { vol: 0.05 + k * 0.08, freq: 2300 + k * 900, q: 3.5 });
+    tone(860 + k * 420 + Math.random() * 60, 0.13, { type: 'sawtooth', vol: 0.016 + k * 0.026, slide: 60 });
+  },
+  /** A goat with an opinion. */
+  bleat: () => {
+    for (let i = 0; i < 8; i++) {
+      tone(455 - i * 9, 0.085, { type: 'sawtooth', vol: 0.12, slide: -46, delay: i * 0.072 });
+      tone(910 - i * 18, 0.07, { type: 'triangle', vol: 0.07, slide: -90, delay: i * 0.072 });
+    }
+  },
+  /** A cat that wants to play. */
+  meow: () => {
+    for (const [type, vol, f] of [['sawtooth', 0.1, 1], ['triangle', 0.2, 1], ['sine', 0.08, 2.02]]) {
+      tone(410 * f, 0.2, { type, vol: vol * 0.7, slide: 390 * f });
+      tone(790 * f, 0.44, { type, vol, slide: -400 * f, delay: 0.17 });
+    }
+  },
   /** Something cracks, k loud (0..1). */
   crack: (k = 0.6) => {
     noise(0.05, { vol: 0.26 * k, freq: 1900, q: 1.2 });

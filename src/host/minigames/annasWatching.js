@@ -318,6 +318,7 @@ class AnnasWatching {
         }
       });
       if (watching && r.v > 0.25) this.catch(r);
+      else if (this.phase === 'turn' && r.stopped == null && r.v <= 0.25) r.stopped = this.t;
     }
 
     // Anna
@@ -372,9 +373,16 @@ class AnnasWatching {
     if (phase === 'turn') {
       sfx.gasp();
       u?.pose('idle');
+      for (const r of this.racers) r.stopped = r.v > 0.25 ? null : 0;
     } else if (phase === 'look') {
       sfx.whoosh();
       u?.pose('point');
+      // that was close
+      for (const r of this.racers)
+        if (r.state === 'go' && r.stopped > this.tune.warn - 0.18) {
+          this.pops?.pop('PHEW!', { x: r.x, y: 2.9, z: r.mesh.position.z }, r.p.color, 0.9);
+          this.ctx.feel(r.p, 'Phew!', 'good');
+        }
     } else if (phase === 'back') u?.pose('hide');
     else if (phase === 'fake') u?.pose('idle');
     else if (phase === 'count') u?.pose('hide');
@@ -394,6 +402,7 @@ class AnnasWatching {
     this.shake?.kick(0.18);
     this.pops?.pop(['DU DÄR!', 'STOPP!', 'I SEE YOU!', 'BUSTED!'][Math.floor(Math.random() * 4)], { x: r.x, y: 3, z: r.mesh.position.z }, r.p.color, 1.35);
     r.mesh.userData.sad?.(1);
+    ctx.feel(r.p, 'Caught!', 'bad');
   }
 
   // ------------------------------------------------------------------ screens
@@ -424,7 +433,7 @@ class AnnasWatching {
     const looking = this.phase === 'look';
     const loud = racers.reduce((a, r) => (r.share > a.share ? r : a));
     const heard = this.fill - this.still;
-    const blame = loud.share > 0.08 && loud.share > heard * (1.25 / racers.length) ? `Loudest: <b style="color:${loud.p.color}">${esc(loud.p.name)}</b>` : looking ? 'Nobody move' : 'Shhh…';
+    const blame = loud.share > 0.08 && loud.share > heard * (1.25 / racers.length) ? `Loudest: <b class="who" style="--c:${loud.p.color}">${esc(loud.p.name)}</b>` : looking ? 'Nobody move' : 'Shhh…';
     const bar = racers.map((r) => `<i style="width:${(Math.min(1, r.share) * 100).toFixed(1)}%;background:${r.p.color}"></i>`).join('');
     return `<div class="mg-call anna-count ${looking ? 'looking' : ''}"><div class="mg-call-main">${this.say}</div><small>${blame}</small></div>
       <div class="mg-noise"><i style="width:${(Math.min(1, this.still) * 100).toFixed(1)}%"></i>${bar}</div>`;
@@ -479,7 +488,7 @@ class AnnasWatching {
   }
 
   play() {
-    const { engine, hud, sfx } = this.ctx;
+    const { engine, hud, sfx, feel } = this.ctx;
     this.running = true;
     this.hum = sfx.engine?.();
     return new Promise((resolve) => {
@@ -504,6 +513,7 @@ class AnnasWatching {
           this.pops?.pop('TUUUT!', { x: w.x, y: 3.4, z: 0 }, w.p.color, 2.2);
           this.confetti?.burst({ x: w.x, y: 2.5, z: 0.5 }, [w.p.color, '#eec064', '#fffaf0'], 120, 8);
           w.mesh.userData.cheer?.(8);
+          feel(w.p, 'BOO!', 'great');
           hud.mg(`<div class="mg-call anna-count"><div class="mg-call-main">BOO!</div><small>${esc(w.p.name)} got her</small></div>`);
         }
         const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.dist, label: r === w ? 'Got her!' : `${Math.max(1, Math.round(LONG - r.dist))} m short` })), true);

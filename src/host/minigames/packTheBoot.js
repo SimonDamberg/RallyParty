@@ -865,6 +865,7 @@ class PackTheBoot {
       ctx.sfx.horn();
     } else r.items = [...this.boots[r.k].ids];
     for (const o of this.racers) this.sendView(o);
+    ctx.feel(r.p, r.done ? 'You’re off!' : `Boot ${r.k} shut!`, 'great');
   }
   say(text) {
     this.news = text;
@@ -890,6 +891,7 @@ class PackTheBoot {
     sfx.crowdCheer();
     for (const r of this.racers) {
       this.sendView(r);
+      if (!r.done) this.ctx.feel(r.p, 'BOING!', 'bad');
       if (!r.done && r.car) this.burst(r);
     }
     if (this.racers.some((r) => !r.done)) sfx.boing();

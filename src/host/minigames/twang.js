@@ -418,6 +418,7 @@ class Twang {
     c.buzz++;
     c.bad = true;
     this.ctx.sfx.lose();
+    this.ctx.feel(c.p, 'Too far!', 'bad');
     c.note = 'Into the basket!';
     this.pops?.pop(['BYE!', 'OOPS!', 'WHEEE!', 'TOO FAR!'][Math.floor(Math.random() * 4)], { x: c.x, y: 1.6, z: c.z + 0.6 }, '#fffaf0', 1.5);
     this.sendView(c);
@@ -444,7 +445,11 @@ class Twang {
       c.near += c.falling || c.out ? 20 : Math.min(20, Math.hypot(c.x, c.z - q.z));
       c.buzz++;
       c.bad = !c.pts;
-      if (!c.falling && !c.out) c.note = c.pts ? `+${c.pts}!` : 'Missed!';
+      if (!c.falling && !c.out) {
+        c.note = c.pts ? `+${c.pts}!` : 'Missed!';
+        const bull = c.pts === 10 * (q.times || 1);
+        this.ctx.feel(c.p, bull ? 'Bullseye!' : c.note, bull ? 'win' : c.pts ? 'good' : 'bad');
+      }
       if (c.pts && (!best || c.pts > best.pts)) best = c;
       if (!c.falling && !c.out) this.pops?.pop(c.pts === 10 * (q.times || 1) ? `BULLSEYE! ${c.pts}` : c.pts ? `+${c.pts}` : '0', { x: c.x, y: c.y + 2.6, z: c.z }, c.pts ? '#ffe08a' : '#d9cdb8', c.pts ? 1.5 : 1);
       this.sendView(c);
@@ -475,11 +480,12 @@ class Twang {
       const chalk = (text, x, y, W, size, color = '#f3f0e4') => lettering(g, text, x, y, W, size, color, FONT);
       // what to hit, and how long there is left
       const q = ROUNDS[this.round];
-      chalk(`ROUND ${this.round + 1} OF ${ROUNDS.length}`, w * 0.17, h * 0.13, w * 0.26, h * 0.095, '#a9c2b4');
-      chalk(q.name.toUpperCase(), w * 0.17, h * 0.3, w * 0.29, h * 0.17, '#f2cf6a');
+      // (to the right of the logo)
+      chalk(`ROUND ${this.round + 1} OF ${ROUNDS.length}`, w * 0.21, h * 0.13, w * 0.22, h * 0.095, '#a9c2b4');
+      chalk(q.name.toUpperCase(), w * 0.21, h * 0.3, w * 0.222, h * 0.17, '#f2cf6a');
       if (this.phase === 'aim') {
         const left = Math.max(0, Math.ceil(this.tune.aim - this.t));
-        chalk(String(left), w * 0.17, h * 0.68, w * 0.2, h * 0.5, left <= 3 ? '#f2a0a8' : '#f3f0e4');
+        chalk(String(left), w * 0.21, h * 0.68, w * 0.2, h * 0.5, left <= 3 ? '#f2a0a8' : '#f3f0e4');
       }
       g.fillStyle = '#f3f0e4';
       g.fillRect(w * 0.335, h * 0.08, w * 0.0025, h * 0.84);
@@ -526,7 +532,10 @@ class Twang {
   input(p, msg) {
     const c = this.cars.find((x) => x.p === p);
     if (!c || !this.running || this.phase !== 'aim' || c.lock || msg.t !== 'aim') return;
+    const was = Math.floor((c.pull || 0) * 7);
     c.pull = clamp(Number(msg.p) || 0, 0, 1);
+    // the rubber creaks, higher the further it goes
+    if (Math.floor(c.pull * 7) > was) this.ctx.sfx.tok(6 - c.pull * 7);
     c.ang = clamp(Number(msg.a) || 0, -0.45, 0.45);
     if (msg.lock) {
       c.lock = true;

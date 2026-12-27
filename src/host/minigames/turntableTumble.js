@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rankBy, makeConfetti, makeParticles, makeShake, chipsHud } from './common.js';
+import { rankBy, makeConfetti, makeParticles, makeShake, chipsHud, phoneLine } from './common.js';
 import { createCar, makeLabel } from '../world/car.js';
 import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
@@ -245,6 +245,7 @@ class TurntableTumble {
         outAt: null,
         lastHit: null,
         knockouts: 0,
+        hits: 0,
         boosts: 0,
         ghost: null,
       };
@@ -258,6 +259,7 @@ class TurntableTumble {
     this.stats = { hits: 0, rams: 0, tyreHits: 0, ringFalls: 0, pushFalls: 0, edgeFalls: 0, drops: 0 };
     this.cam = { d: 1 };
     this.placeCamera(1);
+    this.tell = phoneLine(ctx, (p) => this.view(p));
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
 
@@ -389,8 +391,28 @@ class TurntableTumble {
 
   view(p) {
     const c = this.cars.find((x) => x.p === p);
-    if (c && !c.alive && c.ghost) return { screen: 'mg', controls: 'joystick-jump', name: 'Turntable Tumble', btn: 'DROP', cool: DROP_CD, rev: 'ghost', text: 'You’re a gull now! Drop tyres on them' };
-    return { screen: 'mg', controls: 'joystick-jump', name: 'Turntable Tumble', btn: 'BOOST', cool: this.T.boostCd, rev: 'car', text: c && !c.alive ? 'Splash!' : 'Shove them off the turntable!' };
+    const base = { screen: 'mg', controls: 'joystick-jump', name: 'Turntable Tumble', text: this.line(c) };
+    if (c && !c.alive && c.ghost) return { ...base, btn: 'DROP', cool: DROP_CD, rev: 'ghost' };
+    return { ...base, btn: 'BOOST', cool: this.T.boostCd, rev: 'car' };
+  }
+  /** The ring under this car is about to go. */
+  doomed(c) {
+    const ring = this.rings[this.dropIdx];
+    return ring?.state === 'warn' && Math.hypot(c.x, c.z) > ring.inner - 0.4;
+  }
+  line(c) {
+    if (c && !c.alive) return c.ghost ? (c.hits ? `You’re a gull! ${c.hits} on the head so far` : 'You’re a gull now! Drop tyres on them') : 'Splash!';
+    if (c && this.doomed(c)) return 'Your ring is dropping! Get inside!';
+    if (this.suddenDeath) return 'The deck is shrinking! Hold on!';
+    return c?.knockouts ? `${c.knockouts} shoved off! Who is next?` : 'Shove them off the turntable!';
+  }
+
+  /** A word across the picture, for a moment. (After the finish the words are somebody else's.) */
+  shout(text, secs) {
+    const { hud, engine } = this.ctx;
+    hud.countdown?.(text);
+    this.word = text;
+    engine.wait(secs).then(() => this.running && this.word === text && hud.countdown?.(''));
   }
 
   input(p, msg) {
@@ -418,6 +440,7 @@ class TurntableTumble {
         // fixed substeps keep the shoving consistent at any frame rate
         const steps = Math.max(1, Math.ceil(dt / (1 / 60)));
         for (let s = 0; s < steps; s++) this.step(dt / steps);
+        for (const c of this.cars) this.tell(c.p, this.line(c));
         this.hud();
         const alive = this.cars.filter((c) => c.alive);
         const over = alive.length <= (this.cars.length > 1 ? 1 : 0) || this.time >= TIME_LIMIT;
@@ -443,6 +466,7 @@ class TurntableTumble {
       if (ring.state === 'up') {
         ring.state = 'warn';
         sfx.whistle();
+        for (const c of this.cars) if (c.alive && !c.falling && this.doomed(c)) this.ctx.feel(c.p, 'Get inside!', 'bad');
       }
       if (this.time >= this.nextDrop) {
         ring.state = 'falling';
@@ -457,8 +481,7 @@ class TurntableTumble {
     if (this.dropIdx >= this.rings.length && this.time > this.nextDrop) {
       if (!this.suddenDeath) {
         this.suddenDeath = true;
-        this.ctx.hud.countdown?.('SUDDEN DEATH!');
-        setTimeout(() => this.ctx.hud.countdown?.(''), 1200);
+        this.shout('SUDDEN DEATH!', 1.2);
       }
       this.radius = Math.max(1.2, this.radius - dt * 0.18);
       if (this.core) this.core.scale.setScalar(this.radius / CORE);
@@ -531,6 +554,7 @@ class TurntableTumble {
         if (recent) {
           recent.knockouts++;
           this.stats.pushFalls++;
+          this.ctx.feel(recent.p, `${c.p.name} is off!`, 'great');
           this.ctx.float(new THREE.Vector3(c.x, 0.5, c.z), `${esc2(recent.p.name)} shoved ${esc2(c.p.name)}!`, recent.p.color);
         } else {
           const ringJustWent = this.rings.some((rg) => rg.state === 'falling' && rg.t < 0.6 && Math.hypot(c.x, c.z) > rg.inner - 0.2);
@@ -603,7 +627,7 @@ class TurntableTumble {
       if (g.cd <= 0 && this.running) {
         g.cd = DROP_CD;
         this.stats.drops++;
-        this.tyres.push({ x: g.x, z: g.z, t: 0, by: c, mesh: this.makeTyre(c), landed: false });
+        this.tyres.push({ x: g.x, y: g.y - 0.9, z: g.z, t: 0, by: c, mesh: this.makeTyre(c), landed: false });
         this.ctx.sfx.whoosh();
       }
     }
@@ -644,6 +668,9 @@ class TurntableTumble {
               c.vz += (dz / (d || 1)) * f;
               c.lastHit = { by: ty.by, t: this.time };
               this.stats.tyreHits++;
+              ty.by.hits++;
+              this.ctx.feel(ty.by.p, `Got ${c.p.name}!`, 'good');
+              this.ctx.feel(c.p, 'Bonk!', 'bad');
             }
           }
           if (this.fx) this.fx.emit({ pos: { x: ty.x, y: 0.3, z: ty.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 3, color: '#cfc6bb', size: 0.8, grow: 2, life: 0.6, count: 10 });
@@ -653,7 +680,7 @@ class TurntableTumble {
       }
       if (ty.mesh) {
         const fallK = Math.min(1, ty.t / TYRE_FALL);
-        const y = ty.landed ? Math.max(-3, 0.3 + 2.2 * (ty.t - TYRE_FALL) - 9 * (ty.t - TYRE_FALL) ** 2) : 12 * (1 - fallK * fallK) + 0.3;
+        const y = ty.landed ? Math.max(-3, 0.3 + 2.2 * (ty.t - TYRE_FALL) - 9 * (ty.t - TYRE_FALL) ** 2) : ty.y * (1 - fallK * fallK) + 0.3;
         ty.mesh.position.set(ty.x, y, ty.z);
         ty.mesh.rotation.z = ty.t * 6;
         const m = ty.mesh.userData.marker;
@@ -702,11 +729,13 @@ class TurntableTumble {
       }
     }
     this.ctx.setView(c.p, this.view(c.p));
-    this.ctx.hud.countdown?.(left <= 1 ? '' : 'SPLASH!');
-    setTimeout(() => this.ctx.hud.countdown?.(''), 700);
+    this.ctx.feel(c.p, 'SPLASH!', 'out');
+    if (left > 1) this.shout('SPLASH!', 0.7);
   }
 
   finish() {
+    this.over = true;
+    for (const ring of this.rings) if (ring.state === 'warn') ring.state = 'up';
     const r0 = (c) => Math.hypot(c.x, c.z);
     const results = rankBy(
       this.cars.map((c) => ({
@@ -724,8 +753,36 @@ class TurntableTumble {
         this.ctx.sfx.fanfare();
       }
     }
-    for (const c of this.cars) if (c.ghost?.mesh) c.ghost.mesh.visible = c.ghost.shadow.visible = false;
+    for (const c of this.cars) if (c.ghost?.mesh) c.ghost.shadow.visible = c.ghost.load.visible = false;
     return results;
+  }
+
+  /**
+   * The winner takes the middle of the deck, and the gulls fly round it. Whoever was on the way down as
+   * well (or won by staying dry the longest) comes back up out of the sea.
+   */
+  victory(winners) {
+    const best = this.cars.filter((c) => winners.includes(c.p));
+    const ways = best.map((c, i) => {
+      const wet = !c.alive || c.falling;
+      const [x0, z0] = [c.x, c.z];
+      if (wet) this.fx.emit({ pos: { x: x0, y: SEA + 0.1, z: z0 }, vel: { x: 0, y: 7, z: 0 }, spread: 3, color: '#e3f6ff', size: 0.8, grow: 1.6, life: 1, gravity: 12, count: 26 });
+      Object.assign(c, { alive: true, falling: false, vx: 0, vz: 0 });
+      c.mesh.visible = true;
+      c.mesh.rotation.set(0, c.heading, 0);
+      return { c, x0, z0, x: (i - (best.length - 1) / 2) * 2.4, y0: wet ? SEA : 0, high: wet ? 2.6 : 0.5 };
+    });
+    return {
+      cars: best.map((c) => c.mesh),
+      box: new THREE.Box3(new THREE.Vector3(-0.75 * best.length, 0, -1.2), new THREE.Vector3(0.75 * best.length, 1.9, 1.2)),
+      tilt: 0.36,
+      come: (k) => {
+        for (const w of ways) {
+          Object.assign(w.c, { x: w.x0 + (w.x - w.x0) * k, z: w.z0 * (1 - k), y: w.y0 * (1 - k) + Math.sin(k * Math.PI) * w.high });
+          this.placeMesh(w.c);
+        }
+      },
+    };
   }
 
   hud() {
@@ -762,17 +819,38 @@ class TurntableTumble {
     this.camera.lookAt(0, -0.8, -1.6);
   }
 
+  /** How high the gulls fly: lower over a small deck, where the camera is close. */
+  get sky() {
+    return this.over ? 2.7 : 3.4 + this.cam.d * 0.36;
+  }
+
   animate(dt, t) {
+    if (this.over) {
+      // it all runs down: the deck, and what is still on its way into the sea
+      this.spin *= Math.exp(-dt * 0.8);
+      this.angle += this.spin * dt;
+      this.turntable.rotation.y = this.angle;
+      for (const ring of this.rings) if (ring.state === 'falling') ring.t += dt;
+      const gulls = this.cars.filter((c) => c.ghost);
+      gulls.forEach((c, i) => {
+        const a = t * 0.9 + (i / gulls.length) * Math.PI * 2;
+        const k = Math.min(1, dt * 1.6);
+        c.ghost.x += (Math.cos(a) * 4.4 - c.ghost.x) * k;
+        c.ghost.z += (Math.sin(a) * 4 - 2.2 - c.ghost.z) * k; // (not in front of the camera)
+        c.input = { x: -Math.sin(a), y: -Math.cos(a) };
+      });
+    }
     for (const c of this.cars) {
       this.placeMesh(c);
       c.mesh.userData.tick?.(dt, t);
       if (c.ghost?.mesh) {
         const g = c.ghost;
-        g.mesh.position.set(g.x, 7 + Math.sin(t * 3 + g.x) * 0.3, g.z);
+        g.y = (g.y ?? 0) + (this.sky - (g.y ?? 0)) * Math.min(1, dt * 2.5); // (up out of the sea)
+        g.mesh.position.set(g.x, g.y + Math.sin(t * 3 + g.x) * 0.3, g.z);
         g.mesh.rotation.y = Math.atan2(c.input.x, -c.input.y || 0.001);
         g.mesh.rotation.z = Math.sin(t * 2.2) * 0.12;
         for (const w of g.mesh.userData.wings) w.rotation.z = w.userData.side * (Math.sin(t * 9 + g.x) * 0.42 + 0.08);
-        g.load.visible = g.cd <= 0;
+        g.load.visible = g.cd <= 0 && !this.over;
         g.shadow.position.set(g.x, 0.04, g.z);
         g.shadow.material.opacity = g.cd > 0 ? 0.2 : 0.5;
       }

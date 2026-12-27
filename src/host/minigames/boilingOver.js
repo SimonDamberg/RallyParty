@@ -792,6 +792,8 @@ class BoilingOver {
     this.say(close ? `Just in time! ${esc(b.p.name)} has it now!` : `${esc(b.p.name)} has the kettle!`);
     this.pops?.pop(close ? 'JUST IN TIME!' : pick(['AFTER YOU!', 'I INSIST!', 'TEA?', 'NO, YOU HAVE IT!', 'ALL YOURS!']), { x: (a.x + b.x) / 2, y: 3.6, z: (a.z + b.z) / 2 }, close ? '#ffb0a0' : '#ffe08a', close ? 1.5 : 1.15);
     for (const c of this.cars) this.sendView(c);
+    ctx.feel(a.p, close ? 'Just in time!' : 'Phew!', close ? 'great' : 'good');
+    ctx.feel(b.p, 'Your kettle!', 'bad');
   }
   say(text) {
     this.news = text;
@@ -840,6 +842,7 @@ class BoilingOver {
     this.whistle = this.ctx.sfx.kettle?.();
     this.say(`${esc(this.holder.p.name)} has the kettle!`);
     for (const c of this.cars) this.sendView(c);
+    this.ctx.feel(this.holder.p, 'Your kettle!', 'bad');
   }
   get heat() {
     return this.phase === 'boil' ? clamp(1 - this.left / this.fuse, 0, 1) : 0;
@@ -906,6 +909,7 @@ class BoilingOver {
       this.say(pick(['{n} is having porridge!', 'Bon appétit, {n}!', '{n} has gone to breakfast!']).replace('{n}', esc(c.p.name)));
     }
     for (const q of this.cars) this.sendView(q);
+    ctx.feel(c.p, 'BOOM!', c.out ? 'out' : 'bad');
   }
   /** Whoever is flying. */
   sail(c, dt) {
@@ -969,6 +973,8 @@ class BoilingOver {
     ctx.sfx.bzz();
     this.pops?.pop('BZZT!', { x: q.x, y: 3.4, z: q.z }, '#ffe08a', 1.15);
     this.sendView(q);
+    ctx.feel(q.p, 'Bzzt!', 'bad');
+    ctx.feel(c.p, `Got ${q.p.name}!`, 'good');
   }
 
   // ------------------------------------------------------------------ one moment after the next

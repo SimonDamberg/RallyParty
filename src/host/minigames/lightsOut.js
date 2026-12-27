@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { makeParticles, makePops, rankBy } from './common.js';
+import { makeConfetti, makeParticles, makePops, makeShake, rankBy } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { CARD, KIND, face, makeSet } from '../world/model/stage.js';
 
-const ROUNDS = 3;
-const EARLY_PENALTY = 1000;
-const NO_SHOW_PENALTY = 1500;
-const RESPONSE_WINDOW = 3;
+const STARTS = 4; // the last one counts double
+const POINTS = [5, 3, 2, 1, 0, 0];
+const WINDOW = 2.2; // s: after that you have stalled
+const RUN = [-7.6, -6.2, -5, -4, -3.2, -2.5]; // how far the first, the second… shoot off the grid
+const WORDS = ['LIGHTS… ON!', 'STILL RED!', 'BANANA!', 'NOT YET!', 'NO!'];
 const SLOT = 3.4;
 const GANTRY = 6; // how far in front of the grid the lights hang
 
@@ -109,6 +110,41 @@ function buildGrid(S, n) {
  * Reaction test, Grand Prix style: five red lights come on one by one,
  * then go out together after a random hold. Tap the instant they go out.
  */
+/** A straw goat with red ribbons, the kind that stands beside a Swedish Christmas tree. It trots along +z. */
+function buildGoat(S) {
+  const goat = new THREE.Group();
+  const [straw, ribbon] = ['#e2b75e', '#b3202c'];
+  const bundle = (p, pts, r) => p.ink(straw, { kind: KIND.wood }).tube(pts, r, 12, { caps: true });
+  S.solid((p, K) => {
+    bundle(p, [[0, 1.62, -1.05], [0, 1.58, -0.5], [0, 1.58, 0.5], [0, 1.66, 0.95]], (u) => 0.4 + 0.1 * Math.max(0, 0.25 - u) * 4);
+    bundle(p, [[0, 1.6, 0.8], [0, 2.1, 1.08], [0, 2.62, 1.2]], (u) => 0.34 - u * 0.1);
+    bundle(p, [[0, 2.62, 1.08], [0, 2.56, 1.45], [0, 2.38, 1.92]], (u) => 0.25 - u * 0.11);
+    bundle(p, [[0, 1.75, -1.02], [0, 2.15, -1.28], [0, 2.3, -1.2]], (u) => 0.12 - u * 0.05);
+    for (const s of [-1, 1]) {
+      // the horns sweep back over the neck
+      bundle(p, Array.from({ length: 9 }, (_, i) => {
+        const a = (i / 8) * 3.3;
+        return [s * (0.13 + i * 0.03), 2.5 + Math.sin(a + 0.35) * 0.82, 0.62 + Math.cos(a + 0.35) * 0.62];
+      }), (u) => 0.095 - u * 0.055);
+      K.orb(s * 0.2, 2.62, 1.42, 0.055, '#2b2126', { seg: 10, gloss: 0.8 });
+      bundle(p, [[s * 0.18, 2.72, 1.12], [s * 0.42, 2.7, 1.02]], (u) => 0.09 - u * 0.05);
+    }
+    bundle(p, [[0, 2.3, 1.74], [0, 2, 1.7]], (u) => 0.1 - u * 0.07);
+    // and the ribbons that hold it together
+    const band = (y, z, r, tilt) => p.at(0, y, z, { rx: tilt }, () => K.turned([[r, -0.07], [r + 0.03, 0], [r, 0.07]], ribbon, { seg: 20, gloss: 0.35 }));
+    band(1.6, -0.62, 0.43, Math.PI / 2);
+    band(1.58, 0.1, 0.42, Math.PI / 2);
+    band(1.96, 1.0, 0.32, 0.5);
+    band(2.5, 1.62, 0.21, 1.2);
+    for (const s of [-1, 1]) p.ink(ribbon, { gloss: 0.35 }).tube([[0, 1.72, 1.3], [s * 0.3, 1.84, 1.36], [s * 0.34, 1.62, 1.38], [0, 1.72, 1.32]], 0.05, 6);
+  }, { parent: goat });
+  goat.userData.legs = [[-0.24, 0.62], [0.24, 0.62], [-0.24, -0.72], [0.24, -0.72]].map(([x, z]) => S.solid((p, K) => {
+    bundle(p, [[0, 0.1, 0], [0, -0.7, 0.02], [0, -1.28, 0]], (u) => 0.17 - u * 0.03);
+    p.at(0, -1.02, 0, 0, () => K.turned([[0.155, -0.06], [0.18, 0], [0.155, 0.06]], ribbon, { seg: 14, gloss: 0.35 }));
+  }, { parent: goat, at: [x, 1.38, z] }));
+  return goat;
+}
+
 class LightsOut {
   constructor(ctx) {
     this.ctx = ctx;
@@ -143,19 +179,27 @@ class LightsOut {
       mesh.position.set(this.slotX(i), 0, 0);
       mesh.rotation.y = Math.PI; // facing the lights (-Z)
       scene.add(mesh);
-      return { p, mesh, total: 0, roundMs: null, history: [], launch: 0 };
+      return { p, mesh, points: 0, ms: null, early: false, goal: 0, text: '', gain: null, times: [], seen: '' };
     });
     if (!ctx.sim) {
-      this.puffs = makeParticles(scene, { max: 140 });
+      this.puffs = makeParticles(scene, { max: 200 });
       this.pops = makePops(scene);
+      this.confetti = makeConfetti(scene, 160);
+      this.goat = buildGoat(stage);
+      this.goat.visible = false;
+      this.goat.rotation.y = -Math.PI / 2;
+      scene.add(this.goat);
     }
+    this.shake = makeShake();
     // Camera looks back at the cars from beyond the gantry, lights in frame.
-    camera.position.set(0, 5.2, -15 - n * 0.9);
+    this.home = new THREE.Vector3(0, 5.2, -15 - n * 0.9);
+    camera.position.copy(this.home);
     camera.lookAt(0, 2.6, 0);
     stage.focus.set(0, 0.8, -1);
     this.phase = 'idle';
     this.round = 0;
     this.lit = 0;
+    this.tricked = 0; // how many times somebody has tried to fool them
   }
 
   slotX(i) {
@@ -166,154 +210,272 @@ class LightsOut {
   setLights(k) {
     this.lit = k;
     this.lamps.forEach((l, i) => l.userData.set(i < k));
+    this.hum?.rev(k ? 0.15 + k * 0.13 : 0.1);
+    this.sync();
   }
 
   /** A word over a driver's car. */
-  pop(d, text, color) {
-    this.pops?.pop(text, { x: d.mesh.position.x, y: 2.5, z: d.mesh.position.z }, color, 0.95);
+  pop(d, text, color, size = 0.95) {
+    this.pops?.pop(text, { x: d.mesh.position.x, y: 2.5, z: d.mesh.position.z }, color, size);
   }
 
-  phoneView(extra) {
-    return { screen: 'mg', controls: 'lights', name: 'Lights Out', lights: this.lit, ...extra };
+  // ------------------------------------------------------------------ phones
+
+  view(p) {
+    const d = this.drivers.find((x) => x.p === p);
+    const base = { screen: 'mg', controls: 'lights', name: 'Lights Out', lights: 0 };
+    if (this.phase === 'idle') return { ...base, phase: 'idle', text: 'Get ready…' };
+    if (d.ms != null || this.phase === 'done') return { ...base, phase: 'result', text: d.text };
+    if (this.phase === 'go') return { ...base, phase: 'go', text: 'GO!' };
+    return { ...base, phase: 'wait', lights: this.lit, text: 'Wait for lights out…' };
   }
 
-  view() {
-    return this.phoneView({ phase: 'idle', text: 'Get ready…' });
+  /** Every phone gets what is new to it. */
+  sync() {
+    for (const d of this.drivers) {
+      const v = this.view(d.p);
+      const key = JSON.stringify(v);
+      if (key === d.seen) continue;
+      d.seen = key;
+      this.ctx.setView(d.p, v);
+    }
   }
 
   input(p, msg) {
     if (msg.t !== 'react') return;
+    const { sfx, feel } = this.ctx;
     const d = this.drivers.find((x) => x.p === p);
-    if (!d || d.roundMs != null) return;
+    if (!d || d.ms != null || (this.phase !== 'wait' && this.phase !== 'go')) return;
     if (this.phase === 'wait' || msg.early) {
-      d.roundMs = EARLY_PENALTY;
+      // off too early: a lurch, and that is that for this start
+      d.ms = 1e4;
       d.early = true;
-      d.mesh.userData.sad(2);
-      this.ctx.sfx.lose();
-      this.pop(d, '+1 s', '#ff6a5e');
-      this.ctx.setView(p, this.phoneView({ phase: 'result', text: 'Jump start! +1.0s' }));
-    } else if (this.phase === 'go') {
-      d.roundMs = Math.max(50, Math.min(RESPONSE_WINDOW * 1000, Number(msg.ms) || NO_SHOW_PENALTY));
-      d.launch = 1;
-      this.ctx.setView(p, this.phoneView({ phase: 'result', text: `${Math.round(d.roundMs)} ms` }));
+      this.early = (this.early || 0) + 1;
+      d.goal = -1.5;
+      d.text = this.fooled ? 'Fooled you!' : 'Jump start!';
+      d.mesh.userData.sad(2.4);
+      sfx.lose();
+      sfx.gasp();
+      this.pop(d, this.fooled ? 'FOOLED!' : 'TOO EARLY!', '#ff6a5e', 1.1);
+      feel(p, d.text, 'bad');
+    } else {
+      d.ms = Math.max(50, Math.min(WINDOW * 1000, Number(msg.ms) || 9e9));
+      d.goal = RUN[this.drivers.filter((x) => x !== d && x.ms != null && !x.early).length] ?? -2;
+      d.text = `${Math.round(d.ms)} ms`;
+      d.times.push(d.ms);
+      sfx.boost();
+      this.pop(d, d.text, d.p.color);
     }
+    this.sync();
+  }
+
+  // ------------------------------------------------------------------ the starts
+
+  /** What is going to distract them: nothing at the first start, and something new at each of the others. */
+  plan() {
+    const mix = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    const [a, b, c] = mix(['flicker', 'word', 'party']);
+    return [[], ...mix([[a], ['goat']]), mix([b, c])];
+  }
+
+  async trick(kind) {
+    const { engine, hud, sfx } = this.ctx;
+    this.fooled = true;
+    this.tricked++;
+    if (kind === 'flicker') {
+      // one of them goes out. One is not all.
+      this.setLights(4);
+      sfx.click();
+      await engine.wait(0.32);
+      this.setLights(5);
+      await engine.wait(0.5);
+    } else if (kind === 'word') {
+      hud.countdown(WORDS[Math.floor(Math.random() * WORDS.length)]);
+      sfx.horn();
+      await engine.wait(0.9);
+    } else if (kind === 'party') {
+      sfx.pop();
+      sfx.crowdCheer();
+      const x = halfWidth(this.drivers.length) + 2;
+      for (const s of [-1, 1]) this.confetti?.burst({ x: s * x, y: 3, z: -3 }, ['#eec064', '#fffaf0', '#c8402f', '#2f6f86'], 60, 7);
+      hud.countdown('POP!');
+      await engine.wait(0.8);
+    } else {
+      // GO… AT!
+      hud.countdown('GO');
+      await engine.wait(0.3);
+      hud.countdown('GOAT!');
+      sfx.bleat();
+      this.trot = 0;
+      await engine.wait(0.95);
+      hud.countdown('');
+      await engine.wait(1.3);
+      this.fooled = false;
+      return;
+    }
+    hud.countdown('');
+    await engine.wait(0.2);
+    this.fooled = false;
   }
 
   renderHud(extra = '') {
+    // (all on one line: under it hang the lamps)
     this.ctx.hud.mg(`
-      <div class="mg-timer small">Start ${this.round}/${ROUNDS}</div>
+      <div class="mg-timer small">${this.round === STARTS ? 'Last start ×2' : `Start ${this.round}/${STARTS}`}</div>
       <div class="mg-scores">${this.drivers
         .map((d) => {
-          const r = d.roundMs == null ? '' : d.early ? 'JUMP START' : `${Math.round(d.roundMs)}ms`;
-          return `<div class="mg-score" style="--c:${d.p.color}"><span>${esc(d.p.name)}</span><b>${r || (d.total ? (d.total / 1000).toFixed(2) + 's' : '–')}</b></div>`;
+          const now = d.early ? 'EARLY!' : d.ms != null ? `${Math.round(d.ms)} ms` : '';
+          return `<div class="mg-score" style="--c:${d.p.color}"><span>${esc(d.p.name)}</span><b>${d.points}${now ? ` · ${now}` : ''}</b></div>`;
         })
         .join('')}</div>${extra}`);
   }
 
-  sendAllWaiting(extra) {
-    for (const d of this.drivers) if (d.roundMs == null) this.ctx.setView(d.p, this.phoneView(extra));
-  }
-
   async play() {
-    const { engine, hud, sfx } = this.ctx;
-    for (this.round = 1; this.round <= ROUNDS; this.round++) {
-      for (const d of this.drivers) {
-        d.roundMs = null;
-        d.early = false;
-        d.launch = 0;
-        d.mesh.position.z = 0;
-      }
-      this.setLights(0);
+    const { engine, hud, sfx, feel } = this.ctx;
+    this.running = true;
+    this.hum = sfx.engine?.();
+    const plan = this.plan();
+    for (this.round = 1; this.round <= STARTS; this.round++) {
+      const times = this.round === STARTS ? 2 : 1;
+      if (this.drivers.some((d) => d.goal)) for (const at of [0, 0.32]) sfx.beep(at); // (everybody backs up)
+      for (const d of this.drivers) Object.assign(d, { ms: null, early: false, goal: 0, gain: null, text: '' });
       this.phase = 'wait';
+      this.setLights(0);
       this.renderHud();
-      this.sendAllWaiting({ phase: 'wait', text: 'Wait for lights out…' });
-      await engine.wait(1.2);
+      if (times > 1) {
+        hud.countdown('DOUBLE POINTS!');
+        sfx.fanfare();
+      }
+      await engine.wait(times > 1 ? 1.4 : 1.15);
+      hud.countdown('');
       for (let k = 1; k <= 5; k++) {
         this.setLights(k);
         sfx.countdown();
-        this.sendAllWaiting({ phase: 'wait', text: 'Wait for lights out…' });
         this.renderHud();
-        await engine.wait(0.8);
+        await engine.wait(0.68);
       }
-      await engine.wait(0.4 + Math.random() * 2.6);
+      for (const kind of plan[this.round - 1]) {
+        await engine.wait(0.25 + Math.random() * 1.1);
+        await this.trick(kind);
+      }
+      await engine.wait(0.35 + Math.random() * 2.2);
 
       this.phase = 'go';
       this.setLights(0);
+      this.hum?.rev(1);
       sfx.go();
       hud.countdown('LIGHTS OUT!');
-      this.sendAllWaiting({ phase: 'go', text: 'GO!' });
       let waited = 0;
-      while (waited < RESPONSE_WINDOW && this.drivers.some((d) => d.roundMs == null)) {
+      while (waited < WINDOW && this.drivers.some((d) => d.ms == null)) {
         await engine.wait(0.1);
         waited += 0.1;
         this.renderHud();
       }
-      this.phase = 'done';
       hud.countdown('');
-      for (const d of this.drivers) {
-        if (d.roundMs == null) {
-          d.roundMs = NO_SHOW_PENALTY;
-          this.ctx.setView(d.p, this.phoneView({ phase: 'result', text: 'Stalled! Too slow' }));
-        }
-        d.total += d.roundMs;
-        d.history.push(d.roundMs);
+      this.hum?.rev(0.1);
+      await engine.wait(0.45); // (a breath, to read the times)
+      // the quickest scores most; too early or fast asleep scores nothing
+      const off = this.drivers.filter((d) => d.ms != null && !d.early).sort((a, b) => a.ms - b.ms);
+      off.forEach((d, i) => {
+        d.gain = POINTS[i] * times;
+        d.points += d.gain;
+        d.text = `P${i + 1} · ${Math.round(d.ms)} ms`;
+        feel(d.p, `P${i + 1} · +${d.gain}`, i ? 'good' : 'great');
+        if (d.gain) this.pop(d, `+${d.gain}`, i ? '#fffaf0' : '#ffd36a', i ? 1.1 : 1.5);
+      });
+      for (const d of this.drivers) if (d.ms == null) {
+        d.text = 'Stalled!';
+        d.mesh.userData.sad(2);
+        this.pop(d, 'ZZZ…', '#c9d4dc', 1.1);
+        feel(d.p, 'Stalled!', 'bad');
       }
-      const best = this.drivers.filter((d) => !d.early).sort((a, b) => a.roundMs - b.roundMs)[0];
+      this.phase = 'done';
+      this.sync();
+      const [best] = off;
       if (best) {
         best.mesh.userData.cheer(2);
         sfx.coin();
         const { x, z } = best.mesh.position;
         this.puffs?.emit({ pos: { x, y: 1.6, z }, vel: { x: 0, y: 3.4, z: 0 }, spread: 2.6, color: '#ffc94d', size: 0.62, life: 1.1, gravity: 5, count: 16, additive: true });
-      }
-      this.renderHud(
-        best ? `<div class="mg-note">Best launch: <b style="color:${best.p.color}">${esc(best.p.name)}</b> ${Math.round(best.roundMs)}ms</div>` : '',
-      );
-      await engine.wait(2.4);
+      } else if (this.drivers.every((d) => d.early)) sfx.crowdBoo();
+      this.renderHud(best ? `<div class="mg-note">Best start: <b class="who" style="--c:${best.p.color}">${esc(best.p.name)}</b>, ${Math.round(best.ms)} ms</div>` : '<div class="mg-note">Nobody got away!</div>');
+      await engine.wait(1.5);
     }
-    for (const d of this.drivers) d.roundMs = null;
-    this.round = ROUNDS;
+    this.running = false;
+    this.hum?.stop();
+    this.round = STARTS;
+    for (const d of this.drivers) Object.assign(d, { ms: null, early: false });
     this.renderHud();
+    // (level on points: whoever had the quickest start of all)
     const results = rankBy(
-      this.drivers.map((d) => ({ id: d.p.id, value: d.total, label: `${(d.total / 1000).toFixed(2)}s total` })),
-      false,
+      this.drivers.map((d) => {
+        const best = Math.min(9999, ...d.times);
+        return { id: d.p.id, value: d.points * 1e4 - best, label: `${d.points} pts${best < 9999 ? ` · best ${Math.round(best)} ms` : ''}` };
+      }),
+      true,
     );
-    for (const r of results) {
-      const d = this.drivers.find((x) => x.p.id === r.id);
-      if (r.place === 0) d.mesh.userData.cheer(6);
-    }
+    for (const r of results) if (r.place === 0) this.drivers.find((x) => x.p.id === r.id).mesh.userData.cheer(6);
     return results;
   }
 
+  // ------------------------------------------------------------------ what you see
+
   tick(dt, t) {
+    const waiting = this.phase === 'wait';
     for (const d of this.drivers) {
-      // launched cars surge forward a few metres
-      if (d.launch > 0 && d.mesh.position.z > -4.5) {
-        d.mesh.position.z -= dt * 9 * d.launch;
-        d.mesh.userData.state.moving = 1;
-        if (Math.random() < dt * 40) this.puffs?.emit({ pos: { x: d.mesh.position.x + (Math.random() - 0.5) * 1.2, y: 0.25, z: d.mesh.position.z + 1.4 }, vel: { x: 0, y: 0.8, z: 2.6 }, spread: 0.6, color: '#efece6', size: 0.75, grow: 1.9, life: 0.8 });
-      } else {
-        d.mesh.userData.state.moving = 0;
-      }
-      d.mesh.userData.tick(dt, t);
+      const { mesh } = d;
+      const from = mesh.position.z;
+      mesh.position.z += (d.goal - from) * (1 - Math.exp(-dt * (d.goal ? 4.6 : 5.5)));
+      const v = Math.abs(mesh.position.z - from) / Math.max(dt, 1e-3);
+      // on the grid they shiver, the more lamps are lit the more
+      const shiver = waiting && d.ms == null ? this.lit * 0.007 : 0;
+      mesh.position.x = this.slotX(this.drivers.indexOf(d)) + Math.sin(t * 47 + d.p.color.length) * shiver;
+      mesh.rotation.x = d.goal ? -Math.min(0.12, v * 0.008) : 0; // (nose up)
+      mesh.userData.state.moving = Math.min(1, v / 6);
+      if (this.puffs && d.goal && v > 3 && Math.random() < dt * 40) this.puffs.emit({ pos: { x: mesh.position.x + (Math.random() - 0.5) * 1.2, y: 0.25, z: mesh.position.z + 1.4 }, vel: { x: 0, y: 0.8, z: 2.6 }, spread: 0.6, color: '#efece6', size: 0.75, grow: 1.9, life: 0.8 });
+      else if (this.puffs && shiver && Math.random() < dt * this.lit) this.puffs.emit({ pos: { x: mesh.position.x, y: 0.4, z: 2 }, vel: { x: 0, y: 1, z: 1.2 }, spread: 0.3, color: '#efece6', size: 0.35, grow: 1.8, life: 0.7 });
+      mesh.userData.tick(dt, t);
+    }
+    // the goat crosses the road in front of them
+    if (this.goat && this.trot != null) {
+      this.trot += dt / 2.15;
+      const W = halfWidth(this.drivers.length) + 5;
+      this.goat.visible = this.trot < 1;
+      this.goat.position.set(W - this.trot * W * 2, Math.abs(Math.sin(t * 11)) * 0.22, -3.7);
+      this.goat.rotation.z = Math.sin(t * 11) * 0.05;
+      this.goat.userData.legs.forEach((leg, i) => (leg.rotation.x = Math.sin(t * 11 + (i % 3 ? Math.PI : 0)) * 0.55));
+      if (this.trot >= 1) this.trot = null;
     }
     const glow = this.lit * 7;
     this.redLight.intensity += (glow - this.redLight.intensity) * Math.min(1, dt * (glow ? 14 : 26));
     this.puffs?.update(dt);
     this.pops?.update(dt);
+    this.confetti?.update(dt);
+  }
+
+  labState() {
+    return { scores: Object.fromEntries(this.drivers.map((d) => [d.p.id, d.points])), out: [] };
+  }
+  labExtra() {
+    return { early: this.early, n: this.drivers.length };
   }
 
   dispose() {
     this.offTick?.();
+    this.hum?.stop();
   }
 }
 
-/** Taps a human-ish reaction time after the lights go out; the odd nervous jump start. */
+/** Bot: a reaction time of its own, a bit different every time, and it falls for a trick now and then. */
 function bot(game, p, skill, rng) {
+  const gauss = () => Math.sqrt(-2 * Math.log(rng() + 1e-9)) * Math.cos(2 * Math.PI * rng());
   let phase = null;
   let goAt = 0;
   let sent = false;
   let reaction = 0.3;
   let jumpAt = null;
+  let edge = 0;
+  let seen = 0;
   return {
     step(dt, t, view, send) {
       if (!view || view.controls !== 'lights') return;
@@ -321,9 +483,15 @@ function bot(game, p, skill, rng) {
         phase = view.phase;
         if (phase === 'wait') {
           sent = false;
-          reaction = 0.19 + (1 - skill) * 0.22 + (rng() - 0.5) * 0.08;
-          jumpAt = rng() < (1 - skill) * 0.12 ? t + 3 + rng() * 2.5 : null;
+          // (people differ less from each other than from start to start, and who is on edge is quick, but easy to fool)
+          edge = rng();
+          reaction = 0.2 + (1 - skill) * 0.075 + (1 - edge) * 0.035 + Math.abs(gauss()) * 0.065;
+          jumpAt = rng() < (1 - skill) * 0.05 + edge * 0.03 ? t + 3 + rng() * 2.5 : null;
         } else if (phase === 'go') goAt = t;
+      }
+      if (game.tricked !== seen) {
+        seen = game.tricked;
+        if (phase === 'wait' && rng() < 0.03 + (1 - skill) * 0.12 + edge * 0.15) jumpAt = t + 0.2 + rng() * 0.3;
       }
       if (sent) return;
       if (phase === 'wait' && jumpAt != null && t >= jumpAt) {
@@ -341,7 +509,7 @@ export default {
   id: 'lights-out',
   name: 'Lights Out',
   ownStart: true,
-  howTo: 'Three standing starts. Five red lights come on one by one — when they ALL go out, tap as fast as you can. Tap while they are still lit and it’s a jump start (+1 second). Lowest total time wins.',
+  howTo: 'Four standing starts. Five red lights come on one by one. When they ALL go out, tap as fast as you can: the quickest scores most. Tap while they are still lit and you get nothing. Do not let anybody fool you! The last start counts double.',
   controlsText: 'Tap the moment the lights go out',
   create: (ctx) => {
     const g = new LightsOut(ctx);
@@ -349,4 +517,9 @@ export default {
     return g;
   },
   bot,
+  labGoals: { duration: [28, 50] },
+  labChecks: (records) => {
+    const early = records.reduce((a, r) => a + (r.extra?.early || 0) / (r.extra?.n || 1), 0) / Math.max(1, records.length);
+    return [{ name: 'too early / driver', value: records.length ? early : null, lo: 0.2, hi: 1.2, softLo: 0, softHi: 2.5, weight: 0.5 }];
+  },
 };

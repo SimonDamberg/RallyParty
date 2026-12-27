@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeConfetti, makeParticles, makeShake, rankBy } from './common.js';
+import { inkOn, makeConfetti, makeParticles, makeShake, rankBy } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { INKS, PAPER, cleanStroke, paintStroke } from '../../shared/doodle.js';
@@ -233,6 +233,39 @@ class SketchySigns {
     g.restore();
   }
 
+  /** While they paint on their phones, some of it lands on the poster. */
+  splash(ink) {
+    if (this.ctx.sim) return;
+    this.paper.userData.draw((g, w) => {
+      const x = w * (0.08 + Math.random() * 0.84);
+      const y = w * (0.08 + Math.random() * 0.78);
+      const r = w * (0.012 + Math.random() ** 2 * 0.034);
+      g.save();
+      g.beginPath();
+      g.rect(w * 0.012, w * 0.012, w * 0.976, w * 0.976);
+      g.clip();
+      g.fillStyle = ink;
+      const dot = (px, py, pr) => {
+        g.beginPath();
+        g.arc(px, py, pr, 0, 7);
+        g.fill();
+      };
+      // a blob with some knobs on it, drops around it, and now and then one that runs
+      dot(x, y, r);
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * Math.PI * 2 + Math.random() * 0.5;
+        dot(x + Math.cos(a) * r * 0.86, y + Math.sin(a) * r * 0.86, r * (0.24 + Math.random() * 0.26));
+        if (k % 2) dot(x + Math.cos(a) * r * (1.6 + Math.random() * 1.8), y + Math.sin(a) * r * (1.6 + Math.random() * 1.8), r * (0.07 + Math.random() * 0.17));
+      }
+      if (r > w * 0.02) {
+        const run = r * (1.6 + Math.random() * 3);
+        g.fillRect(x - r * 0.14, y, r * 0.28, run);
+        dot(x, y + run, r * 0.2);
+      }
+      g.restore();
+    });
+  }
+
   /** The list beside the sheet: who is painting, or what it could be. */
   paintPanel() {
     if (this.ctx.sim) return;
@@ -264,7 +297,7 @@ class SketchySigns {
       if (!a) return;
       g.fillStyle = a.p.color;
       g.fillRect(0, 0, w, h * 0.17);
-      line(`BY ${a.p.name.toUpperCase()}`, h * 0.09, h * 0.085, '#fffaf0');
+      line(`BY ${a.p.name.toUpperCase()}`, h * 0.09, h * 0.085, inkOn(a.p.color));
       line(this.phase === 'show' ? 'It was meant to be…' : 'What is it?', h * 0.225, h * 0.05, '#f2cf6a');
       a.options.forEach((word, i) => {
         const y = h * (0.335 + i * 0.137);
@@ -388,7 +421,8 @@ class SketchySigns {
       r.slow += r.pick == null ? this.guess : r.at;
       r.buzz++;
       r.bad = !ok;
-      r.note = ok ? `Right! +${r.gain}` : r.pick == null ? `Too slow! It was: ${a.word}` : `No! It was: ${a.word}`;
+      this.ctx.feel(r.p, ok ? `+${r.gain}` : r.pick == null ? 'Too slow!' : 'Nope!', ok ? (right[0] === r ? 'great' : 'good') : 'bad');
+      r.note = ok ? `Right! +${r.gain}${right[0] === r && others.length > 1 ? ' · first!' : ''}` : r.pick == null ? `Too slow! It was: ${a.word}` : `No! It was: ${a.word}`;
       if (ok) r.mesh.userData.cheer?.(1.6);
       else r.mesh.userData.sad?.(1.6);
       if (r.bubble) {
@@ -402,6 +436,7 @@ class SketchySigns {
     a.rights += right.length;
     a.buzz++;
     a.bad = !right.length;
+    this.ctx.feel(a.p, right.length ? `+${a.gain}` : 'Nobody!', right.length ? 'great' : 'bad');
     a.note = right.length ? `${right.length} got it! +${a.gain}` : 'Nobody got it. Art is hard.';
     const list = REMARKS[!right.length ? 'none' : right.length === others.length ? 'all' : 'some'];
     this.remark = list[Math.floor(Math.random() * list.length)];
@@ -449,6 +484,8 @@ class SketchySigns {
         r.hop = 1;
         for (let k = 0; k < 4; k++) this.puffs?.emit({ pos: { x: r.x, y: 1.6, z: 4.2 }, vel: { x: (Math.random() - 0.5) * 3, y: 4 + Math.random() * 2, z: -1 }, spread: 1, color: INKS[s.c], size: 0.24, grow: 0.7, life: 0.7, gravity: 11 });
         if (!dabs) this.paintPanel();
+        this.ctx.sfx.brush();
+        this.splash(INKS[s.c]);
       } else if (msg.t === 'undo') r.strokes.pop();
       else if (msg.t === 'done' && r.strokes.length) {
         r.done = true;

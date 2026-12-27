@@ -192,24 +192,30 @@ dressed for the set as they come onto it, and the crowds cheer the finish. Dust,
 and confetti are wadding and paper (`world/model/effects.js`). When a minigame ends the host frees
 the set's GPU memory.
 
+Every minigame opens and closes behind the same curtain, pulled by a car, so nobody sees a set being
+built. The last five seconds tick, and it ends with the winner's moment (`src/host/showtime.js`): the
+camera glides in on the winner's own car as a paper crown drops onto its roof, and the prizes come in
+beside it. On the phones, whatever happens to you on the big screen also buzzes and flashes a word
+("+3!", "Caught!", "Get inside!"), so you know which one you are without looking for your car.
+
 ![All 22 minigames and the podium](docs/minigames.jpg)
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
-| **Coin Scramble** | Joystick | Drive around the skidpad grabbing falling coins for 30 s |
-| **Grid Collapse** | Joystick + hop | Grid slots drop into a molten pit; be the last car standing |
-| **Drag Race** | Tap the throttle | Tap as fast as you can down the drag strip |
-| **Lights Out** | Tap screen | Five red lights, then lights out: tap the instant they go out. Three starts; jump starts cost 1 s |
+| **Coin Scramble** | Joystick | Grab falling coins for 30 s; burgundy ones are worth 3. Ram the others to shake coins out of them, most of all whoever wears the crown. It ends in a gold rush |
+| **Grid Collapse** | Joystick + hop | Grid slots drop into a molten pit; be the last car standing. Whoever falls in spits rocks from the volcano at the ones who are left |
+| **Drag Race** | Tap the throttle | Every tap warms the engine up. Keep the needle in the gold for full power; too hot and it blows. First over the line, with a parachute |
+| **Lights Out** | Tap screen | Five red lights, then lights out: tap the instant they go out. Four starts, most points for the quickest, none for a jump start, and the last one counts double. From the second start on something tries to fool you, such as a goat |
 | **Turntable Tumble** | Joystick + BOOST | Shove each other off a spinning car-ferry turntable that drops its outer rings. Fall in and you become a gull dropping tyres on the survivors. Last car on the deck wins |
-| **Marshal Says** | Five flag buttons | Raise the flag the marshal waves, but only when the board says MARSHAL SAYS. Gets sneaky: two flags, "anything but…", shuffled buttons, slowest flag out. Last driver standing |
+| **Marshal Says** | Five flag buttons | Raise the flag the marshal waves, but only when the board says MARSHAL SAYS. Gets sneaky: two flags, "anything but…", shuffled buttons, slowest flag out. Whoever is out waves wrong flags to fool the rest. Last driver standing |
 | **Livery Code** | Paint picker | Crack the mystery livery (five stripes, seven paints) with word-game marks per stripe. Everyone guesses at once; the first to crack it starts a 15 s last call |
 | **Pit Stop Panic** | Crew buttons + lollipop | Three pit stops: wheel gun (hold), tyre off, tyre on for each wheel, jack down, go on green. Fumbles and unsafe releases cost time; points per stop, the last counts double. Pairs share a car with 4 or 6 players |
-| **Hill Climb** | GAS / BRAKE pedals | A side-view physics climb with jumps and mud pits; the pedals tilt you in the air. Every vehicle handles differently. Fastest to the summit; 10 s last call after the first |
-| **Pace Notes** | Four note pads | The co-driver reads a stage (crest, left, right, hairpin) while the car acts it out; tap it back. Stages get longer; one wrong note and you're out |
+| **Hill Climb** | GAS / BRAKE pedals | A side-view physics climb with jumps and mud pits; the pedals tilt you in the air. Every vehicle handles differently, and balloons bring back whoever is far behind. Fastest to the summit; 10 s last call after the first |
+| **Pace Notes** | Four note pads | The co-driver reads a stage (crest, left, right, hairpin) while the car acts it out; tap it back. Stages get longer, and every wrong note costs a life |
 | **Photo Finish** | Slider / blind stopwatch | Quick-fire estimates: speed-trap speed, coins in a pile, corner angle, a blind stopwatch, laps of the gold car. Closest scores most, bullseyes score a bonus |
 | **Tow Truck Tug** | Alternate LEFT/RIGHT + WINCH | One player in the tow truck against everyone hitched to a stuck car. Heave by alternating taps; the truck's winch charges for a big pull. Whoever is behind on the board gets the truck first |
-| **Racing Line** | Draw with a finger | Draw your line through a corner; the lines race as ghost cars, with speed from a cornering-grip model. Cutting the corner means gravel. The ideal line is shown afterwards |
-| **Slot Car Sprint** | Hold a trigger | Somebody has built a slot track on their desk. Hold to go, let go before the bends: too fast and you fly off, and a clothes peg has to put you back. First to finish four laps |
+| **Racing Line** | Draw with a finger | Draw your line through a corner, and your car drives exactly that, with speed from a cornering-grip model. Cutting the corner means gravel, and a line that misses the finish gets lost. The ideal line is shown afterwards |
+| **Slot Car Sprint** | Hold a trigger | Somebody has built a slot track on their desk. Hold to go, let go before the bends: too fast and you fly off, and a clothes peg has to put you back. Then the cat wants to play. First to finish four laps |
 | **Anna's Watching** | Lever | Creep up behind Boten Anna while she counts. Driving fast is loud, noise makes her count faster, and anyone still rolling when she turns round goes back a bit. First to reach her |
 | **Overpacked** | Tap to let go | Drop the swinging luggage onto your roof rack: suitcases, armchairs, a piano, a moose. After 32 s everyone drives over a speed bump, and only what stays on counts |
 | **Incognito** | Joystick + RAM | Every van wears the same hat, glasses and moustache, and you are in one of them. Find yourself without giving it away, then ram the other drivers (2 points). Ram an innocent van and your own disguise comes off. Cake is 1 point, if you dare |

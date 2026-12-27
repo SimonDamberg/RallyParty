@@ -2424,6 +2424,7 @@ body.pad-mode {
   font-size: 18px;
   color: var(--gold-300);
   padding: 0 12px;
+  text-wrap: balance;
 }
 .pad-text.pop {
   animation: padpop 0.25s;
@@ -6305,6 +6306,23 @@ body.demo-pad .pad-head {
   }
   .anna-host:not(.anchored) .anna-bubble::after {
     right: 32px;
+  }
+}
+/* a driver's name in a line of text: their colour beside it (some colours are too dark to write in) */
+.who {
+  padding-left: 0.4em;
+  border-left: 0.28em solid var(--c);
+}
+/* narrow, as the demo on a phone: the banner hangs under the standings instead of over them */
+@media (max-width: 760px) and (min-height: 680px) {
+  .hud:has(.tower:not([hidden])) .banner {
+    top: calc(78px + var(--tower, 170px) + 12px);
+  }
+}
+/* …and where there is no room for that, they wait until it has gone */
+@media (max-width: 760px) and (max-height: 679px) {
+  .hud:has(.banner:not([hidden]):not(.out)) .tower {
+    opacity: 0;
   }
 }
 /* very low: the demo above a tall controller */

@@ -296,10 +296,25 @@ class Incognito {
     }
     return [5, 3];
   }
+  /** Somewhere quiet, where nobody else is going, and not right across the green: or they would all meet at the maypole. */
+  quiet(v) {
+    let best = null;
+    for (let k = 0; k < 6; k++) {
+      const at = this.somewhere();
+      let near = Math.hypot(at[0] - v.x, at[1] - v.z) / 9;
+      for (const o of this.vans) {
+        if (o === v) continue;
+        const [x, z] = o.act?.to || [o.x, o.z];
+        near += Math.max(0, 1 - Math.hypot(x - at[0], z - at[1]) / 5);
+      }
+      if (!best || near < best.near) best = { at, near };
+    }
+    return best.at;
+  }
   think(v) {
     const u = Math.random();
     // (they also dither, turn round and round, and shake the wheel now and then: so do the drivers)
-    if (u < 0.6) v.act = { kind: 'go', to: this.somewhere(), go: 0.7 + Math.random() * 0.3, end: 7 };
+    if (u < 0.6) v.act = { kind: 'go', to: this.quiet(v), go: 0.7 + Math.random() * 0.3, end: 7 };
     else if (u < 0.76) v.act = { kind: 'wait', go: 0, end: 0.5 + Math.random() * 1.4 };
     else if (u < 0.88) v.act = { kind: 'dither', go: 0.9, end: 0.9 + Math.random() * 1.3, a: v.a };
     else v.act = { kind: 'spin', go: 0.8, end: 1 + Math.random() * 1.6, s: Math.random() < 0.5 ? -1 : 1 };
@@ -328,19 +343,21 @@ class Incognito {
         const w = (1 - Math.max(0, q) / 1.7) * 1.5;
         const l = Math.hypot(ox, oz) || 1;
         const side = Math.sign(ox * dz - oz * dx) || 1;
-        dx += (ox / l) * w * 0.8 - (oz / l) * w * side * -0.7;
-        dz += (oz / l) * w * 0.8 + (ox / l) * w * side * -0.7;
+        dx += (ox / l) * w * 0.55 - (oz / l) * w * side;
+        dz += (oz / l) * w * 0.55 + (ox / l) * w * side;
       }
     }
     for (const o of this.vans) {
       if (o === v) continue;
       const [ox, oz] = [v.x - o.x, v.z - o.z];
       const q = ox * ox + oz * oz;
-      if (q < 9) {
+      if (q < 12.25) {
         const l = Math.sqrt(q) || 1;
-        const w = (1 - l / 3) * 0.95;
-        dx += (ox / l) * w;
-        dz += (oz / l) * w;
+        const w = (1 - l / 3.5) * 1.3;
+        // (those in front they pass on the right, all of them, or two would never get past each other)
+        const right = -ox * dx - oz * dz > 0.4 * l ? w * 0.8 : 0;
+        dx += (ox / l) * w + (oz / l) * right;
+        dz += (oz / l) * w - (ox / l) * right;
       }
     }
     v.dir = Math.atan2(dx, dz);
@@ -351,6 +368,7 @@ class Incognito {
   step(dt) {
     this.time += dt;
     for (const r of this.racers) this.drive(r, dt);
+    this.watchTraffic(dt);
     for (const v of [...this.vans]) {
       if (!v.r) this.steer(v, dt);
       const was = v.dir;
@@ -498,6 +516,8 @@ class Incognito {
     this.confetti?.burst({ x: v.x, y: 1.4, z: v.z }, [r.p.color, by.p.color, '#fffaf0'], 40, 5);
     this.sendView(r);
     this.sendView(by);
+    this.ctx.feel(by.p, `Got ${r.p.name}! +2`, 'great');
+    this.ctx.feel(r.p, 'Unmasked!', 'bad');
   }
 
   /** That was somebody's grandfather. */
@@ -521,6 +541,7 @@ class Incognito {
     this.shake?.kick(0.3);
     this.pops?.pop(['HEY!', 'MY MOUSTACHE!', 'HOW RUDE!', 'I SELL CARPETS!', 'I HAVE A WIFE!'][Math.floor(Math.random() * 5)], { x: o.x, y: 3.2, z: o.z }, '#fffaf0', 1.35);
     this.sendView(r);
+    this.ctx.feel(r.p, 'Wrong van!', 'bad');
   }
 
   /** The disguise flies off. */
@@ -561,6 +582,25 @@ class Incognito {
     best.clue = 0;
     this.sitIn(r, best);
     this.sendView(r);
+  }
+
+  /** Whoever is stuck in traffic for a while goes somewhere else. (The fun lab wants to know how often.) */
+  watchTraffic(dt) {
+    this.jam ||= [0, 0];
+    for (const v of this.vans) {
+      if (!v.r && v.act?.kind === 'go' && v.was && v.go) {
+        const stuck = Math.hypot(v.x - v.was[0], v.z - v.was[1]) < v.go * this.tune.cruise * dt * 0.45;
+        this.jam[1] += dt;
+        if (stuck) this.jam[0] += dt;
+        v.held = Math.max(0, (v.held || 0) + (stuck ? dt : -dt));
+        if (v.held > 0.7) {
+          v.held = 0;
+          v.act = { kind: 'go', to: this.quiet(v), go: v.act.go, end: 7 };
+          v.t = 7;
+        }
+      }
+      v.was = [v.x, v.z];
+    }
   }
 
   /** Vans go home one by one; new ones turn up when too many have lost their moustaches. */
@@ -637,6 +677,7 @@ class Incognito {
         v.r.buzz++;
         v.r.bad = false;
         this.sendView(v.r);
+        this.ctx.feel(v.r.p, 'Cake! +1', 'good');
       }
     }
   }
@@ -811,11 +852,44 @@ class Incognito {
     });
   }
 
+  /** The winner hops to where there is room, with the maypole behind it. */
+  victory(winners) {
+    const best = this.racers.filter((r) => winners.includes(r.p));
+    const others = this.vans.filter((v) => !best.some((r) => r.van === v));
+    const free = (x, z) => Math.min(...others.map((v) => Math.hypot(v.x - x, v.z - z) - R), ...THINGS.map(([a, b, r]) => Math.hypot(a - x, b - z) - r), 5);
+    const first = best[0].van;
+    let spot = null;
+    for (let x = -7; x <= 7; x += 0.7) {
+      for (let z = 1; z <= 7.4; z += 0.8) {
+        const q = free(x, z) - Math.hypot(x - first.x, z - first.z) * 0.08 - Math.abs(x) * 0.12;
+        if (!spot || q > spot.q) spot = { x, z, q };
+      }
+    }
+    const ways = best.map((r, i) => ({ v: r.van, x0: r.van.x, z0: r.van.z, x: spot.x + (i - (best.length - 1) / 2) * 2.3, car: r.car }));
+    for (const w of ways) w.car.position.set(w.x, 0, spot.z); // (the camera looks at where they are going)
+    const box = new THREE.Box3();
+    for (const w of ways) {
+      w.car.updateMatrixWorld(true);
+      box.expandByObject(w.car.userData.body || w.car);
+    }
+    return {
+      cars: ways.map((w) => w.car),
+      box,
+      tilt: 0.36,
+      come: (k) => {
+        for (const w of ways) {
+          Object.assign(w.v, { x: w.x0 + (w.x - w.x0) * k, z: w.z0 + (spot.z - w.z0) * k, v: 0, kx: 0, kz: 0 });
+          w.car.position.set(w.v.x, Math.sin(k * Math.PI) * 1.6, w.v.z);
+        }
+      },
+    };
+  }
+
   labState() {
     return { scores: Object.fromEntries(this.racers.map((r) => [r.p.id, r.score])), out: [] };
   }
   labExtra() {
-    return { hits: this.racers.map((r) => r.hits), slips: this.racers.map((r) => r.slips), cakes: this.racers.map((r) => r.cakes) };
+    return { hits: this.racers.map((r) => r.hits), slips: this.racers.map((r) => r.slips), cakes: this.racers.map((r) => r.cakes), jam: this.jam };
   }
   dispose() {
     this.off?.();
@@ -935,6 +1009,7 @@ export default {
       { name: 'unmaskings per driver', value: mean(all('hits')), lo: 1.2, hi: 4, softLo: 0.4, softHi: 7, weight: 1 },
       { name: 'innocent vans rammed', value: mean(all('slips')), lo: 0.5, hi: 2.4, softLo: 0.1, softHi: 4, weight: 1 },
       { name: 'cakes per driver', value: mean(all('cakes')), lo: 0.6, hi: 3, softLo: 0.1, softHi: 5, weight: 0.5 },
+      { name: 'time held up in traffic', value: mean(records.filter((q) => q.extra?.jam).map((q) => q.extra.jam[0] / q.extra.jam[1])), lo: 0, hi: 0.2, softHi: 0.6, weight: 0.5 },
     ];
   },
 };

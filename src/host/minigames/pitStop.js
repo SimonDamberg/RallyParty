@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rankBy, makeConfetti, makeParticles, pairTeams } from './common.js';
+import { rankBy, makeConfetti, makeParticles, pairTeams, inkOn } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -52,11 +52,6 @@ const ROLES = [
 // Where the crew stand round the car, which faces +x: one at each wheel, in the order of WHEELS
 const POSTS = [[1.0, 1.5], [1.0, -1.5], [-0.85, 1.55], [-0.85, -1.55]];
 const FRONT = -5; // the front of the garages
-/** White or ink, whichever can be read on this colour. */
-const inkOn = (color) => {
-  const { r, g, b } = new THREE.Color(color);
-  return 0.21 * r + 0.72 * g + 0.07 * b > 0.42 ? '#3a1a14' : '#ffffff';
-};
 
 /** The pit lane: a row of garages built of card and wood, with the town behind them. */
 function buildPits(S, crews, { half, wallZ }) {
