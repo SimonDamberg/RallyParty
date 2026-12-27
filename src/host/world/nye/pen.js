@@ -106,7 +106,7 @@ export class Pen {
     this.glow = glow;
     this.gloss = gloss;
     this.kind = kind;
-    this.shade = shade;
+    this.shade = typeof shade === 'number' ? shade : 1; // (lathe() takes a function by this name)
     return this;
   }
   /** Run fn with everything it draws placed at (x, y, z), turned and scaled. */

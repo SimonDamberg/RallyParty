@@ -136,6 +136,8 @@ const TEASES = {
   'incognito': 'One of these moustaches is false. Oh. All of them.',
   'sketchy-signs': 'Is it a penguin? Is it a ghost? It is art.',
   'twang': 'Pull. Aim. Regret. In that order.',
+  'paint-the-town': 'It took me three weeks to make it this white.',
+  'boiling-over': 'I have made tea. One of you is wearing it.',
 };
 
 export function teaseFor(id) {

@@ -1264,6 +1264,17 @@ body.idle-cursor * {
 .mg-score.out {
   opacity: 0.45;
 }
+.mg-score.hot {
+  background: #c8293c;
+  animation: hint 0.28s infinite alternate;
+}
+.mg-score.hot b {
+  color: #fff;
+}
+.mg-score s {
+  text-decoration: none;
+  opacity: 0.25;
+}
 .mg-note {
   background: var(--glass);
   border-radius: 8px;
@@ -3163,6 +3174,45 @@ body.pad-mode {
   border-radius: 12px;
   padding: 2px 22px;
   text-align: center;
+}
+/* one long bar, shared out between the drivers */
+.mg-share {
+  display: flex;
+  width: min(54vw, 30em);
+  height: 2em;
+  border-radius: 1em;
+  overflow: hidden;
+  background: #f4efe3;
+  border: 3px solid rgba(20, 12, 14, 0.82);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.mg-share i {
+  display: flex;
+  gap: 0.4em;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  white-space: nowrap;
+  background: var(--c);
+  color: #fffaf0;
+  font-weight: 800;
+  font-size: 1.05em;
+  transition: width 0.25s linear;
+}
+.mg-share i.dark {
+  color: #2a1c1e;
+}
+.mg-share small {
+  font-size: 0.72em;
+  font-weight: 700;
+}
+.mg-share.secret {
+  align-items: center;
+  justify-content: center;
+  background: repeating-linear-gradient(115deg, #f4efe3 0 1em, #e2dac8 1em 2em);
+  color: #5a1420;
+  font-style: italic;
+  text-transform: uppercase;
 }
 .mg-news {
   font-weight: 700;

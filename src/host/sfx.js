@@ -205,6 +205,73 @@ function engineHum() {
   };
 }
 
+/**
+ * A kettle coming to the boil: it mumbles, then sings, then screams. heat(k) with k from 0 (cold)
+ * to 1 (about to go off), stop() when it does.
+ */
+function kettleSong() {
+  const none = { heat() {}, stop() {} };
+  if (!audioOut()) return none;
+  if (!noiseBuf) noise(0.01, { vol: 0.0001 });
+  const t0 = ctx.currentTime;
+  const out = ctx.createGain();
+  out.gain.value = 1;
+  out.connect(master);
+  // steam
+  const air = ctx.createBufferSource();
+  air.buffer = noiseBuf;
+  air.loop = true;
+  const band = ctx.createBiquadFilter();
+  band.type = 'bandpass';
+  band.Q.value = 1.4;
+  band.frequency.value = 500;
+  const breath = ctx.createGain();
+  breath.gain.value = 0.0001;
+  air.connect(band).connect(breath).connect(out);
+  // …and the whistle: two notes that rub against each other, and a wobble
+  const song = ctx.createGain();
+  song.gain.value = 0.0001;
+  song.connect(out);
+  const wobble = ctx.createOscillator();
+  wobble.frequency.value = 6;
+  const depth = ctx.createGain();
+  depth.gain.value = 14;
+  wobble.connect(depth);
+  const pipes = [1, 1.19].map((k) => {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = 900 * k;
+    depth.connect(o.frequency);
+    o.connect(song);
+    return [o, k];
+  });
+  const all = [air, wobble, ...pipes.map(([o]) => o)];
+  for (const o of all) o.start(t0);
+  let stopped = false;
+  let last = -1;
+  return {
+    heat(k) {
+      if (stopped || Math.abs(k - last) < 0.012) return;
+      last = k;
+      const t = ctx.currentTime;
+      const sing = Math.max(0, (k - 0.3) / 0.7);
+      for (const [o, q] of pipes) o.frequency.setTargetAtTime((820 + sing ** 1.6 * 1500) * q, t, 0.09);
+      song.gain.setTargetAtTime(0.0001 + sing ** 1.4 * 0.075, t, 0.12);
+      wobble.frequency.setTargetAtTime(5 + sing * 13, t, 0.1);
+      depth.gain.setTargetAtTime(10 + sing * 46, t, 0.1);
+      band.frequency.setTargetAtTime(420 + k * 3400, t, 0.12);
+      breath.gain.setTargetAtTime(0.03 + k * 0.1, t, 0.12);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const t = ctx.currentTime;
+      out.gain.setTargetAtTime(0.0001, t, 0.03);
+      for (const o of all) o.stop(t + 0.3);
+    },
+  };
+}
+
 // Pace-note pitches (a bright major chord, like a memory toy).
 const NOTE_HZ = [523, 659, 784, 1047];
 
@@ -274,6 +341,36 @@ export const sfx = {
     tone(262 + k * 240, 0.28, { type: 'triangle', vol: 0.16, slide: -90 });
     noise(0.05, { vol: 0.2, freq: 2400, q: 0.7 });
   },
+  /** A balloon full of paint. */
+  splat: () => {
+    noise(0.05, { vol: 0.4, freq: 2600, q: 0.6 });
+    noise(0.5, { vol: 0.42, freq: 520, q: 0.7, slide: -380, delay: 0.03 });
+    tone(150, 0.22, { type: 'sine', vol: 0.4, slide: -100, delay: 0.02 });
+    for (let i = 0; i < 4; i++) tone(500 + Math.random() * 500, 0.06, { type: 'sine', vol: 0.1, slide: -250, delay: 0.16 + i * 0.08 });
+  },
+  kettle: kettleSong,
+  boing: () => {
+    tone(190, 0.26, { type: 'triangle', vol: 0.26, slide: 330 });
+    tone(520, 0.12, { type: 'sine', vol: 0.14, slide: -260, delay: 0.07 });
+  },
+  steam: () => {
+    noise(1.5, { vol: 0.34, freq: 5200, q: 0.5, slide: -3600 });
+    tone(70, 0.5, { type: 'sine', vol: 0.5, slide: -36 });
+  },
+  /** Head first into the porridge. */
+  plop: () => {
+    tone(330, 0.13, { type: 'sine', vol: 0.4, slide: -230 });
+    tone(110, 0.3, { type: 'sine', vol: 0.36, slide: 190, delay: 0.11 });
+    noise(0.3, { vol: 0.24, freq: 420, q: 0.8, slide: -260, delay: 0.02 });
+    for (let i = 0; i < 3; i++) tone(260 + i * 70, 0.07, { type: 'sine', vol: 0.12, slide: 130, delay: 0.42 + i * 0.16 });
+  },
+  bzz: () => {
+    for (const [d, f] of [[0, 232], [0.13, 268], [0.24, 208]]) tone(f, 0.15, { type: 'sawtooth', vol: 0.11, slide: 36, delay: d });
+  },
+  /** Cups on a tray. */
+  rattle: () => noise(0.04, { vol: 0.13, freq: 3200 + Math.random() * 2600, q: 5 }),
+  /** Something large backing up. */
+  beep: (delay = 0) => tone(988, 0.2, { type: 'square', vol: 0.09, delay }),
   winch: () => {
     for (let i = 0; i < 12; i++) tone(260 - i * 6, 0.03, { type: 'square', vol: 0.09, delay: i * 0.07 });
   },
