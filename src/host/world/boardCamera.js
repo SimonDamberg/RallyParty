@@ -13,12 +13,14 @@ export const SHOTS = {
   low: {
     roll: { y: 7.2, z: 14.5, lift: 2.7, lead: 0.22, yaw: 0.32 }, // a portrait, with the die over the car
     drive: { y: 9.8, z: 18.2, lift: 2.2, lead: 0.34, yaw: 0.32 },
+    fork: { y: 10.4, z: 19, lift: 2.2, lead: 0, yaw: 0 }, // both ways, and their signs
     close: { y: 6.4, z: 12.4, lift: 2, lead: 0, yaw: 0.26 }, // a landing, the trophy
     fly: { y: 14, z: 24, lift: 2, lead: 0, yaw: 0 }, // something flies across the map
   },
   high: {
     roll: { y: 17, z: 11, lift: 0, lead: 0.16, yaw: 0 },
     drive: { y: 19, z: 12, lift: 0, lead: 0.24, yaw: 0 },
+    fork: { y: 20, z: 12.6, lift: 0, lead: 0, yaw: 0 },
     close: { y: 13, z: 7.5, lift: 0, lead: 0, yaw: 0 },
     fly: { y: 21, z: 18, lift: 0, lead: 0, yaw: 0 },
   },
@@ -27,6 +29,13 @@ export const SHOTS = {
 const MAX_LEAD = 6.2;
 /** Below this width the bets move from the top right to the bottom left (.pitwall in styles.css). */
 const NARROW = 1180;
+/** Half the picture's height, for every metre away (the board's camera has a field of view of 42°). */
+const HALF = Math.tan((21 * Math.PI) / 180);
+/**
+ * How far from the middle the car may stand, as a share of half the picture. On a tall one (the demo
+ * on a phone) the bets are below the car, not beside it, and the edge is near.
+ */
+const aside = (aspect) => Math.min(0.45, Math.max(0.2, 0.2 + (aspect - 0.7) * 0.5));
 
 const UP = new THREE.Vector3(0, 1, 0);
 const smoothstep = (a, b, x) => {
@@ -120,6 +129,7 @@ export class CameraRig {
 export class CarShot {
   constructor(kind = 'high') {
     this.shots = SHOTS[kind] || SHOTS.high;
+    this.down = kind !== 'low'; // it looks down, so the car is in the middle of the picture
     this.kind = 'drive';
     this.lead = new THREE.Vector3();
     this.leadTo = new THREE.Vector3();
@@ -131,7 +141,9 @@ export class CarShot {
   set(kind, node = null, nodes = null) {
     this.kind = kind;
     const s = this.shots[kind];
-    Object.assign(this, { y: s.y, z: s.z, lift: s.lift });
+    // (a tall picture needs a step back to show both ways)
+    const far = kind === 'fork' ? Math.min(1.35, Math.max(1, 1.25 / (innerWidth / innerHeight))) : 1;
+    Object.assign(this, { y: s.y * far, z: s.z * far, lift: s.lift });
     this.from(node, nodes);
     // (the camera glides to a new shot, so these needn't ease as well)
     this.lead.copy(this.leadTo);
@@ -141,17 +153,35 @@ export class CarShot {
   /** The car is on its way from `node` now: look along the road ahead of it. */
   from(node, nodes) {
     const s = this.shots[this.kind];
-    this.leadTo.set(0, 0, 0);
+    const { kind, leadTo } = this;
+    leadTo.set(0, 0, 0);
     this.yawTo = 0;
     if (!node) return;
     this.yawTo = -node.dir.x * s.yaw;
+    const aspect = innerWidth / innerHeight;
+    if (kind === 'fork') {
+      // between the two ways, with their signs below the banner
+      for (const id of node.next) leadTo.add(nodes[id].pos.clone().sub(node.pos).setY(0).normalize());
+      leadTo.multiplyScalar(3.4 / node.next.length);
+      if (this.down) leadTo.z -= aspect < 1 ? 1.2 : 3;
+      return;
+    }
     if (!s.lead) return;
     let m = node;
     for (let i = 0; i < 3; i++) m = nodes[m.next[0]];
-    this.leadTo.copy(m.pos).sub(node.pos).setY(0).multiplyScalar(s.lead).clampLength(0, MAX_LEAD);
+    leadTo.copy(m.pos).sub(node.pos).setY(0).multiplyScalar(s.lead).clampLength(0, MAX_LEAD);
     // the car stays clear of the bets: near the middle on a wide screen, right of it on a narrow one
-    if (innerWidth > NARROW) this.leadTo.multiplyScalar(this.kind === 'roll' ? 0.3 : 0.75);
-    else if (this.leadTo.x > 0) this.leadTo.x *= this.kind === 'roll' ? -0.4 : 0.2;
+    if (innerWidth > NARROW) leadTo.multiplyScalar(kind === 'roll' ? 0.3 : 0.75);
+    else if (leadTo.x > 0) leadTo.x *= kind === 'roll' ? -0.4 : 0.2;
+    const most = aside(aspect) * HALF * Math.hypot(s.y, s.z) * aspect;
+    const across = Math.abs(leadTo.x * Math.cos(this.yawTo) - leadTo.z * Math.sin(this.yawTo));
+    if (across > most) leadTo.multiplyScalar(most / across);
+    // On a tall picture the banner hangs under the standings and the bets are in the bottom corner:
+    // the car and its die stay between them.
+    if (aspect < 1) {
+      leadTo.z = kind === 'roll' ? 0 : Math.max(-2.2, Math.min(2.2, leadTo.z));
+      if (this.down) leadTo.z -= 2.6;
+    }
   }
 
   step(dt) {

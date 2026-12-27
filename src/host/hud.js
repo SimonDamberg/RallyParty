@@ -90,6 +90,8 @@ export class Hud {
       annaText: root.querySelector('.anna-host p'),
       annaFig: root.querySelector('.anna-fig'),
     };
+    // (the demo's big screen changes its size with what the controller needs)
+    addEventListener('resize', () => this._makeWay());
   }
 
   // --- sound ----------------------------------------------------------------------

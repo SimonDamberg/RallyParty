@@ -652,9 +652,11 @@ export class Board {
     // pitch is part of the world's look (the world lab tunes it).
     const pitch = THREE.MathUtils.degToRad(this.world.look?.camOverview ?? 32);
     const view = this.world.framing || this.circuit.view;
-    const dist = view?.dist ?? 113;
+    // (a tall picture, the demo on a phone, needs a step back to show more than the middle)
+    const back = Math.min(1.35, Math.max(1, 1.15 / (innerWidth / innerHeight)));
+    const dist = (view?.dist ?? 113) * back;
     // lift: aim higher from the same place, for more sky and less foreground
-    const lift = view?.lift ?? 0;
+    const lift = (view?.lift ?? 0) + (back - 1) * 40;
     this.camTarget.set(view?.target?.[0] ?? 0, lift, view?.target?.[1] ?? -8);
     this.camOffset.set(0, Math.sin(pitch) * dist - lift, Math.cos(pitch) * dist);
     this.push = 0.06;

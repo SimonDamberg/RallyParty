@@ -1175,7 +1175,7 @@ export class HostGame {
         let nextId = node.next[0];
         if (node.next.length > 1) {
           this._hum.rev(0);
-          this.film(p, 'drive');
+          this.film(p, 'fork');
           this.fx.fork(node.next.map((to, i) => ({ at: node.pos, to: board.nodes[to].pos, label: node.choices[i] })));
           this.hud.banner('Which way?', `${p.name} is choosing…`);
           this.say('choice', { name: p.name }, { pose: 'think' });
@@ -1197,6 +1197,7 @@ export class HostGame {
           nextId = node.next[res.value] ?? node.next[0];
           this.fx.fork(null);
           this.fx.mark(null);
+          this.film(p, 'drive');
           this.hud.hideBanner();
           this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
         }
