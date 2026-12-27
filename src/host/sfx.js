@@ -369,6 +369,18 @@ export const sfx = {
   },
   /** Cups on a tray. */
   rattle: () => noise(0.04, { vol: 0.13, freq: 3200 + Math.random() * 2600, q: 5 }),
+  slam: () => {
+    // a car boot: the thump, the catch, and whatever was loose
+    tone(92, 0.3, { type: 'sine', slide: -48, vol: 0.55 });
+    noise(0.13, { vol: 0.34, freq: 640, q: 0.8 });
+    tone(410, 0.05, { type: 'square', vol: 0.07, delay: 0.03 });
+    for (let i = 0; i < 3; i++) noise(0.03, { vol: 0.09, freq: 2600 + Math.random() * 1800, q: 5, delay: 0.1 + i * 0.055 });
+  },
+  /** Something wooden falls into place, the larger the lower. */
+  tok: (size = 3) => {
+    tone(430 - size * 38 + Math.random() * 30, 0.07, { type: 'triangle', slide: -130, vol: 0.17 });
+    noise(0.02, { vol: 0.08, freq: 1900 - size * 160, q: 2 });
+  },
   /** Something large backing up. */
   beep: (delay = 0) => tone(988, 0.2, { type: 'square', vol: 0.09, delay }),
   winch: () => {

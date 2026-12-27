@@ -2892,6 +2892,27 @@ body.pad-mode {
   filter: grayscale(0.6) brightness(0.7);
 }
 
+/* a car boot and the luggage that has to go in it (Pack the Boot) */
+.pack-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 2px 10px calc(env(safe-area-inset-bottom) + 10px);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #b9ac9b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.pack-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.pack-pad.over .pack-canvas {
+  filter: grayscale(0.6) brightness(0.72);
+  pointer-events: none;
+}
+
 /* a sketch pad: draw a word, guess a drawing (Sketchy Signs) */
 .sketch-pad.drawing {
   gap: 6px;

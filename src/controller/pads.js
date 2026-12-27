@@ -3,6 +3,7 @@
 // The host owns all game state; pads only send what the player pressed.
 
 import { capture, esc, frame, press, setText, vibrate } from './padKit.js';
+import { pack } from './packPad.js';
 import { toyPads } from './toyPads.js';
 
 // ------------------------------------------------------------------ Marshal Says: flags
@@ -622,4 +623,4 @@ const draw = {
   },
 };
 
-export const pads = { flags, pedals, livery, pit, notes, estimate, tug, draw, ...toyPads };
+export const pads = { flags, pedals, livery, pit, notes, estimate, tug, draw, pack, ...toyPads };

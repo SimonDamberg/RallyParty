@@ -138,6 +138,7 @@ const TEASES = {
   'twang': 'Pull. Aim. Regret. In that order.',
   'paint-the-town': 'It took me three weeks to make it this white.',
   'boiling-over': 'I have made tea. One of you is wearing it.',
+  'pack-the-boot': 'I packed on Tuesday. I brought a charger.',
 };
 
 export function teaseFor(id) {

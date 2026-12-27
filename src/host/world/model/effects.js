@@ -166,24 +166,38 @@ export function makeConfetti(scene, max = 260) {
 export function makePops(scene) {
   const made = new Map();
   const live = [];
+  const FONT = 'italic 800 84px Saira, system-ui, sans-serif';
   const texture = (text, color) => {
     const key = text + color;
     if (!made.has(key)) {
       const c = document.createElement('canvas');
-      c.width = 192;
-      c.height = 112;
       const g = c.getContext('2d');
-      g.font = 'italic 800 84px Saira, system-ui, sans-serif';
+      g.font = FONT;
+      const wide = (t) => g.measureText(t).width;
+      // more than a word or two: break it where the halves are most alike
+      const words = text.split(' ');
+      let lines = [text];
+      if (words.length > 1 && wide(text) > 430) {
+        const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
+        lines = cuts.sort((x, y) => Math.max(...x.map(wide)) - Math.max(...y.map(wide)))[0];
+      }
+      const w = Math.max(170, Math.max(...lines.map(wide)) / 1.12);
+      c.width = Math.ceil(w + 26);
+      c.height = 28 + lines.length * 84;
+      g.font = FONT;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.lineJoin = 'round';
       g.lineWidth = 18;
       g.strokeStyle = '#2a1a16';
-      g.strokeText(text, 92, 60, 170);
+      lines.forEach((t, i) => g.strokeText(t, c.width / 2 - 4, 60 + i * 84, w));
       g.fillStyle = color;
-      g.fillText(text, 92, 60, 170);
+      lines.forEach((t, i) => g.fillText(t, c.width / 2 - 4, 60 + i * 84, w));
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
+      // long ones are a little smaller, so that they do not cover half the picture
+      const k = (192 / c.width) ** 0.35;
+      t.userData.size = [(c.width / 101) * k, (c.height / 102) * k];
       made.set(key, t);
     }
     return made.get(key);
@@ -195,12 +209,12 @@ export function makePops(scene) {
       s.renderOrder = 12;
       s.position.set(pos.x, pos.y, pos.z);
       scene.add(s);
-      live.push({ s, t: 0, y: pos.y, size });
+      live.push({ s, t: 0, y: pos.y, size, dur: 0.95 + Math.max(0, text.length - 8) * 0.05 });
     },
     update(dt) {
       for (let i = live.length - 1; i >= 0; i--) {
         const p = live[i];
-        p.t += dt / 0.95;
+        p.t += dt / p.dur;
         if (p.t >= 1) {
           scene.remove(p.s);
           live.splice(i, 1);
@@ -208,7 +222,8 @@ export function makePops(scene) {
         }
         const k = p.t < 0.18 ? p.t / 0.18 : p.t > 0.75 ? (1 - p.t) / 0.25 : 1;
         p.s.position.y = p.y + 1.7 * (1 - (1 - p.t) ** 3);
-        p.s.scale.set(1.9 * k * p.size, 1.1 * k * p.size, 1);
+        const [w, h] = p.s.material.map.userData.size;
+        p.s.scale.set(w * k * p.size, h * k * p.size, 1);
       }
     },
   };

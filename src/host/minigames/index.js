@@ -19,6 +19,7 @@ import turntableTumble from './turntableTumble.js';
 import liveryCode from './liveryCode.js';
 import pitStop from './pitStop.js';
 import paceNotes from './paceNotes.js';
+import packTheBoot from './packTheBoot.js';
 import paintTown from './paintTown.js';
 import photoFinish from './photoFinish.js';
 import towTug from './towTug.js';
@@ -31,4 +32,4 @@ import incognito from './incognito.js';
 import sketchySigns from './sketchySigns.js';
 import twang from './twang.js';
 
-export const MINIGAMES = [coinScramble, gridCollapse, dragRace, lightsOut, marshalSays, hillClimb, turntableTumble, liveryCode, pitStop, paceNotes, photoFinish, towTug, racingLine, slotCars, annasWatching, overpacked, incognito, sketchySigns, twang, paintTown, boilingOver];
+export const MINIGAMES = [coinScramble, gridCollapse, dragRace, lightsOut, marshalSays, hillClimb, turntableTumble, liveryCode, pitStop, paceNotes, photoFinish, towTug, racingLine, slotCars, annasWatching, overpacked, incognito, sketchySigns, twang, paintTown, boilingOver, packTheBoot];

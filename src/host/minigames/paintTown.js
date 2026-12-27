@@ -440,7 +440,7 @@ function paintNews(g, w, h, head, sub) {
 }
 
 function buildTown(S, players) {
-  const { kit: K, pen: p, C } = S;
+  const { kit: K, C } = S;
   K.summer();
   S.table(-1.35, 120);
   const [bx, bz] = [X + EDGING, Z + EDGING];
