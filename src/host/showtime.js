@@ -60,6 +60,59 @@ function meet(cars, all, camera) {
   return ways;
 }
 
+/** The ground a car covers: its middle, the way it points and the way across, and half its length and width. */
+function groundOf(car) {
+  m.copy(car.matrixWorld).invert();
+  box.makeEmpty();
+  (car.userData.body || car).traverse((o) => {
+    if (!o.isMesh || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    box.union(part.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(m));
+  });
+  car.getWorldScale(w);
+  const half = [((box.max.z - box.min.z) / 2) * w.z, ((box.max.x - box.min.x) / 2) * w.x];
+  const along = new THREE.Vector3(0, 0, 1).applyQuaternion(car.getWorldQuaternion(q)).setY(0).normalize();
+  return { car, at: box.getCenter(new THREE.Vector3()).applyMatrix4(car.matrixWorld), ways: [along, new THREE.Vector3(along.z, 0, -along.x)], half, size: w.x };
+}
+
+/**
+ * The others back off from the winner: cars that ended up on top of each other move apart, just as far as it takes.
+ * Those in `stay` don't move. Puts nothing anywhere yet; returns where each of them goes, and from where.
+ */
+function makeRoom(cars, stay) {
+  const all = cars.map(groundOf).map((g) => ({ ...g, from: g.at.clone(), stays: stay.includes(g.car) }));
+  const reach = (g, way) => Math.abs(g.ways[0].dot(way)) * g.half[0] + Math.abs(g.ways[1].dot(way)) * g.half[1];
+  for (let k = 0; k < 5; k++)
+    all.forEach((a, i) => {
+      for (const b of all.slice(i + 1)) {
+        if ((a.stays && b.stays) || Math.abs(a.from.y - b.from.y) > 1.5 * a.size) continue;
+        v.subVectors(b.at, a.at).setY(0);
+        // the shortest way out, over the directions of both cars
+        let out = null;
+        for (const way of [...a.ways, ...b.ways]) {
+          const over = reach(a, way) + reach(b, way) - Math.abs(v.dot(way));
+          if (over < 0.12 * a.size) {
+            out = null;
+            break;
+          }
+          if (!out || over < out.over) out = { way, over, to: v.dot(way) < 0 ? -1 : 1 };
+        }
+        if (!out) continue;
+        const by = (out.over + 0.3 * a.size) * out.to;
+        const share = a.stays ? 0 : b.stays ? 1 : 0.5;
+        a.at.addScaledVector(out.way, -by * share);
+        b.at.addScaledVector(out.way, by * (1 - share));
+      }
+    });
+  return all
+    .filter((g) => g.at.distanceTo(g.from) > 0.02)
+    .map(({ car, at, from }) => {
+      const now = car.position.clone();
+      const to = car.parent.worldToLocal(car.getWorldPosition(new THREE.Vector3()).add(at).sub(from));
+      return { car, to, way: now.sub(to) };
+    });
+}
+
 /** A paper crown for a winner's car, that lands on the highest part of it: drop(t), t seconds from when it is let go. */
 function crownFor(stage, car) {
   const { body, top, twoWheeler } = car.userData;
@@ -180,6 +233,8 @@ export const showtime = {
     scene.updateMatrixWorld();
     const ways = cars.filter((car) => car.userData.enter).map((car) => ({ car, to: car.position.clone(), way: new THREE.Vector3(0, 0, -car.userData.enter).applyQuaternion(car.quaternion) }));
     if (!set && cars.length > 1) ways.push(...meet(cars, carsOf(scene), from));
+    if (ways.length) scene.updateMatrixWorld();
+    const others = !set && cars.length ? makeRoom([...cars, ...carsOf(scene).filter((car) => !cars.includes(car))], [cars[0], ...ways.map((x) => x.car)]) : [];
 
     let shot = () => {};
     const at = new THREE.Vector3(0, 1, 0);
@@ -265,11 +320,14 @@ export const showtime = {
     });
     let shift = 0;
     let shiftTo = 0;
+    let back = 0;
     let next = drive ? 0.9 : 0.35;
     let bursts = 0;
     const off = engine.onUpdate((dt, t) => {
       if (drive && came < 1.05) come(dt);
       else if (ways.length) drive(1); // (or the game puts them back where they were)
+      back = Math.min(1, back + dt / 0.8);
+      for (const { car, to, way } of others) car.position.copy(to).addScaledVector(way, (1 - back) ** 3);
       for (const own of ticks) {
         if (!own.run) own.tick(dt, t);
         own.run = false;
