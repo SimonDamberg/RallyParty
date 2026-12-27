@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeConfetti, makeParticles, makePops, makeShake, rankBy } from './common.js';
+import { makeConfetti, makeParticles, makePops, rankBy } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { CARD, KIND, face, makeSet } from '../world/model/stage.js';
@@ -150,7 +150,7 @@ class LightsOut {
     this.ctx = ctx;
     const n = ctx.players.length;
     const { scene, camera, stage } = makeSet({
-      wide: 0.3 + n * 0.2, // (the row of drivers)
+      wide: 0.42 + n * 0.2, // (the row of drivers, and the one who shoots off towards us)
       sim: ctx.sim,
       box: [-54, 54, -8.4, 66],
       // the lamp stands behind us, to the left
@@ -190,7 +190,6 @@ class LightsOut {
       this.goat.rotation.y = -Math.PI / 2;
       scene.add(this.goat);
     }
-    this.shake = makeShake();
     // Camera looks back at the cars from beyond the gantry, lights in frame.
     this.home = new THREE.Vector3(0, 5.2, -15 - n * 0.9);
     camera.position.copy(this.home);

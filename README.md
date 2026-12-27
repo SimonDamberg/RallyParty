@@ -614,8 +614,7 @@ that have learned how to pack).
 
 The lab also reads the phones. Bots play without looking at a screen, so they would never notice a
 button that stays grey for ever. A few times a second the lab compares what each phone was last sent
-with what the game would send now, and prints `PHONES OUT OF DATE: wait 2.5s` when they differ. Only
-Lights Out does that on purpose: after you have reacted, your phone keeps the lights as you saw them.
+with what the game would send now, and prints `PHONES OUT OF DATE: wait 2.5s` when they differ.
 
 ## Board lab
 
@@ -660,7 +659,7 @@ import { createCar } from '../world/car.js';
 import { makeSet } from '../world/model/stage.js';
 
 class MyGame {
-  constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView, float, sim }
+  constructor(ctx) {            // ctx: { engine, hud, sfx, players, setView, feel, float, sim }
     const board = [-24, 24, -18, 12];                       // x0, x1, z0, z1
     const { scene, camera, stage } = makeSet({ sim: ctx.sim, box: board, sun: { size: 18 } });
     Object.assign(this, { ctx, scene, camera, stage });
@@ -706,12 +705,18 @@ that takes every drawing call and draws nothing. `wide` (say 1.6) is how wide th
 as width over height, to show every driver: a narrower screen, such as the demo on a phone held
 upright, then shows the same width smaller instead of cutting off the sides. Useful helpers in
 `common.js`:
-`createBodies`/`stepBodies` (joystick-driven cars with bumping), `makeParticles`, `makePops`,
-`makeConfetti`, `makeShake`, `pairTeams` and `chipsHud`; `ctx.float(pos, html)` pops floating text
-over a 3D point.
+`createBodies`/`stepBodies` (joystick-driven cars with bumping; it returns who hit whom, and how
+hard), `makeParticles`, `makePops`, `makeConfetti`, `makeShake`, `makeCrown`, `pairTeams`, `chipsHud`,
+`phoneLine` (a line of text on the phone, sent only when it changes) and `inkOn` (letters that can be
+read on a driver's colour); `ctx.float(pos, html)` pops floating text over a 3D point. Whenever
+something happens to a driver, call `ctx.feel(player, 'Got X!', 'good')`: their phone buzzes and
+flashes the word (`good`, `great`, `bad`, `out`, `win`, or `tick` for a small buzz without a word).
 
-Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true` skips it. Phone
-control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a labelled button with a
+Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true` skips it.
+`ownEnd: true` skips the "FINISH!" at the end. The winner's moment finds the winner's car by itself;
+`victory(winners)` can return the cars to film instead, or `{ cars, box, turn, tilt, come }`, where
+`come(k)` brings them where they should be as k goes from 0 to 1 (a car with `userData.enter` drives in
+from that many metres away). Phone control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a labelled button with a
 cooldown), `mash`, `lights`, and in `controller/pads.js` `flags`, `pedals`, `livery`, `pit`,
 `notes`, `estimate`, `tug` and `draw`, in `controller/toyPads.js` `trigger`, `lever`, `sling` and
 `sketch`, and in `controller/packPad.js` `pack`. A view with the same `controls` and `rev` updates in

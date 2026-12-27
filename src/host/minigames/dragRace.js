@@ -7,6 +7,7 @@ import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 
 const LENGTH = 60;
 const LANE = 3.2;
+const AT = new THREE.Vector3();
 const TIME_LIMIT = 28;
 const DRAG = 2;
 const MAX_V = 22;
@@ -227,11 +228,27 @@ class DragRace {
     const tail = Math.min(...this.racers.map((r) => r.x));
     const spread = clamp(lead - tail, 0, 30);
     this.spread = (this.spread ?? 0) + (spread - (this.spread ?? 0)) * k;
-    const target = Math.min(LENGTH - 2, lead * 0.55 + tail * 0.45 + 2.4);
+    // (a look ahead, as long as they are close together)
+    const target = Math.min(LENGTH - 2 + clamp((lead - LENGTH) * 0.5, 0, 4.5), lead * 0.55 + tail * 0.45 + 2.4 * (1 - clamp(this.spread / 12, 0, 1)));
     this.camX += (target - this.camX) * k;
     const back = 9.4 + this.ctx.players.length * 1.05 + this.spread * 0.42;
     this.camera.position.set(this.camX - 5, 5 + this.ctx.players.length * 0.22 + this.spread * 0.16, back);
     this.camera.lookAt(this.camX + 1, 0.7, 0);
+    // (a narrow screen shows it all a bit smaller, so that nobody drops out of the picture)
+    this.camera.updateMatrixWorld();
+    const half = Math.tan((this.camera.fov * Math.PI) / 360);
+    let need = 0.8;
+    for (const r of this.racers)
+      for (const dx of [-1.9, 1.5]) {
+        AT.set(r.x + dx, 0.6, r.mesh.position.z).applyMatrix4(this.camera.matrixWorldInverse);
+        need = Math.max(need, Math.abs(AT.x / AT.z) / half);
+      }
+    const see = this.camera.userData;
+    const wide = see.wide + (Math.min(2, need) - see.wide) * k;
+    if (Math.abs(wide - see.wide) > 0.002) {
+      see.wide = wide;
+      if (this.running) this.ctx.engine.updateCamera?.();
+    }
     this.stage.focus.set((lead + tail) / 2, 0.6, 0);
   }
 

@@ -329,6 +329,15 @@ class Overpacked {
         this.v = want > this.v ? Math.min(want, this.v + tune.pull * this.gas * dt) : Math.max(0, this.v - brake * dt);
         push = dt ? (this.v - v0) / dt : 0;
         this.driven += this.v * dt;
+        // everything up there rattles, and the quay holds its breath
+        if ((this.rattle = (this.rattle ?? 0.6) - this.v * dt) < 0) {
+          this.rattle = 0.7 + Math.random() * 0.9;
+          this.ctx.sfx.rattle();
+        }
+        if (!this.gasped && racers.some((r) => r.x0 + this.driven > this.bumpAt - 4.5)) {
+          this.gasped = true;
+          this.ctx.sfx.gasp();
+        }
         if (this.v === 0 && this.t > 1) {
           this.phase = 'stop';
           this.t = 0;
@@ -337,6 +346,7 @@ class Overpacked {
     }
     for (const r of racers) {
       r.x = r.x0 + this.driven;
+      if (this.phase === 'drive') this.bumpety(r);
       const waited = r.wait > 0;
       r.wait -= dt;
       if (waited && r.wait <= 0) this.sendView(r); // (or the button on the phone stays grey)
@@ -372,6 +382,26 @@ class Overpacked {
         this.sendView(r);
       }
     }
+  }
+
+  /** The front wheels, the back wheels, and then a look at the roof. */
+  bumpety(r) {
+    const { sfx, feel } = this.ctx;
+    const over = (r.x + 1.25 > this.bumpAt) + (r.x - 1.25 > this.bumpAt);
+    if (over > (r.over || 0)) {
+      r.over = over;
+      if (over === 1) {
+        sfx.thud();
+        feel(r.p, 'BUMP!', 'bad');
+        this.shake?.kick(0.22);
+      } else sfx.bump(0.7);
+    }
+    if (over < 2 || r.past || r.x - 1.25 < this.bumpAt + 2.4) return;
+    r.past = true;
+    if (!r.count || r.shed) return;
+    sfx.ding();
+    this.pops?.pop(pick(['STILL ALL THERE!', 'GLUE!', 'TA-DA!']), { x: r.x, y: RACK + r.top + 0.9, z: 1 }, '#ffe08a', 1.2);
+    feel(r.p, 'Still all there!', 'great');
   }
 
   physics(r, dt, push) {
@@ -556,10 +586,13 @@ class Overpacked {
         this.step(dt);
         this.effects(dt, t);
         hud.mg(this.board());
+        if (this.phase !== 'load') this.hum ||= sfx.engine?.();
+        this.hum?.rev(this.phase === 'ready' ? 0.35 + 0.3 * Math.sin(this.t * 9) ** 2 : this.v / 6);
         if (this.phase !== 'stop' || this.t < 1.1) return;
         this.running = false;
         this.off();
-        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.count + Math.min(0.9, r.top / 20), label: `${r.count} thing${r.count === 1 ? '' : 's'}` })), true);
+        this.hum?.stop();
+        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.count + Math.min(0.9, r.top / 20), label: `${r.count} thing${r.count === 1 ? '' : 's'}${r.things.some((o) => o.kind === 'moose' && o.landed) ? ', moose included' : ''}` })), true);
         const w = this.racers.find((r) => r.p.id === results.find((x) => x.place === 0).id);
         sfx.crowdCheer();
         this.confetti?.burst({ x: w.x, y: RACK + w.top + 1.5, z: 0 }, [w.p.color, '#eec064', '#fffaf0'], 130, 7);
@@ -592,10 +625,12 @@ class Overpacked {
   }
   dispose() {
     this.off?.();
+    this.hum?.stop();
   }
 }
 
 const bumpMid = (g) => g.bumpAt - 6;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 /**
  * Looks for a low, level place that carries the middle of the bag, and lets go when it will land

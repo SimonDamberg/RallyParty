@@ -217,8 +217,8 @@ function optimise(corner, T) {
 
 /**
  * Racing Line: a corner appears; everyone draws their line through it on their phone. Then
- * the lines race as ghost cars: corner speed comes from how smooth and wide your line is,
- * cutting across the grass sends you through the gravel. Fastest ghost wins each corner.
+ * the cars drive those lines: corner speed comes from how smooth and wide your line is,
+ * cutting across the grass sends you through the gravel. The fastest wins each corner.
  */
 class RacingLine {
   constructor(ctx) {
@@ -430,6 +430,8 @@ class RacingLine {
       .map((q) => (Array.isArray(q) ? { x: (Number(q[0]) - 0.5) * BOX, z: (Number(q[1]) - 0.5) * BOX } : null))
       .filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.z));
     if (pts.length < 2) return;
+    pl.sketch = pts; // (what is on the paper so far: it counts when time runs out)
+    if (msg.draft) return;
     pl.line = pts;
     this.ctx.sfx.ding();
     this.ctx.feel(p, 'Line sent!', 'good');
@@ -460,7 +462,7 @@ class RacingLine {
     for (this.k = 0; this.k < this.corners.length; this.k++) {
       const c = this.corner;
       for (const pl of this.players) {
-        pl.line = null;
+        pl.line = pl.sketch = null;
         pl.res = null;
       }
       this.buildSet(c);
@@ -478,7 +480,10 @@ class RacingLine {
       // Race the ghosts: every car hops from the table to the start line, and off they go
       this.phase = 'watch';
       this.raceT = -LINE_UP;
-      for (const pl of this.players) pl.res = this.judge(pl);
+      for (const pl of this.players) {
+        pl.line ||= pl.sketch;
+        pl.res = this.judge(pl);
+      }
       const finishers = this.players.filter((pl) => !pl.res.dnf);
       const ranked = rankBy(this.players.map((pl) => ({ id: pl.p.id, value: pl.res.dnf ? 1e6 : pl.res.time })), false);
       for (const pl of this.players) {

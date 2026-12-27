@@ -574,12 +574,20 @@ const draw = {
       st.pts.push(p);
       paint();
     });
+    /** The line, thinned out to keep the message small. The big screen gets a draft now and then: that one counts when time runs out. */
+    const post = (draft) => {
+      const out = [];
+      for (const p of st.pts) if (!out.length || Math.hypot(p[0] - out[out.length - 1][0], p[1] - out[out.length - 1][1]) > 0.008) out.push(p);
+      if (out.length > 4) c.send({ t: 'line', k: v.k, pts: out.slice(0, 200), ...(draft ? { draft } : {}) });
+      st.posted = performance.now();
+    };
     cv.addEventListener('pointermove', (e) => {
       if (!st.drawing) return;
       const p = pos(e);
       const q = st.pts[st.pts.length - 1];
       if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.012 && st.pts.length < 400) st.pts.push(p);
       paint();
+      if (!st.sent && performance.now() - (st.posted || 0) > 400) post(true);
     });
     const end = () => {
       if (!st.drawing) return;
@@ -587,6 +595,7 @@ const draw = {
       const last = st.pts[st.pts.length - 1];
       sendBtn.disabled = !(st.pts.length > 4 && near(last, mid(tr.finish), 0.16));
       if (!sendBtn.disabled) vibrate(20);
+      if (!st.sent) post(true);
     };
     cv.addEventListener('pointerup', end);
     cv.addEventListener('pointercancel', end);
@@ -601,10 +610,7 @@ const draw = {
       st.sent = true;
       sendBtn.disabled = redoBtn.disabled = true;
       sendBtn.textContent = 'Sent ✓';
-      // Thin the line out to keep the message small.
-      const out = [];
-      for (const p of st.pts) if (!out.length || Math.hypot(p[0] - out[out.length - 1][0], p[1] - out[out.length - 1][1]) > 0.008) out.push(p);
-      c.send({ t: 'line', k: v.k, pts: out.slice(0, 200) });
+      post(false);
     });
     const pulse = () => {
       if (!document.body.contains(cv)) return;
@@ -627,7 +633,7 @@ const draw = {
     if (v.phase !== 'draw' && send && !send.textContent.includes('✓')) {
       send.disabled = true;
       root.querySelector('.draw-redo').disabled = true;
-      send.textContent = v.phase === 'watch' ? 'Watch the ghosts!' : 'Time up';
+      send.textContent = v.phase === 'watch' ? 'Watch your car!' : 'Time up';
     }
     setText(c, v);
   },
