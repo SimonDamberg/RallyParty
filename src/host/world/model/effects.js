@@ -201,6 +201,8 @@ export function makePops(scene) {
       // long ones are a little smaller, so that they do not cover half the picture
       const k = (192 / c.width) ** 0.35;
       t.userData.size = [(c.width / 101) * k, (c.height / 102) * k];
+      // (how much of that is letters)
+      t.userData.ink = [Math.min(1, (Math.min(w, Math.max(...lines.map(wide))) + 22) / c.width), Math.min(1, (lines.length * 84 - 4) / c.height)];
       made.set(key, t);
       scene.userData.stage?.freed.push(t); // (put away with the set)
     }
@@ -216,13 +218,50 @@ export function makePops(scene) {
   const first = word('!', '#ffffff');
   first.visible = false;
   scene.add(first);
+  const right = new THREE.Vector3();
+  const up = new THREE.Vector3();
+  const ahead = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  // Two words at the same spot are one that says something else ("−3" and "−3" is "−33"): they make room for
+  // each other in the picture, sideways if that is the shortest way, or else the upper one goes up.
+  const makeRoom = (camera) => {
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    up.setFromMatrixColumn(camera.matrixWorld, 1);
+    ahead.setFromMatrixColumn(camera.matrixWorld, 2).negate();
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    for (const p of live) {
+      v.subVectors(p.s.position, eye);
+      p.far = Math.max(0.1, v.dot(ahead));
+      const [w, h] = p.s.material.map.userData.ink;
+      p.on = { x: v.dot(right) / p.far, y: v.dot(up) / p.far, w: (p.s.scale.x * w) / 2 / p.far, h: (p.s.scale.y * h) / 2 / p.far };
+    }
+    const move = (p, x, y) => {
+      p.on.x += x;
+      p.on.y += y;
+      p.off.addScaledVector(right, x * p.far).addScaledVector(up, y * p.far);
+    };
+    live.forEach((a, i) => {
+      for (const b of live.slice(i + 1)) {
+        const x = a.on.w + b.on.w - Math.abs(a.on.x - b.on.x);
+        const y = a.on.h + b.on.h - Math.abs(a.on.y - b.on.y);
+        if (x <= 0 || y <= 0) continue;
+        if (x < y) {
+          const by = (a.on.x < b.on.x ? -x : x) / 2;
+          move(a, by, 0);
+          move(b, -by, 0);
+        } else move(a.on.y < b.on.y ? b : a, 0, y);
+      }
+    });
+    for (const p of live) p.s.position.copy(p.at).add(p.off);
+  };
   return {
     pop(text, pos, color = '#ffd35c', size = 1) {
       const s = word(text, color);
       s.renderOrder = 12;
       s.position.set(pos.x, pos.y, pos.z);
       scene.add(s);
-      live.push({ s, t: 0, y: pos.y, size, dur: 0.95 + Math.max(0, text.length - 8) * 0.05 });
+      live.push({ s, t: 0, y: pos.y, at: s.position.clone(), off: new THREE.Vector3(), size, dur: 0.95 + Math.max(0, text.length - 8) * 0.05 });
     },
     update(dt) {
       for (let i = live.length - 1; i >= 0; i--) {
@@ -234,10 +273,13 @@ export function makePops(scene) {
           continue;
         }
         const k = p.t < 0.18 ? p.t / 0.18 : p.t > 0.75 ? (1 - p.t) / 0.25 : 1;
-        p.s.position.y = p.y + 1.7 * (1 - (1 - p.t) ** 3);
+        p.at.y = p.y + 1.7 * (1 - (1 - p.t) ** 3);
+        p.s.position.copy(p.at).add(p.off);
         const [w, h] = p.s.material.map.userData.size;
         p.s.scale.set(w * k * p.size, h * k * p.size, 1);
       }
+      const camera = scene.userData.stage?.camera;
+      if (camera && live.length > 1) makeRoom(camera);
     },
   };
 }
