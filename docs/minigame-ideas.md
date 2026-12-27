@@ -148,7 +148,7 @@ The co-driver reads a stage: "left 4, right 2, hairpin left, jump…", shown and
 the notes on an arrow pad in order. Each round adds a note; a mistake puts you out.
 *Why:* a memory game with a perfect rally fit; zero dexterity, so it's fair to every age.
 *Build:* phone arrow pad; host shows a car driving the stage while notes pop up.
-*Built as:* a fresh stage every round (repeating one growing sequence ran 90 s), stages 3, 4, 5, 6, 8 and 10 notes long, one life, and a reprieve if everyone misses the same stage.
+*Built as:* a fresh stage every round (repeating one growing sequence ran 90 s), stages 3, 4, 5, 6, 8 and 10 notes long, one life, and a reprieve if everyone misses the same stage. A wrong note puts the car in a spin and the signpost on its back.
 
 ### 7. Photo Finish
 Quick-fire estimation rounds, everyone answering on a slider at once:
@@ -178,7 +178,7 @@ phone, then the lines replay as ghost cars: smoothness and apex accuracy score, 
 the corner is penalised.
 *Why:* a touch-native drawing game, and watching the ghosts race is great TV.
 *Build:* touch capture on the phone; score against our own spline of the corner.
-*Built as:* three of five corners; a speed-profile model (cornering grip, braking, gravel) times each line, ghosts replay them, and an optimised ideal line is shown afterwards.
+*Built as:* three of five corners; a speed-profile model (cornering grip, braking, gravel) times each line, everybody's car drives its line at the same time with the camera on their tail (a messy line gets lost in the trees), and an optimised ideal line is shown afterwards.
 
 ### 10. Paddock Connections
 Sixteen tiles: flags, tyre compounds, car parts, world landmarks, vehicle types. Find the four

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rankBy, makeConfetti, makeParticles } from './common.js';
+import { inkOn, rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -287,7 +287,7 @@ class PhotoFinish {
         lanes.set(pl, k);
       }
       const pins = answered
-        .map((pl) => `<i class="pf-pin ${pl.lastBulls ? 'bulls' : ''}" style="--c:${pl.p.color};--lane:${lanes.get(pl)};left:${pos(pl.answer)}"><b>${esc(pl.p.name)}</b><small>${fmt(q, pl.answer)}</small></i>`)
+        .map((pl) => `<i class="pf-pin ${pl.lastBulls ? 'bulls' : ''}" style="--c:${pl.p.color};--ink:${inkOn(pl.p.color)};--lane:${lanes.get(pl)};left:${pos(pl.answer)}"><b>${esc(pl.p.name)}</b><small>${fmt(q, pl.answer)}</small></i>`)
         .join('');
       mid = `<div class="pf-scale" style="--lanes:${Math.max(0, laneEnd.length - 1)}"><span class="pf-min">${fmt(q, q.min)}</span><span class="pf-max">${fmt(q, q.max)}</span>${pins}${this.revealK ? `<i class="pf-truth" style="left:${pos(q.truth)}"><b>${fmt(q, q.truth)}</b></i>` : ''}</div>`;
     } else if (this.phase === 'answer') {

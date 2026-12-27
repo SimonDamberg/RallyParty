@@ -3,6 +3,7 @@
 // The host owns all game state; pads only send what the player pressed.
 
 import { capture, esc, frame, press, setText, vibrate } from './padKit.js';
+import { inkOn } from '../shared/palette.js';
 import { pack } from './packPad.js';
 import { toyPads } from './toyPads.js';
 
@@ -111,7 +112,7 @@ const livery = {
     const paint = (id) => v.paints.find((p) => p.id === id);
     const chip = (id, mark = '') => {
       const p = paint(id);
-      return p ? `<i class="lv-chip ${mark}" style="--c:${p.hex}"><b>${p.letter}</b></i>` : `<i class="lv-chip empty"></i>`;
+      return p ? `<i class="lv-chip ${mark}" style="--c:${p.hex};--ink:${inkOn(p.hex)}"><b>${p.letter}</b></i>` : `<i class="lv-chip empty"></i>`;
     };
     // Paints ruled out everywhere get dimmed, like a used letter on a word-game keyboard.
     const status = {};
@@ -129,7 +130,7 @@ const livery = {
       `<div class="lv-board">${rows}${v.done ? '' : `<div class="lv-row draft"></div>`}</div>
        ${v.done ? '' : `<div class="lv-left muted">${left} ${left === 1 ? 'try' : 'tries'} left</div>
        <div class="lv-paints">${v.paints
-         .map((p) => `<button class="lv-paint ${status[p.id] || ''}" data-id="${p.id}" style="--c:${p.hex}"><b>${p.letter}</b><small>${esc(p.name)}</small></button>`)
+         .map((p) => `<button class="lv-paint ${status[p.id] || ''}" data-id="${p.id}" style="--c:${p.hex};--ink:${inkOn(p.hex)}"><b>${p.letter}</b><small>${esc(p.name)}</small></button>`)
          .join('')}</div>
        <div class="lv-actions"><button class="btn ghost lv-back">⌫ Undo</button><button class="btn gold lv-send" disabled>Send livery</button></div>`}`,
       'livery-pad' + (v.solved ? ' solved' : ''),

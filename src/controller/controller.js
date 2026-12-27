@@ -1,6 +1,7 @@
 import { joinRoom, normalizeRoomCode, netMode } from '../net/transport.js';
 import { createJoystick, throttle } from './joystick.js';
 import { pads } from './pads.js';
+import { onDark } from '../shared/palette.js';
 import { CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, REACTIONS, REACT_COOLDOWN, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
@@ -571,7 +572,7 @@ export class Controller {
   screen_wait(v) {
     if (v.react || v.predict) return this.spectate(v);
     this.main.innerHTML = `
-      <div class="screen center wait-screen" style="--accent:${v.color || 'var(--ivory)'}">
+      <div class="screen center wait-screen" style="--accent:${v.color ? onDark(v.color) : 'var(--ivory)'}">
         ${avatar(this.me, 200)}
         <h2>${esc(v.title || 'Hang tight')}</h2>
         ${annaSays(this.demo ? (v.text || '').replace(/the big screen/i, 'the race') || 'Watch the race!' : v.text || 'Watch the big screen!')}
@@ -616,7 +617,7 @@ export class Controller {
         </div>`;
     }
     this.main.innerHTML = `
-      <div class="screen spectate" style="--accent:${v.color || 'var(--ivory)'}">
+      <div class="screen spectate" style="--accent:${v.color ? onDark(v.color) : 'var(--ivory)'}">
         <h2>${esc(v.title || 'Hang tight')}</h2>
         ${html || annaSays(this.demo ? 'Watch the race!' : v.text || 'Watch the big screen!')}
         ${v.react ? `<div class="react-bar">${REACTIONS.map((r) => `<button class="react-btn" data-r="${r.id}" aria-label="${esc(r.name)}"><span>${r.emoji}</span></button>`).join('')}<i class="react-cool"></i></div>` : ''}

@@ -1,7 +1,7 @@
 import { rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
-import { palette } from '../../shared/palette.js';
+import { onDark, palette } from '../../shared/palette.js';
 import { defaultCar } from '../../shared/constants.js';
 import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 import { rng } from '../world/nye/util.js';
@@ -398,7 +398,7 @@ class PaceNotes {
     const watch = this.phase === 'watch';
     const call = watch && shown ? NOTES[this.seq[shown - 1]] : null;
     this.ctx.hud.mg(`
-      <div class="mg-big"><small>STAGE ${this.round} · ${this.len} NOTES</small>${call ? `<span style="color:${call.color}">${call.icon} ${call.label}</span>` : watch ? 'LISTEN…' : this.phase === 'input' ? 'REPEAT IT!' : '&nbsp;'}</div>
+      <div class="mg-big"><small>STAGE ${this.round} · ${this.len} NOTES</small>${call ? `<span style="color:${onDark(call.color)}">${call.icon} ${call.label}</span>` : watch ? 'LISTEN…' : this.phase === 'input' ? 'REPEAT IT!' : '&nbsp;'}</div>
       <div class="mg-scores">${this.players
         .map((pl) => {
           const dots = this.phase === 'input' || this.phase === 'result' ? `<span class="pn-dots ${this.len > 8 ? 'many' : ''}">${Array.from({ length: this.len }, (_, i) => `<i class="${i < pl.got ? 'on' : ''}"></i>`).join('')}</span>` : '';

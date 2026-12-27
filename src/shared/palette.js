@@ -54,3 +54,27 @@ export const palette = {
 };
 
 export const BRAND = palette.brand[600];
+
+/** Letters on this colour (#rrggbb): dark ones where it looks light, white ones where it looks dark. */
+export function inkOn(color, light = '#fffaf0', dark = '#2b2126') {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);
+  return 0.21 * r + 0.72 * g + 0.07 * b > 0.36 ? dark : light;
+}
+
+/** This colour (#rrggbb) to write with on our dark cards: the same hue, lighter, if it would sink into them. */
+export function onDark(color) {
+  const from = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
+  const max = Math.max(...from);
+  const min = Math.min(...from);
+  const looks = ([r, g, b]) => 0.21 * r ** 2.2 + 0.72 * g ** 2.2 + 0.07 * b ** 2.2;
+  // (hue and saturation stay, only the lightness goes up)
+  let l = (max + min) / 2;
+  const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
+  const at = () => from.map((v) => l + (max === min ? 0 : (v - (max + min) / 2) / (max - min)) * sat * (1 - Math.abs(2 * l - 1)));
+  let c = from;
+  while (l < 0.97 && looks(c) < 0.36) {
+    l += 0.02;
+    c = at();
+  }
+  return `#${c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
+}

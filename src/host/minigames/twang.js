@@ -618,8 +618,9 @@ class Twang {
   }
 
   board() {
-    // (while they aim it is all on the blackboard)
-    if (this.phase === 'aim') return '';
+    // (while they aim it is all on the blackboard, and the strip waits until that is out of its way)
+    const onIt = (AIM.z - this.cam.z) / (AIM.z - ROUNDS[this.round].z - 13);
+    if (this.phase === 'aim' || (this.phase === 'go' && onIt < 0.75)) return '';
     const scores = Object.fromEntries(this.cars.map((c) => [c.p.id, c.score]));
     return `<div class="mg-row"><div class="mg-big">${ROUNDS[this.round].name}</div></div>${scoreHud(this.cars.map((c) => c.p), scores, null).replace('<div class="mg-timer"></div>', '')}`;
   }

@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { TROPHY_COST, QUIZ_PRIZE } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
-import { palette } from '../shared/palette.js';
+import { inkOn, palette } from '../shared/palette.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { saveRaceReport } from '../shared/raceReport.js';
 
@@ -652,7 +652,7 @@ export class Hud {
         ${rows
           .map(
             (r, i) => `
-          <div class="res-row place-${r.place}" style="--c:${r.player.color};--i:${i}">
+          <div class="res-row place-${r.place}" style="--c:${r.player.color};--ink:${inkOn(r.player.color)};--i:${i}">
             <span class="place">${r.place + 1}</span>
             ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>
@@ -685,7 +685,7 @@ export class Hud {
         ${rows
           .map(
             (r) => `
-          <div class="res-row place-${r.place}" style="--c:${r.player.color}">
+          <div class="res-row place-${r.place}" style="--c:${r.player.color};--ink:${inkOn(r.player.color)}">
             <span class="place">${r.place + 1}</span>
             ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>

@@ -1,6 +1,7 @@
 // Phone pads you hold, push, pull and draw on: the trigger (Slot Car Sprint, Overpacked), the
 // lever (Anna's Watching), the rubber band (Twang!) and the sketch pad (Sketchy Signs).
 import { INKS, PAPER, paintStroke } from '../shared/doodle.js';
+import { inkOn } from '../shared/palette.js';
 import { capture, esc, frame, press, setText, sharpCanvas, stream, vibrate } from './padKit.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -14,6 +15,7 @@ const trigger = {
     c.main.innerHTML = frame(v, '<button class="trigger"><i class="trigger-heat"></i><b></b><small></small></button>', 'trigger-pad');
     const btn = c.main.querySelector('.trigger');
     btn.style.setProperty('--c', mine(c));
+    btn.style.setProperty('--ink', inkOn(mine(c)));
     const held = new Set();
     let down = false;
     const set = (on) => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeConfetti, makeParticles, makePops, makeShake, rankBy } from './common.js';
+import { inkOn, makeConfetti, makeParticles, makePops, makeShake, rankBy } from './common.js';
 import { createCar } from '../world/car.js';
 import { createAnna } from '../world/anna.js';
 import { esc } from '../hud.js';
@@ -68,10 +68,6 @@ function paintOf(color) {
   const hsl = new THREE.Color(color).getHSL({});
   return hsl.l > 0.78 && hsl.s < 0.4 ? '#93a9c4' : color;
 }
-const bright = (color) => {
-  const c = new THREE.Color(color).convertLinearToSRGB();
-  return c.r * 0.3 + c.g * 0.59 + c.b * 0.11 > 0.58;
-};
 
 // ==================================================================== wet paint
 
@@ -1064,7 +1060,7 @@ class PaintTheTown {
   bar(values, names = false) {
     return `<div class="mg-share">${this.cars.map((c, i) => {
       const v = values[i] * 100;
-      return `<i class="${bright(c.ink) ? 'dark' : ''}" style="width:${v.toFixed(1)}%;--c:${c.ink}">${names && v > 12 ? `<small>${esc(c.p.name)}</small>` : ''}${v >= 5 ? `${Math.round(v)}` : ''}</i>`;
+      return `<i style="width:${v.toFixed(1)}%;--c:${c.ink};--ink:${inkOn(c.ink)}">${names && v > 12 ? `<small>${esc(c.p.name)}</small>` : ''}${v >= 5 ? `${Math.round(v)}` : ''}</i>`;
     }).join('')}</div>`;
   }
   board() {

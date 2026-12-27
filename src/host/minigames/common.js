@@ -192,11 +192,7 @@ export function circleSpawns(n, r) {
 // Juice: particles and confetti (made of wadding and paper), camera shake.
 export { makeConfetti, makeParticles, makePops } from '../world/model/effects.js';
 
-/** Letters on this colour: dark ones where it looks light, white ones where it looks dark. */
-export function inkOn(color, light = '#fffaf0', dark = '#2b2126') {
-  const { r, g, b } = new THREE.Color(color); // (linear: this is how light it looks)
-  return 0.21 * r + 0.72 * g + 0.07 * b > 0.36 ? dark : light;
-}
+export { inkOn } from '../../shared/palette.js';
 
 /** Camera shake: kick(amount) on impacts; offset(dt) gives this frame's offset to add. */
 export function makeShake() {
