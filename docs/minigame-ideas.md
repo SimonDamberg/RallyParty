@@ -6,12 +6,13 @@ Grand Prix take on a proven mechanic**: the mechanics are borrowed, the names, a
 rules are our own. They're designed for our setup: phones as controllers (joystick, buttons,
 taps, reaction, and new: slider, touch-drawing, tilt), one shared screen, 2–6 players, 30–60 s.
 
-We already have: **Coin Scramble** (collect), **Grid Collapse** (last one standing on dropping
+We already had: **Coin Scramble** (collect), **Grid Collapse** (last one standing on dropping
 tiles), **Drag Race** (tap mashing) and **Lights Out** (reaction).
 
 > **Status:** ideas 1–9 are now in the game, each balanced in the [fun lab](../README.md#fun-lab).
-> Changes made while building them are noted under each idea. Paddock Connections (10) and the
-> extras below are still open.
+> Changes made while building them are noted under each idea. After them came
+> [the funny nine](#the-funny-nine), which are in the game too: 22 minigames in all. Paddock
+> Connections (10) was turned down. The extras below are still open.
 
 ## What the research says
 
@@ -184,6 +185,23 @@ Sixteen tiles: flags, tyre compounds, car parts, world landmarks, vehicle types.
 groups of four. The first to finish without mistakes wins; three mistakes and you're out.
 *Why:* the most popular daily word game after Wordle, made racing-themed and simultaneous.
 *Build:* phone grid UI; the real work is writing puzzles.
+
+## The funny nine
+
+The second batch had one question to answer before anything was built: does it sound funny when you
+describe it to somebody? All nine are in the game.
+
+| Minigame | The joke | What you do | What the fun lab and the tests changed |
+| --- | --- | --- | --- |
+| **Slot Car Sprint** | You race toy cars round somebody's coffee mug, and the fastest one leaves the track first | Hold the trigger, let go before the bends, four laps | Whoever is behind gets a little more current, so one crash doesn't decide it |
+| **Anna's Watching** | A whole street of racing cars tiptoeing. Over bubble wrap | Push the lever gently: noise makes Anna count faster, and she catches everyone who is still rolling | One count for everybody, so the loudest driver ruins it for all. Sometimes she nearly turns, and counts on: "två… och lite till…" |
+| **Overpacked** | A piano, a mattress and a moose on the roof of a bicycle. Then a speed bump | Tap to drop swinging luggage onto your roof rack for 32 s; what stays on counts | Bags straighten up in the air and the rope swings wider, so packing well pays off |
+| **Incognito** | Two dozen camper vans in the same hat and false moustache, and you don't know which one you are | Find yourself without giving it away, ram the other drivers, leave innocent vans alone | A cake for the bold, worth 1 point. Innocent vans like cake too, so it isn't a sure sign |
+| **Sketchy Signs** | Your drawings, on a billboard | Paint a secret word in 25 s, then guess everybody else's | The four answers look alike when drawn in a hurry (snowman, penguin, ghost, bowling pin) |
+| **Twang!** | Being fired along a school desk by a rubber band | Pull back, aim, let go; everyone flies at the same moment | Three targets, the last one counts double, and knocking somebody out of the middle is allowed |
+| **Paint the Town** | A perfectly white town, and you with a paint roller | Paint over everything, and around houses to own them | A moose statue that counts double, balloons, and a street sweeper halfway through |
+| **Boiling Over** | A whistling kettle stuck to your roof with jam | Bump somebody: now it is theirs. Don't be wearing it when it blows | Whoever is out comes back as a wasp that stings the dry drivers dizzy, so nobody just watches |
+| **Pack the Boot** | Grandma. "One more thing!" | Fit the luggage into the boot like a puzzle and slam the lid, three times | The computer counts in how many ways a boot can be packed, and throws away brain-teasers and walkovers |
 
 ## Also worth trying
 - **Colour Call:** a Grid Collapse variant in the spirit of Hexagon Heat: the board flashes a

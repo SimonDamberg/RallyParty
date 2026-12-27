@@ -26,9 +26,10 @@ everyone else drives from their **phone**. No app install, no accounts.
   skating rink on the square. A clock tower in the middle counts down to midnight as the rounds go
   by and strikes twelve on the final round, when fireworks of brass wire and painted beads pop up
   all over the sky (Anna wears a party hat). A dog-bone circuit: two loops joined by a pinched waist
-- The **13 minigames and the podium** are played on sets from the same workshop, whichever map you
+- The **22 minigames and the podium** are played on sets from the same workshop, whichever map you
   race on: a harbour of folded paper waves for Turntable Tumble, a hill of stacked card for Hill
-  Climb, a work bench for Livery Code (see [Minigames](#minigames))
+  Climb, a slot track on a desk, a breakfast tray in bed, a school desk with a target taped to it
+  (see [Minigames](#minigames))
 - The other three are the original worlds, which share the classic circuit and keep the glossier
   look with bloom:
   - **Riviera**: a harbour front with a marina of bobbing yachts, pastel houses climbing both
@@ -62,7 +63,7 @@ everyone else drives from their **phone**. No app install, no accounts.
   [board lab](#board-lab) (see [Party rules](#party-rules))
 - Synthesised music: an original main-menu theme in the lobby, moods for the board, the minigames
   and the podium, and an engine hum while the cars drive
-- 2–6 drivers, four game modes (Quick race, Grand Prix, Endurance, Minigame rush), 13 minigames,
+- 2–6 drivers, four game modes (Quick race, Grand Prix, Endurance, Minigame rush), 22 minigames,
   each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
@@ -190,7 +191,7 @@ dressed for the set as they come onto it, and the crowds cheer the finish. Dust,
 and confetti are wadding and paper (`world/model/effects.js`). When a minigame ends the host frees
 the set's GPU memory.
 
-![All 13 minigames and the podium](docs/minigames.jpg)
+![All 22 minigames and the podium](docs/minigames.jpg)
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
@@ -207,10 +208,20 @@ the set's GPU memory.
 | **Photo Finish** | Slider / blind stopwatch | Quick-fire estimates: speed-trap speed, coins in a pile, corner angle, a blind stopwatch, laps of the gold car. Closest scores most, bullseyes score a bonus |
 | **Tow Truck Tug** | Alternate LEFT/RIGHT + WINCH | One player in the tow truck against everyone hitched to a stuck car. Heave by alternating taps; the truck's winch charges for a big pull. Whoever is behind on the board gets the truck first |
 | **Racing Line** | Draw with a finger | Draw your line through a corner; the lines race as ghost cars, with speed from a cornering-grip model. Cutting the corner means gravel. The ideal line is shown afterwards |
+| **Slot Car Sprint** | Hold a trigger | Somebody has built a slot track on their desk. Hold to go, let go before the bends: too fast and you fly off, and a clothes peg has to put you back. First to finish four laps |
+| **Anna's Watching** | Lever | Creep up behind Boten Anna while she counts. Driving fast is loud, noise makes her count faster, and anyone still rolling when she turns round goes back a bit. First to reach her |
+| **Overpacked** | Tap to let go | Drop the swinging luggage onto your roof rack: suitcases, armchairs, a piano, a moose. After 32 s everyone drives over a speed bump, and only what stays on counts |
+| **Incognito** | Joystick + RAM | Every van wears the same hat, glasses and moustache, and you are in one of them. Find yourself without giving it away, then ram the other drivers (2 points). Ram an innocent van and your own disguise comes off. Cake is 1 point, if you dare |
+| **Sketchy Signs** | Paint, then guess | Paint a road sign for a secret word in 25 s. Then the signs go up on the billboard, and everyone guesses what the others meant. Points for guessing right, for guessing fastest, and for being understood |
+| **Twang!** | Pull back, aim, let go | Rubber bands launch everyone along a school desk at the same moment. Stop as close to the middle as you can, or knock somebody else out of it. Three targets, and the last one counts double |
+| **Paint the Town** | Joystick | Tow a paint roller through a perfectly white town, over everybody else's colour too. Paint all around a house and it is yours; the moose statue counts double. Halfway through, Anna sends for the street sweeper |
+| **Boiling Over** | Joystick | Somebody has stuck a whistling kettle to a roof, with jam. Bump into another car and it's theirs. Whoever wears it when it blows ends up head first in the porridge and comes back as a wasp. Last dry driver wins |
+| **Pack the Boot** | Drag, then swipe | Grandma throws your luggage out of the window. Fit everything into the boot like a puzzle, then swipe down to slam the lid. ("One more thing!") The first to shut three boots is on holiday |
 
-The new nine came from [`docs/minigame-ideas.md`](docs/minigame-ideas.md), a ranked list of
-original ideas based on research into the most-loved Mario Party and LEGO Party! minigames and
-Wordle-style daily games.
+Turntable Tumble to Racing Line came from [`docs/minigame-ideas.md`](docs/minigame-ideas.md), a
+ranked list of original ideas based on research into the most-loved Mario Party and LEGO Party!
+minigames and Wordle-style daily games. The nine after them, from Slot Car Sprint on, had one more
+rule to follow: they had to be funny to describe before they were allowed to be built.
 
 ## Boten Anna
 
@@ -279,7 +290,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&net=local` | Use a **local** transport (BroadcastChannel) instead of PeerJS: host and "phones" are tabs of the same browser. Great for testing without devices. |
 | `&mode=gp` | Game mode: `quick`, `gp`, `endurance` or `rush` (host) |
 | `&rounds=N` | Number of rounds, overriding the mode's (host) |
-| `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line` |
+| `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line`, `slot-cars`, `annas-watching`, `overpacked`, `incognito`, `sketchy-signs`, `twang`, `paint-the-town`, `boiling-over`, `pack-the-boot` |
 | `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
@@ -308,6 +319,8 @@ src/
     constants.js          car paints, liveries, tyres, prizes, limits, car validation
     carSvg.js             2D side-view car (avatars, garage preview) + UI icons
     annaSvg.js            Boten Anna as SVG: every pose, or head only
+    doodle.js             the paints and brush strokes of Sketchy Signs, for the phone and the billboard
+    luggage.js            the pieces of Pack the Boot, for the phone and the big screen
     raceReport.js         the race report as a 1080×1350 picture, shared or downloaded
   host/
     game.js               the authoritative game state machine (lobby → turns → minigames → finale)
@@ -389,6 +402,9 @@ src/
       stage.js            `makeSet()`: a scene with a table, a lamp, a lens and a sky to play on
       props.js            what stands on the sets: roads, tyres, grandstands, tents, streets, trees,
                           hills of stacked card, trains, boats, and the tools on the table
+      household.js, fair.js  more for the same `stage.kit`: things from round the house (books, mugs,
+                          controllers), and a Swedish summer (birches, a maypole, hay, lemonade)
+      luggage.js          what the drivers pile on their roofs in Overpacked
       effects.js, pops.js wadding smoke and splashes, paper sparks and confetti; fireworks on wires
       toys.js             the five vehicles as wooden toys, with their drivers and stickers
     world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
@@ -398,10 +414,16 @@ src/
     world/anna.js         Boten Anna, the race director, in 3D
     minigames/            one file per minigame + registry (index.js) + shared helpers (common.js)
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
+    minigames/boxes2d.js  boxes and balls that fall, stack and topple, for Overpacked
+    minigames/bootPuzzles.js  makes boots and luggage that are known to fit, for Pack the Boot
+    minigames/doodles.js  the words of Sketchy Signs, and how the bots draw them
     lab/                  world lab (lab.js, score.js) and minigame fun lab (funlab.js, funscore.js)
   controller/
     controller.js         the phone UI (garage, roll, quiz, vote, shop, pit wall…): renders the host's "view"
     pads.js               minigame phone pads: flags, pedals, livery, pit, notes, estimate, tug, draw
+    toyPads.js            more pads: the trigger, the lever, the rubber band and the sketch pad
+    packPad.js            the open boot of Pack the Boot
+    padKit.js             what the pads are built from: presses, sharp canvases, sending while you move
     joystick.js           touch joystick
 tools/
   worldlab/hillclimb.mjs  world lab runner: review, compare, hill-climb a world's look
@@ -577,9 +599,16 @@ node tools/funlab/funlab.mjs pit-stop --tune --iters 20 --write
 ```
 
 Reports go to `tools/funlab/out/`. The numbers caught real design problems while building the
-new minigames: a pit-stop race where the fastest crew always won (fixed with points per stop
+minigames: a pit-stop race where the fastest crew always won (fixed with points per stop
 and a double-points final stop), a tug-of-war tiebreak that quietly favoured the fastest tapper,
-and a memory game that ran 90 s (fixed with fresh, faster-growing stages).
+a memory game that ran 90 s (fixed with fresh, faster-growing stages), and a luggage-stacking game
+that looked like a lottery (fixed with bags that straighten up in the air, a wider swing, and bots
+that have learned how to pack).
+
+The lab also reads the phones. Bots play without looking at a screen, so they would never notice a
+button that stays grey for ever. A few times a second the lab compares what each phone was last sent
+with what the game would send now, and prints `PHONES OUT OF DATE: wait 2.5s` when they differ. Only
+Lights Out does that on purpose: after you have reacted, your phone keeps the lights as you saw them.
 
 ## Board lab
 
@@ -674,9 +703,12 @@ over a 3D point.
 Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true` skips it. Phone
 control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a labelled button with a
 cooldown), `mash`, `lights`, and in `controller/pads.js` `flags`, `pedals`, `livery`, `pit`,
-`notes`, `estimate`, `tug` and `draw`. A view with the same `controls` and `rev` updates in place;
-change `rev` to re-render the pad. Add a `bot` (and optionally `labState`, `labExtra`, `labChecks`,
-`labGoals`, `tuning`, `tuningRanges`) to tune it in the fun lab.
+`notes`, `estimate`, `tug` and `draw`, in `controller/toyPads.js` `trigger`, `lever`, `sling` and
+`sketch`, and in `controller/packPad.js` `pack`. A view with the same `controls` and `rev` updates in
+place; change `rev` to re-render the pad. Let `view(player)` say what the phone should show right now,
+and call `ctx.setView(player, this.view(player))` whenever that changes: a phone that reconnects gets
+the last view it was sent. Add a `bot` (and optionally `labState`, `labExtra`, `labChecks`, `labGoals`,
+`tuning`, `tuningRanges`) to tune it in the fun lab.
 
 ## Deploying
 
