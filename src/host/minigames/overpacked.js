@@ -18,11 +18,12 @@ const WIDE = 4.3; // …and how wide it is
 const LOAD = 32; // seconds to pack
 const STEP = 1 / 120;
 const BUMP = 2.3; // how long the bump is
+const DRIFT = 0.22; // how much of its swing a bag takes along
 
 // lab:tuning:start
 const TUNING = {
   gravity: 15,
-  sway: 1.95, // how far the bags swing out
+  sway: 2.05, // how far the bags swing out
   pace: 1.75, // …and how fast, at first
   paceMore: 0.07,
   drop: 1.7, // how far over the top they hang
@@ -291,7 +292,7 @@ class Overpacked {
     const kind = this.queue[r.next % this.queue.length];
     const L = LUGGAGE[kind];
     const s = this.swing(r);
-    const body = r.world.add({ x: s.x, y: r.hang, a: -s.v * 0.03, w: L.w, h: L.h, r: L.r || 0, heavy: L.heavy, friction: L.grip + 0.2, vx: s.v * 0.22, vy: -0.4 });
+    const body = r.world.add({ x: s.x, y: r.hang, a: -s.v * 0.03, w: L.w, h: L.h, r: L.r || 0, heavy: L.heavy, friction: L.grip + 0.2, vx: s.v * DRIFT, vy: -0.4 });
     r.things.push({ kind, body, mesh: r.held || this.thing(kind), z: ((r.next * 37) % 7) * 0.02 - 0.06, landed: false });
     r.held = null;
     r.next++;
@@ -335,7 +336,9 @@ class Overpacked {
     }
     for (const r of racers) {
       r.x = r.x0 + this.driven;
+      const waited = r.wait > 0;
       r.wait -= dt;
+      if (waited && r.wait <= 0) this.sendView(r); // (or the button on the phone stays grey)
       if (this.phase === 'load') {
         r.phase += this.swing(r).w * dt;
         if (!r.held && r.wait <= 0.25 && !this.ctx.sim) r.held = this.thing(this.queue[r.next % this.queue.length]);
@@ -395,6 +398,8 @@ class Overpacked {
     b.vy = (y - b.y) / dt;
     b.va = (a - b.a) / dt;
     r.world.g[0] = -push;
+    // what is in the air rights itself: a good place should be a good place
+    for (const o of r.things) if (!o.landed) o.body.va = -o.body.a * 9;
     r.world.step(dt);
   }
 
@@ -578,12 +583,18 @@ class Overpacked {
 const bumpMid = (g) => g.bumpAt - 6;
 
 /**
- * Looks for a low, level place where the bag fits (the better the packer, the more it looks: a poor
- * one just aims for the middle), and lets go when the bag will land there, give or take.
+ * Looks for a low, level place that carries the middle of the bag, and lets go when it will land
+ * there, give or take. The better the packer, the better they see it, and the sooner they know that
+ * one more thing would only bring the rest down.
  */
 function bot(game, p, skill, rng) {
   const r = game.racers.find((x) => x.p === p);
-  const N = 18;
+  const N = 36;
+  const at = (k) => ((k + 0.5) / N - 0.5) * WIDE;
+  const sees = Math.min(1, 0.1 + skill * 0.9);
+  const tall = (L) => (L.r ? L.r * 2 : L.h);
+  const weigh = (L) => L.heavy * (L.r ? 3 * L.r * L.r : L.w * L.h);
+  /** → [where to put it, how likely it is to come down again (0..1)] */
   const plan = () => {
     const L = LUGGAGE[game.queue[r.next % game.queue.length]];
     const w = L.r ? L.r * 1.4 : L.w;
@@ -591,41 +602,65 @@ function bot(game, p, skill, rng) {
     const high = Array.from({ length: N }, () => 0);
     let load = 0;
     let mass = 0.01;
-    for (const o of r.things) {
-      const b = o.body;
+    for (const { body: b } of r.things) {
       load += b.m * b.x;
       mass += b.m;
-      const [hw, hh] = b.r ? [b.r * 0.8, b.r] : [(Math.abs(b.c) * b.w + Math.abs(b.s) * b.h) / 2, (Math.abs(b.s) * b.w + Math.abs(b.c) * b.h) / 2];
-      for (let k = 0; k < N; k++) if (Math.abs(((k + 0.5) / N - 0.5) * WIDE - b.x) < hw) high[k] = Math.max(high[k], b.y + hh);
+      const [hw, hh] = b.r ? [b.r * 0.8, b.r + 0.3] : [(Math.abs(b.c) * b.w + Math.abs(b.s) * b.h) / 2, (Math.abs(b.s) * b.w + Math.abs(b.c) * b.h) / 2];
+      for (let k = 0; k < N; k++) if (Math.abs(at(k) - b.x) < hw) high[k] = Math.max(high[k], b.y + hh);
     }
-    let best = [Infinity, 0];
-    const reach = Math.max(0.05, Math.min(1.85, (WIDE - w) / 2 + 0.1));
-    for (let x = -reach; x <= reach + 0.01; x += 0.12) {
-      const under = high.filter((_, k) => Math.abs(((k + 0.5) / N - 0.5) * WIDE - x) < w / 2);
-      const top = Math.max(0, ...under);
-      const holes = top - under.reduce((q, h) => q + h, 0) / Math.max(1, under.length);
-      const lean = Math.abs((load + x * w) / (mass + w));
-      const cost = top + holes * 1.6 + lean * 0.5 + Math.abs(x) * 0.12;
-      if (cost < best[0]) best = [cost, x];
+    let best = [Infinity, 0, 0];
+    for (let x = -1.85; x <= 1.86; x += 0.1) {
+      let top = 0;
+      let sum = 0;
+      let n = 0;
+      for (let k = 0; k < N; k++) if (Math.abs(at(k) - x) < w / 2 + 0.07) {
+        top = Math.max(top, high[k]);
+        sum += high[k];
+        n++;
+      }
+      // what it would rest on, and how far its middle hangs over
+      let [lo, hi] = [9, -9];
+      for (let k = 0; k < N; k++) if (Math.abs(at(k) - x) < w / 2 && high[k] > top - 0.06) [lo, hi] = [Math.min(lo, at(k)), Math.max(hi, at(k))];
+      const over = Math.max(0, lo + 0.1 - x, x - hi + 0.1);
+      const thin = L.r ? 0.5 : Math.max(0, L.h / L.w - 1.1) * 0.22 * (1 + top);
+      const tips = Math.min(1, over * 3 + thin + Math.max(0, top + tall(L) - 2.7) * 0.4);
+      // up against the edge or a neighbour: that leaves room for the next one
+      let gap = 9;
+      for (const side of [-1, 1]) {
+        let k = Math.round(((x + (side * w) / 2) / WIDE + 0.5) * N - 0.5) + side;
+        let d = 0;
+        while (k >= 0 && k < N && high[k] < top + 0.2) [k, d] = [k + side, d + WIDE / N];
+        gap = Math.min(gap, d);
+      }
+      const cost = top + (top - sum / n) * 0.7 + tips * 2.4 + Math.min(1.4, gap) * 0.45 + Math.abs(load + weigh(L) * x) * 0.05;
+      if (cost < best[0]) best = [cost, x, tips];
     }
     const middle = -Math.max(-0.5, Math.min(0.5, (load / mass) * 0.5));
-    const sees = Math.min(1, 0.1 + skill * 0.9);
-    return middle + (best[1] - middle) * sees + (rng() + rng() - 1) * (1.15 - skill * 1.02);
+    return [middle + (best[1] - middle) * sees + (rng() + rng() - 1) * (1.15 - skill * 1.02), best[2]];
   };
   let want = 0;
   let rest = 0.4 + rng() * 0.6;
   let seen = -1;
+  let dares = true;
+  let greed = 0;
   return {
     step(dt, t, view, send) {
       if (!game.running || game.phase !== 'load' || r.wait > 0) return;
       if (r.next !== seen) {
         seen = r.next;
-        want = plan();
+        const [x, tips] = plan();
+        want = x;
+        dares = r.count < 4 || tips < 1.25 - skill * 0.75 + rng() * 0.3 + greed;
         rest = 0.12 + rng() * (0.95 - skill * 0.35);
       }
       if ((rest -= dt) > 0) return;
+      if (!dares) {
+        // the longer it dangles there, the harder it is to leave it
+        if (rest < -3) [seen, greed] = [-1, greed + 0.2];
+        return;
+      }
       const s = game.swing(r);
-      const lands = s.x + s.v * 0.22 * game.fall();
+      const lands = s.x + s.v * DRIFT * game.fall();
       if (Math.abs(lands - want) < Math.abs(s.v) * dt * 0.6 + 0.05) {
         send({ t: 'btn', down: true });
         send({ t: 'btn', down: false });

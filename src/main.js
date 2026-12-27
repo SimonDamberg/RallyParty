@@ -75,7 +75,7 @@ function keepUnzoomed() {
     (e) => {
       const quick = e.timeStamp - last < 350;
       last = e.timeStamp;
-      if (!quick || e.touches.length || e.target.closest?.('input, select, textarea, label')) return;
+      if (!quick || !e.cancelable || e.touches.length || e.target.closest?.('input, select, textarea, label')) return;
       e.preventDefault();
       e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
     },

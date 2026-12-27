@@ -40,8 +40,10 @@ function line(r) {
   const m = r.metrics;
   return `${r.name.padEnd(18)} ${String(r.score.toFixed(1)).padStart(5)}  dur ${f2(m.duration)}s (p90 ${f2(m.durationP90)})  skill ρ ${f2(m.skillCorr)}  upset ${f2(m.upset)}  fav ${f2(m.bestWin)}  ties ${f2(m.tieFirst)}  leads ${f2(m.leadChanges)}  comeback ${f2(m.comeback)}  idle ${f2(m.idle)}${
     m.checks.length ? '  | ' + m.checks.map((c) => `${c.name} ${f2(c.value)}`).join('  ') : ''
-  }${m.errors ? `  ERRORS ${m.errors}` : ''}`;
+  }${m.errors ? `  ERRORS ${m.errors}` : ''}${late(r) ? `  PHONES OUT OF DATE: ${late(r)}` : ''}`;
 }
+/** What the phones showed for too long after it stopped being true. */
+const late = (r) => Object.entries(r.stale || {}).map(([k, t]) => `${k} ${t.toFixed(1)}s`).join(', ');
 
 function report(r, history) {
   const m = r.metrics;
@@ -56,6 +58,7 @@ function report(r, history) {
     '',
     `Weakest bot wins ${f2(m.weakestWin)} of games with 3+ players.`,
   ];
+  if (late(r)) rows.push('', `**Phones out of date** (what, and for how long): ${late(r)}.`);
   if (r.errors.length) rows.push('', '## Errors', '', ...r.errors.map((e) => '```\n' + e + '\n```'));
   if (history?.length) rows.push('', '## Tuning', '', ...history.map((h) => `- ${h.accepted ? '✓' : '·'} ${h.score.toFixed(1)} ${h.changed}`));
   return rows.join('\n') + '\n';

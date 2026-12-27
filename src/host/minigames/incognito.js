@@ -278,6 +278,7 @@ class Incognito {
     r.joy = [0, 0];
     r.buzz++;
     r.bad = false;
+    r.near = this.where(v);
   }
   drop(v) {
     v.gone = true;
@@ -373,7 +374,7 @@ class Incognito {
     if (r.state === 'van') {
       if (mag > 0.22) v.dir = Math.atan2(x, -y);
       v.go = mag > 0.22 ? Math.min(1, mag * 1.2) : 0;
-      if (this.time - r.since > 5 && r.hint) this.sendView(r);
+      this.sendView(r); // (only goes out when it says something new)
     } else if (r.state === 'bare') {
       // out in the open: a little faster, and very visible
       if (r.t > 0.55) {
@@ -652,17 +653,13 @@ class Incognito {
   }
   view(p) {
     const r = this.racers.find((x) => x.p === p);
-    const early = this.time < FIND;
-    const lost = this.time - r.since < 5 || early;
+    const lost = this.time - r.since < 5 || this.time < FIND;
     let text;
-    if (r.state === 'hit') text = `${r.lostTo.name} got you!`;
+    if (this.over) text = 'Hats off!';
+    else if (r.state === 'hit') text = `${r.lostTo.name} got you!`;
     else if (r.state === 'bare') text = 'That van was innocent! Drive for it!';
-    else if (lost) text = (r.hint ||= `You’re near ${this.where(r.van)}. Wiggle!`);
-    else {
-      r.hint = null;
-      text = 'Act natural. Ram the other drivers!';
-    }
-    if (r.state !== 'van') r.hint = null;
+    else if (lost) text = `You’re near ${r.near}. Wiggle!`;
+    else text = 'Act natural. Ram the other drivers!';
     return { screen: 'mg', controls: 'joystick-jump', name: 'Incognito', btn: 'RAM', cool: this.tune.ramCd, text, buzz: r.buzz, bad: r.bad };
   }
   sendView(r) {
@@ -786,11 +783,13 @@ class Incognito {
         this.running = false;
         this.off();
         // hats off
+        this.over = true;
         for (const r of this.racers) {
           if (r.state === 'van') this.takeOff(r);
           r.state = 'bare';
           r.t = 0.6;
           r.joy = [0, 0];
+          this.sendView(r);
         }
         sfx.reveal();
         const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.score - r.slips * 0.01, label: `${r.score} point${r.score === 1 ? '' : 's'}` })), true);

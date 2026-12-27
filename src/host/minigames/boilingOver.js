@@ -818,7 +818,7 @@ class BoilingOver {
     this.kettles++;
     if (this.spare) this.spare.done(this.most - this.kettles);
     const at = this.anna?.position;
-    this.pops?.pop(this.kettles > 1 ? pick(['MORE TEA?', 'ANOTHER CUP?', 'ONE LUMP OR TWO?']) : 'TEA, ANYONE?', { x: at.x - 1.6, y: 5.2, z: at.z }, '#fffaf0', 1.5);
+    this.pops?.pop(this.kettles > 1 ? pick(['MORE TEA?', 'ANOTHER CUP?', 'ONE LUMP OR TWO?']) : 'TEA, ANYONE?', { x: at.x - 3.4, y: 3.2, z: at.z + 0.6 }, '#fffaf0', 1.5);
     this.anna?.userData.pose('present', 1.6);
     this.say('');
     for (const c of this.cars) this.sendView(c);
@@ -975,6 +975,7 @@ class BoilingOver {
   step(dt) {
     this.time += dt;
     this.t += dt;
+    for (const c of this.cars) this.sendView(c); // (only goes out when it says something new)
     for (const c of this.cars) {
       if (c.air) this.sail(c, dt);
       else if (!c.out) this.drive(c, dt);

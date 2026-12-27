@@ -11,7 +11,7 @@ import { BRASS, CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
  */
 
 const LANE = 1.55; // between two slots
-const CAR = 0.74; // the cars, next to other minigames
+const SIZE = { f1: 0.86, van: 0.84, estate: 0.98, bike: 1.22, scooter: 1.16 }; // next to other minigames: as big as a lane allows
 const LAPS = 4;
 const TIME_LIMIT = 80;
 const LAST_CALL = 9;
@@ -419,8 +419,9 @@ class SlotCars {
 
     this.racers = ctx.players.map((p, i) => {
       const lane = this.laneOf(i);
-      const mesh = createCar(p, { label: true, labelScale: n > 4 ? 2.3 : 2 });
-      mesh.scale.setScalar(CAR);
+      const size = SIZE[p.car.type] || 0.86;
+      const mesh = createCar(p, { label: true, labelScale: (n > 4 ? 2.3 : 2.05) / size });
+      mesh.scale.setScalar(size);
       mesh.rotation.order = 'YXZ';
       mesh.userData.ground = 0; // (its shade stays on the table while it flies)
       scene.add(mesh);
@@ -473,7 +474,7 @@ class SlotCars {
     const { track: T } = this;
     const q = T.at(T.start + r.dist, r.o, (r.q ||= {}));
     const yaw = Math.atan2(q.tx, q.tz) + r.lean;
-    const pin = 1.15 * CAR;
+    const pin = 1.15 * r.mesh.scale.x;
     r.mesh.rotation.set(-Math.atan(q.rise), yaw, 0);
     r.mesh.position.set(q.x - Math.sin(yaw) * pin, q.y + 0.13, q.z - Math.cos(yaw) * pin);
     r.mesh.userData.ground = q.y + 0.13;

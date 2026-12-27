@@ -531,7 +531,10 @@ class PitStop {
     if (this.heatEnd != null && this.time >= this.heatEnd) this.endHeat();
     else if (this.crews.every((c) => c.phase === 'out') && this.heatOrder.length) this.endHeat();
     for (const crew of this.crews) {
-      crew.lock = Math.max(0, crew.lock - dt);
+      if (crew.lock > 0) {
+        crew.lock = Math.max(0, crew.lock - dt);
+        if (!crew.lock) this.sync(crew); // (or the phones keep saying "Wait…")
+      }
       if (crew.phase === 'lap') {
         crew.lapT -= dt;
         if (crew.lapT <= 0) {
@@ -570,8 +573,10 @@ class PitStop {
           this.sync(crew);
         }
       } else if (crew.phase === 'held') {
+        const secs = Math.ceil(crew.heldT);
         crew.heldT -= dt;
         if (crew.heldT <= 0) this.leave(crew);
+        else if (Math.ceil(crew.heldT) !== secs) this.sync(crew);
       }
     }
   }

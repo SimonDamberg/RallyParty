@@ -84,19 +84,49 @@ function fakePlayers(n, rng, vehicles) {
   });
 }
 
-/** One headless game. Returns { results, duration, skills, vehicles, samples, extra, error }. */
+/**
+ * Is what the phones show still true? The bots don't press the buttons on the phone, so they never
+ * notice a screen the game forgot to update: a button that stays grey, say. Tell it what is `sent`,
+ * `check` a few times a second, and `stale` is { what: how many seconds a phone showed it wrong }.
+ * (What was not the game's own view(player) when it was sent is a message, and left alone.)
+ */
+function screenCheck(stale) {
+  const phones = new Map();
+  const wrong = (a = {}, b = {}) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  return {
+    sent: (p, shown, mg) => phones.set(p, { shown, own: new Set(mg ? wrong(mg.view(p), shown) : []), since: {} }),
+    check(mg, time) {
+      for (const [p, { shown, own, since }] of phones) {
+        const now = wrong(mg.view(p), shown).filter((k) => !own.has(k));
+        for (const k of Object.keys(since)) if (!now.includes(k)) delete since[k];
+        for (const k of now) {
+          since[k] ??= time;
+          if (time - since[k] > 0.4) stale[k] = Math.max(stale[k] || 0, time - since[k]);
+        }
+      }
+    },
+  };
+}
+
+/** One headless game. Returns { results, duration, skills, vehicles, samples, extra, stale, error }. */
 export async function simulate(def, { n = 4, seed = 1, skills, vehicles, tuning = {}, dt = 1 / 30, maxTime = 240 } = {}) {
   const realRandom = Math.random;
   const rng = mulberry32(seed * 9973 + 17);
   Math.random = rng;
-  const record = { n, seed, skills, vehicles, samples: [], results: null, duration: 0 };
+  const record = { n, seed, skills, vehicles, samples: [], results: null, duration: 0, stale: {} };
   try {
     const engine = new SimEngine();
     const players = fakePlayers(n, rng, vehicles);
     const views = new Map();
-    const ctx = { engine, hud: noop, sfx: noop, players, setView: (p, v) => views.set(p.id, v), float: () => {}, sim: true, tuning };
-    const mg = def.create(ctx);
-    for (const p of players) views.set(p.id, mg.view(p));
+    const screens = screenCheck(record.stale);
+    let mg = null;
+    const setView = (p, v) => {
+      views.set(p.id, v);
+      screens.sent(p, v, mg);
+    };
+    const ctx = { engine, hud: noop, sfx: noop, players, setView, float: () => {}, sim: true, tuning };
+    mg = def.create(ctx);
+    for (const p of players) setView(p, mg.view(p));
     const botRng = mulberry32(seed * 31 + 7);
     const bots = players.map((p, i) => def.bot(mg, p, skills[i], botRng));
     const sends = players.map((p) => (msg) => mg.input(p, msg));
@@ -105,11 +135,12 @@ export async function simulate(def, { n = 4, seed = 1, skills, vehicles, tuning 
     const tick = () => {
       for (let i = 0; i < n; i++) bots[i].step(dt, engine.time, views.get(players[i].id), sends[i]);
       engine.step(dt);
-      if (record.started && engine.time - t0 >= nextSample && mg.labState) {
-        nextSample += 0.25;
-        const s = mg.labState();
-        record.samples.push({ t: engine.time - t0, scores: s.scores, out: s.out || [] });
-      }
+      if (!record.started || engine.time - t0 < nextSample) return;
+      nextSample += 0.25;
+      screens.check(mg, engine.time);
+      if (!mg.labState) return;
+      const s = mg.labState();
+      record.samples.push({ t: engine.time - t0, scores: s.scores, out: s.out || [] });
     };
     const flush = async () => {
       for (let k = 0; k < 40; k++) await null;
@@ -187,7 +218,9 @@ export async function evaluate(id, { sims = 40, sizes = [2, 3, 4, 4, 5, 6], tuni
   }
   const metrics = funMetrics(records, def);
   const { score, parts } = funScore(metrics, def);
-  return { id, name: def.name, metrics, score, parts, errors: records.filter((r) => r.error).map((r) => r.error).slice(0, 3), records: keepRecords ? records : undefined };
+  const stale = {};
+  for (const r of records) for (const [k, t] of Object.entries(r.stale)) stale[k] = Math.max(stale[k] || 0, t);
+  return { id, name: def.name, metrics, score, parts, stale, errors: records.filter((r) => r.error).map((r) => r.error).slice(0, 3), records: keepRecords ? records : undefined };
 }
 
 export function list() {

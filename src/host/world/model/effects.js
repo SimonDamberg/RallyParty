@@ -177,7 +177,7 @@ export function makePops(scene) {
       // more than a word or two: break it where the halves are most alike
       const words = text.split(' ');
       let lines = [text];
-      if (words.length > 1 && wide(text) > 430) {
+      if (words.length > 1 && wide(text) > 460) {
         const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
         lines = cuts.sort((x, y) => Math.max(...x.map(wide)) - Math.max(...y.map(wide)))[0];
       }
@@ -189,9 +189,12 @@ export function makePops(scene) {
       g.textBaseline = 'middle';
       g.lineJoin = 'round';
       g.lineWidth = 18;
-      g.strokeStyle = '#2a1a16';
+      // (the colour of a dark car cannot be read on a dark edge: those get it the other way round)
+      const ink = new THREE.Color(color);
+      const dark = ink.r * 0.21 + ink.g * 0.72 + ink.b * 0.07 < 0.2;
+      g.strokeStyle = dark ? color : '#2a1a16';
       lines.forEach((t, i) => g.strokeText(t, c.width / 2 - 4, 60 + i * 84, w));
-      g.fillStyle = color;
+      g.fillStyle = dark ? '#fffaf0' : color;
       lines.forEach((t, i) => g.fillText(t, c.width / 2 - 4, 60 + i * 84, w));
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
