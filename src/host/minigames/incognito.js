@@ -185,6 +185,7 @@ class Incognito {
     this.tune = { ...TUNING, ...ctx.tuning };
     const { scene, camera, stage } = makeSet({
       fov: 31,
+      wide: 1.65,
       sim: ctx.sim,
       box: [-25, 25, -19.5, 13.8],
       sun: { size: 25, elev: 56, azim: 215, target: [0, 0, -2], intensity: 3.6 },

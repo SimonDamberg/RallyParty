@@ -171,6 +171,7 @@ class Twang {
     const gap = n > 4 ? 2.75 : 3.3;
     const { scene, camera, stage } = makeSet({
       fov: 40,
+      wide: 0.4 + n * 0.2, // (the row of drivers)
       sim: ctx.sim,
       box: [-SIDE, SIDE, END, BACK],
       sun: { size: 24, elev: 52, azim: 232, target: [0, 0, -11], intensity: 2.9 },

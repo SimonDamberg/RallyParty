@@ -507,6 +507,7 @@ class PaintTheTown {
     const n = ctx.players.length;
     const { scene, camera, stage } = makeSet({
       fov: 30.4,
+      wide: 1.7,
       sim: ctx.sim,
       box: [-X - EDGING, X + EDGING, -Z - EDGING, Z + EDGING],
       sun: { size: 24, elev: 50, azim: 222, target: [0, 0, 0], intensity: 3.1 },

@@ -136,6 +136,7 @@ class SketchySigns {
     const gap = n > 4 ? 3.3 : 3.9;
     const { scene, camera, stage } = makeSet({
       fov: 40.5,
+      wide: 0.35 + n * 0.2, // (the row of drivers)
       sim: ctx.sim,
       box: [-27, 27, -15, 11.5],
       sun: { size: 25, elev: 44, azim: 200, target: [0, 2, -3], intensity: 2.1 },

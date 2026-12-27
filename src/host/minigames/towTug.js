@@ -328,9 +328,11 @@ class TowTug {
     const { min, max } = this.span;
     const cx = (min + max) / 2 + x * 0.3;
     const half = (max - min) / 2 + 2.5;
-    const d = Math.max(14, half / (Math.tan((this.camera.fov * Math.PI) / 360) * (this.camera.aspect || 16 / 9)));
+    const back = (aspect) => Math.max(14, half / (Math.tan((this.camera.fov * Math.PI) / 360) * aspect));
+    const d = back(this.camera.aspect || 16 / 9);
+    const low = Math.max(0, d - back(16 / 9)) * 0.3; // (a narrow screen: more sky, less table)
     this.camera.position.set(cx + o.x, 3.2 + d * 0.16 + o.y, d + o.z);
-    this.camera.lookAt(cx, 0.6, -0.6);
+    this.camera.lookAt(cx, 0.6 + low, -0.6);
     this.stage.focus.set(cx, 0.8, 0);
   }
 
@@ -516,7 +518,7 @@ class TowTug {
     const teamName = this.duel ? esc(this.team?.[0]?.p.name || '') : 'CREW';
     this.ctx.hud.mg(`
       <div class="mg-big"><small>ROUND ${this.round + 1} OF ${this.rounds.length}${left != null ? ` · ${Math.ceil(left)}s` : ''}</small>${teamName} <span class="tug-vs">vs</span> ${soloName}</div>
-      <div class="tug-meter" style="--crew:${this.sideColors?.crew || CREW_COLOR};--truck:${this.sideColors?.truck || this.solo?.p.color || palette.flag.red}"><span class="tug-crew">${teamName}</span><i style="left:${pct.toFixed(1)}%"></i><span class="tug-truck">${soloName} 🚚</span></div>
+      <div class="tug-meter" style="--crew:${this.sideColors?.crew || CREW_COLOR};--truck:${this.sideColors?.truck || this.solo?.p.color || palette.flag.red}"><i style="left:${pct.toFixed(1)}%"></i></div>
       <div class="mg-scores">${[...this.players]
         .sort((a, b) => b.points - a.points)
         .map((pl) => `<div class="mg-score" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}${pl === this.solo ? ' 🚚' : ''}</span><b>${pl.points}</b></div>`)

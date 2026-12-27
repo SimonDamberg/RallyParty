@@ -190,6 +190,7 @@ class Overpacked {
 
     const { scene, camera, stage } = makeSet({
       fov: 30,
+      wide: (this.last + WIDE / 2 + 1.2) / ((n > 4 ? 37.5 : 34) * Math.tan(Math.PI / 12)),
       sim: ctx.sim,
       box: [-34, this.last + this.ride + 34, -36, 13],
       sun: { size: 23, elev: 50, azim: 205, target: [0, 3, 0], intensity: 3.7 },

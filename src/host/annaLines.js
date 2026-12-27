@@ -78,7 +78,7 @@ const LINES = {
   awardNone: ['Nobody earned the {award}. Strange race!'],
   // --- everyone plays
   quiz: ['Quiz time! Everyone answers on their phone.', 'Pop quiz, courtesy of {name}! Phones out.', 'Anna’s quiz! Fastest right answer wins.'],
-  quizWin: ['{name} was fastest! {prize} coins.', 'Correct, {name}! Quick fingers.'],
+  quizWin: ['{name} was fastest!', 'Correct, {name}! Quick fingers.'],
   quizNobody: ['Nobody? It was {answer}. I am disappointed. Beep.', 'Wrong, all of you! It was {answer}.'],
   predictRight: ['{name} called it!', 'The pit wall was right: {name}!', 'Good call, {name}.'],
   betBig: ['{name} cashes in {n} coins!', 'Jackpot for {name}: {n} coins!', '{name} reads this race like a book. {n} coins!'],

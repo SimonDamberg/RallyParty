@@ -830,11 +830,13 @@ export class Controller {
   screen_mgIntro(v) {
     this.main.innerHTML = `
       <div class="screen center mg-intro-screen">
-        <div class="kicker">Minigame</div>
-        <h2>${esc(v.name)}</h2>
-        ${v.practice ? '<p class="practice-note">New one! A practice lap comes first: nothing counts.</p>' : ''}
-        ${annaSays(v.howTo, { pose: 'present', width: 78 })}
-        <p class="controls-hint">${esc(v.controls)}</p>
+        <div class="mg-intro-text">
+          <div class="kicker">Minigame</div>
+          <h2>${esc(v.name)}</h2>
+          ${v.practice ? '<p class="practice-note">New one! A practice lap comes first: nothing counts.</p>' : ''}
+          ${this.demo ? '' : annaSays(v.howTo, { pose: 'present', width: 78 })}
+          <p class="controls-hint">${esc(v.controls)}</p>
+        </div>
         <button class="btn gold big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Ready' : "I'm ready!"}</button>
       </div>`;
     const btn = this.main.querySelector('.ready-btn');
@@ -992,7 +994,7 @@ export class Controller {
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
         ${annaSays(v.place === 0 ? 'Grattis, champion! I knew you could do it.' : 'Good race! See you on the grid next time.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
-        ${v.report ? '<button class="btn ghost big save-report">Save race report</button>' : ''}
+        ${v.report && !this.demo ? '<button class="btn ghost big save-report">Save race report</button>' : ''}
         ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">The next race starts from the big screen</p>'}
       </div>`;
     const again = this.main.querySelector('.again');

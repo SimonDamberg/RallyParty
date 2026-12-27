@@ -934,8 +934,7 @@ export class HostGame {
     hud.hideBanner();
 
     // Anna names all four awards, so everyone can chase them (two count).
-    hud.awardsIntro(AWARDS);
-    this.say('awardsIntro', {}, { pose: 'present' });
+    hud.awardsIntro(AWARDS, line('awardsIntro'));
     await this.waitOrSkip(5.5);
     hud.hidePanel();
     await this.raceRounds();
@@ -1728,12 +1727,12 @@ export class HostGame {
     this.awardResults = this.decideAwards();
     if (!this.awardResults.length) return;
     this.say('awardsTime', {}, { pose: 'present' });
+    await this.waitOrSkip(2.4);
     for (const r of this.awardResults) {
       for (const w of r.winners) w.trophies++;
       const names = r.winners.map((w) => w.name).join(' & ');
-      hud.awardCard(r);
+      hud.awardCard(r, line(r.winners.length > 1 ? 'awardTie' : names ? 'award' : 'awardNone', { award: r.award.name, name: names }));
       sfx.trophy();
-      this.say(r.winners.length > 1 ? 'awardTie' : r.winners.length ? 'award' : 'awardNone', { award: r.award.name, name: names }, { pose: 'cheer' });
       for (const w of r.winners) w.mesh?.userData.cheer(1.5);
       this.refreshPlayers(null);
       await this.waitOrSkip(4.2);

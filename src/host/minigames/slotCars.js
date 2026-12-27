@@ -389,6 +389,7 @@ class SlotCars {
     this.laneOf = (i) => first + i;
     const { scene, camera, stage } = makeSet({
       fov: 27,
+      wide: 1.78,
       sim: ctx.sim,
       box: [-46, 46, -33, 24],
       sun: { size: 46, elev: 50, azim: 222, target: [0, 0, -4] },

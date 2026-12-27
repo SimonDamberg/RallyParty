@@ -31,6 +31,15 @@ const NOTE_ICON = `<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle c
 const PAUSE_ICON = `<svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="M7 4.5v15l12-7.5z"/></svg>`;
 const FULLSCREEN_ICON = `<svg viewBox="0 0 24 24"><path class="enter" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><path class="leave" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>`;
 
+/** Anna in a card, with something to say (see _talkFor). */
+const annaSays = (quote, pose = 'cheer') =>
+  quote
+    ? `<div class="anna-says compact">
+          <div class="anna-says-fig">${annaSvg({ pose, width: 92, talking: true })}</div>
+          <p class="anna-says-text">${esc(quote)}</p>
+        </div>`
+    : '';
+
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
 export class Hud {
   constructor(root) {
@@ -302,6 +311,8 @@ export class Hud {
   }
 
   showPanel(html, cls = '') {
+    if (html.includes('anna-says')) this.hush(); // one Anna at a time
+    this.root.querySelector('.pitwall.settled')?.classList.remove('show', 'settled'); // paid out, and in the way
     this.el.panel.className = 'panel ' + cls;
     this.root.classList.toggle('lobby-on', cls.includes('lobby-panel'));
     this.el.panel.innerHTML = html;
@@ -474,14 +485,7 @@ export class Hud {
       `
       <div class="results">
         <div class="kicker">${esc(name)} · Classification</div>
-        ${
-          quote
-            ? `<div class="anna-says compact">
-          <div class="anna-says-fig">${annaSvg({ pose: 'cheer', width: 92, talking: true })}</div>
-          <p class="anna-says-text">${esc(quote)}</p>
-        </div>`
-            : ''
-        }
+        ${annaSays(quote)}
         ${rows
           .map(
             (r) => `
@@ -505,14 +509,7 @@ export class Hud {
       `
       <div class="results final">
         <div class="kicker">Final classification</div>
-        ${
-          quote
-            ? `<div class="anna-says compact">
-          <div class="anna-says-fig">${annaSvg({ pose: 'cheer', width: 92, talking: true })}</div>
-          <p class="anna-says-text">${esc(quote)}</p>
-        </div>`
-            : ''
-        }
+        ${annaSays(quote)}
         ${rows
           .map(
             (r) => `
@@ -585,7 +582,6 @@ export class Hud {
     }
   }
 
-  /** Who called it on the pit wall (C2). */
   /**
    * The pit-wall bets (C2): who staked what on which answer, the pot and the time left; then
    * who won what. `null` hides it.
@@ -676,7 +672,7 @@ export class Hud {
     for (const el of this.el.panel.querySelectorAll('.qp')) el.classList.toggle('in', answers.has(el.dataset.id));
   }
 
-  quizReveal(q, answers, winner) {
+  quizReveal(q, answers, winner, quote) {
     const panel = this.el.panel;
     const players = this._quiz?.players || [];
     panel.querySelector('.timer')?.classList.add('done');
@@ -689,8 +685,8 @@ export class Hud {
     const foot = panel.querySelector('.quiz-players');
     if (foot)
       foot.innerHTML = winner
-        ? `<span class="quiz-win" style="--c:${winner.color}">${esc(winner.name)} was fastest · +${QUIZ_PRIZE} ${icons.coin}</span>`
-        : '<span class="quiz-win none">Nobody got it right</span>';
+        ? `<span class="quiz-win" style="--c:${winner.color}">${esc(quote)} +${QUIZ_PRIZE} ${icons.coin}</span>`
+        : `<span class="quiz-win none">${esc(quote)}</span>`;
   }
 
   // --- Minigame vote (D1) -----------------------------------------------------------------------
@@ -727,18 +723,18 @@ export class Hud {
     });
   }
 
-  voteResult(pick, tieText) {
+  voteResult(pick, quote) {
     const panel = this.el.panel;
     panel.querySelector('.timer')?.classList.add('done');
     panel.querySelectorAll('.vcard').forEach((el, i) => el.classList.add(i === pick ? 'won' : 'lost'));
     const hint = panel.querySelector('.hint');
-    if (hint) hint.textContent = tieText || '';
+    if (hint) Object.assign(hint, { className: 'vote-said', textContent: quote });
   }
 
   // --- Final-lap twist wheel (A6) ---------------------------------------------------------------
 
   /** Spin the bonus wheel and land on segment `result`. Resolves once the result has shown. */
-  async wheel({ name, color, segments, result, engine }) {
+  async wheel({ name, color, segments, result, engine, quote }) {
     const n = segments.length;
     const fills = [palette.gold[400], palette.brand[500], palette.space.drs, palette.flag.blue, palette.space.quiz];
     const R = 150;
@@ -759,16 +755,20 @@ export class Hud {
     const panel = this.showPanel(
       `
       <div class="wheel-box">
-        <div class="kicker">Final-lap twist · bonus wheel</div>
-        <h1 style="--c:${color}">${esc(name)} spins!</h1>
         <div class="wheel-wrap">
           <svg class="wheel" viewBox="-160 -160 320 320">${segments.map((_, k) => arc(k)).join('')}<circle r="22" fill="#150F11"/><circle r="12" fill="${palette.gold[400]}"/></svg>
           <div class="wheel-pin"></div>
         </div>
-        <div class="wheel-result"></div>
+        <div class="wheel-side">
+          <div class="kicker">Anna's bonus wheel</div>
+          <h1 style="--c:${color}">${esc(name)} spins!</h1>
+          ${annaSays(quote, 'point')}
+          <div class="wheel-result"></div>
+        </div>
       </div>`,
       'wheel-panel',
     );
+    this._talkFor(quote);
     const wheel = panel.querySelector('.wheel');
     const spin = 3.4;
     let ticks = 0;
@@ -787,28 +787,28 @@ export class Hud {
 
   // --- Anna's awards (A3) -----------------------------------------------------------------------
 
-  awardsIntro(awards) {
+  awardsIntro(awards, quote) {
     this.showPanel(
       `
       <div class="awards-intro">
-        <div class="kicker">Anna's awards</div>
-        <h1>Two of these are worth a trophy at the flag</h1>
+        <h1>Anna's awards</h1>
+        ${annaSays(quote, 'present')}
         <div class="award-grid">${awards
           .map((a) => `<div class="award"><span class="award-ico">${icons.trophy}</span><b>${esc(a.name)}</b><small>${esc(a.text)}</small></div>`)
           .join('')}</div>
-        <p class="hint">Which two? Anna isn't telling until the end.</p>
       </div>`,
       'awards-panel',
     );
+    this._talkFor(quote);
   }
 
-  awardCard({ award, winners, value }) {
+  awardCard({ award, winners, value }, quote) {
     this.showPanel(
       `
       <div class="award-card">
         <div class="kicker">Anna's award</div>
-        <div class="award-ico big">${icons.trophy}</div>
-        <h1>${esc(award.name)}</h1>
+        ${annaSays(quote)}
+        <h1>${icons.trophy}${esc(award.name)}</h1>
         <p class="award-text">For the ${esc(award.text)}</p>
         ${
           winners.length
@@ -819,8 +819,9 @@ export class Hud {
             : '<div class="award-value">Nobody qualified this time</div>'
         }
       </div>`,
-      'awards-panel award-card-panel',
+      'awards-panel',
     );
+    this._talkFor(quote);
   }
 }
 

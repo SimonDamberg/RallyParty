@@ -172,7 +172,8 @@ a tablet or a phone on its side, the controller is a column on the right.
   (`?host&net=local&demo`) and the controller page (`?room=…&net=local&demo`). They talk over
   the same-browser local transport, so each half is the real page and lays out as it would on a
   TV and on a phone. On narrow screens the host frame is drawn at least 640 px wide and scaled
-  down to fit. Sound plays from the host frame, which the player never taps, so the controller
+  down to fit, its cards and strips take less room, and the minigames keep all their drivers in the
+  picture (`wide`, see [Adding a minigame](#adding-a-minigame)). Sound plays from the host frame, which the player never taps, so the controller
   frame starts the audio on the first tap and hands it over. The corner buttons turn the music
   and all sound on or off.
 - `?demo` takes the host's URL options too (`&world=`, `&mode=`, `&rounds=`, `&speed=`, `&mg=`,
@@ -695,7 +696,10 @@ export default {
 Then add it to `MINIGAMES` in `src/host/minigames/index.js`. For what moves, `stage.solid((pen, kit)
 => …)` draws a thing as its own mesh, `stage.many(draw, count)` draws many of the same, and
 `stage.lamp()` is a lamp that can be switched. With `sim: ctx.sim` the fun lab gets a stand-in set
-that takes every drawing call and draws nothing. Useful helpers in `common.js`:
+that takes every drawing call and draws nothing. `wide` (say 1.6) is how wide the picture has to be,
+as width over height, to show every driver: a narrower screen, such as the demo on a phone held
+upright, then shows the same width smaller instead of cutting off the sides. Useful helpers in
+`common.js`:
 `createBodies`/`stepBodies` (joystick-driven cars with bumping), `makeParticles`, `makePops`,
 `makeConfetti`, `makeShake`, `pairTeams` and `chipsHud`; `ctx.float(pos, html)` pops floating text
 over a 3D point.

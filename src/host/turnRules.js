@@ -9,6 +9,7 @@ import { faceTowards } from './world/car.js';
 import { sfx } from './sfx.js';
 import { distance, route, stepsBack } from './route.js';
 import { carsAhead, botShop } from './bots.js';
+import { line } from './annaLines.js';
 
 const TWIST_WHEEL = [
   { id: 'coins', label: '+10 coins' },
@@ -238,8 +239,7 @@ export const turnRules = {
     hud.hideBanner();
     const last = this.standings().at(-1);
     const k = Math.floor(Math.random() * TWIST_WHEEL.length);
-    this.say('wheel', { name: last.name }, { pose: 'point' });
-    await hud.wheel({ name: last.name, color: last.color, segments: TWIST_WHEEL.map((s) => s.label), result: k, engine });
+    await hud.wheel({ name: last.name, color: last.color, segments: TWIST_WHEEL.map((s) => s.label), result: k, engine, quote: line('wheel', { name: last.name }) });
     const prize = TWIST_WHEEL[k].id;
     if (prize === 'coins') {
       this.board.follow(last.mesh.position, true);

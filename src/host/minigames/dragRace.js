@@ -56,6 +56,7 @@ class DragRace {
     const n = ctx.players.length;
     const width = n * LANE;
     const { scene, camera, stage } = makeSet({
+      wide: 0.75 + n * 0.105,
       sim: ctx.sim,
       box: [-24, LENGTH + 34, -width / 2 - 34, width / 2 + 4],
       sun: { size: 44, elev: 44, target: [LENGTH / 2, 0, -6] },

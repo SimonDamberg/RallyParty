@@ -142,6 +142,7 @@ class MarshalSays {
     this.T = { ...TUNING, ...ctx.tuning };
     const n = ctx.players.length;
     const { scene, camera, stage } = makeSet({
+      wide: 0.3 + n * 0.2, // (the row of drivers)
       sim: ctx.sim,
       box: [-46, 46, -47, 9],
       sun: { size: 25, elev: 44, target: [0, 1, -6] },

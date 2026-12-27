@@ -549,6 +549,7 @@ class BoilingOver {
     const n = ctx.players.length;
     const { scene, camera, stage } = makeSet({
       fov: 40,
+      wide: 1.5,
       sim: ctx.sim,
       box: [-24, 24, -22, 14],
       sun: { size: 22, elev: 41, azim: 236, target: [0, 0, -3], intensity: 3.3 },

@@ -114,6 +114,7 @@ class LightsOut {
     this.ctx = ctx;
     const n = ctx.players.length;
     const { scene, camera, stage } = makeSet({
+      wide: 0.3 + n * 0.2, // (the row of drivers)
       sim: ctx.sim,
       box: [-54, 54, -8.4, 66],
       // the lamp stands behind us, to the left

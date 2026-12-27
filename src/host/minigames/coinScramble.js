@@ -91,6 +91,7 @@ class CoinScramble {
   constructor(ctx) {
     this.ctx = ctx;
     const { scene, camera, stage } = makeSet({
+      wide: 1.25,
       sim: ctx.sim,
       box: [-19.5, 19.5, -19.5, 19.5],
       sun: { size: 21, elev: 50 },
@@ -99,8 +100,8 @@ class CoinScramble {
     });
     this.scene = scene;
     this.camera = camera;
-    camera.position.set(0, 22.4, 18.7);
-    camera.lookAt(0, 0, 1.5);
+    camera.position.set(0, 24, 19.6);
+    camera.lookAt(0, 0, 0.6);
     this.stage = stage;
 
     buildSquare(stage);

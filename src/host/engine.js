@@ -179,6 +179,13 @@ export class Engine {
       cam.aspect = w / h;
       if (cam.view) cam.clearViewOffset();
     }
+    // On a narrow screen (the demo on a phone) a set that needs its width gets a smaller picture, not a
+    // cropped one. It sits a little low in the room that leaves, under the strips at the top.
+    if (cam.userData.wide) {
+      cam.zoom = Math.min(1, cam.aspect / cam.userData.wide);
+      const down = Math.round((1 - cam.zoom) * 0.3 * h);
+      if (down) cam.setViewOffset(w, h, 0, -down, w, h);
+    }
     cam.updateProjectionMatrix();
   }
 

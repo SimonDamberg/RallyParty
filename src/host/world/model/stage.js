@@ -42,10 +42,13 @@ const standing = new Set();
  *   lens  { near, far, size }: see engine.js (dof)
  *   floor (x, z) => height, where the ground is not flat
  *   loop  the ground repeats along z, for a set that rolls past (see roll())
+ *   wide  how wide the picture has to be (width over height) to show everything that matters:
+ *         a narrower screen still shows all of it, only smaller
  */
-export function makeSet({ fov = 45, sim = false, ...options } = {}) {
+export function makeSet({ fov = 45, sim = false, wide = 0, ...options } = {}) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(fov, 1, 0.3, 700);
+  camera.userData.wide = wide;
   const stage = sim ? bareStage(scene, camera) : new Stage(scene, camera, options);
   return { scene, camera, lights: stage.lights, stage };
 }

@@ -5,7 +5,7 @@ import { REACTIONS, REACT_COOLDOWN, PREDICT_PRIZE, BET_SECONDS, BET_STAKES, BET_
 import { palette } from '../shared/palette.js';
 import { Poll } from './poll.js';
 import { nextQuestion } from './quiz.js';
-import { teaseFor } from './annaLines.js';
+import { line, teaseFor } from './annaLines.js';
 import { botPredict, botQuiz, botReaction } from './bots.js';
 import { sfx } from './sfx.js';
 
@@ -280,12 +280,11 @@ export const crowd = {
       .filter((r) => r.p);
     const winner = right[0]?.p || null;
     sfx[winner ? 'ding' : 'buzz']();
-    hud.quizReveal(q, answers, winner);
+    hud.quizReveal(q, answers, winner, winner ? line('quizWin', { name: winner.name }) : line('quizNobody', { answer: q.options[q.answer] }));
     if (winner) {
       this.addCoins(winner, QUIZ_PRIZE, false);
       if (winner.stats) winner.stats.quizWins++;
-      this.say('quizWin', { name: winner.name, prize: QUIZ_PRIZE }, { pose: 'cheer' });
-    } else this.say('quizNobody', { answer: q.options[q.answer] }, { pose: 'shrug' });
+    }
     for (const p of players) {
       const a = answers.get(p.id);
       const ok = a?.value === q.answer;
@@ -329,9 +328,8 @@ export const crowd = {
       pick = v === 0 || v === 1 ? v : Math.random() < 0.5 ? 0 : 1;
       if (v !== 0 && v !== 1) tieBreak = null;
     }
-    hud.voteResult(pick, tieBreak && `${tieBreak.name} breaks the tie`);
+    hud.voteResult(pick, line(tieBreak ? 'voteTie' : 'voteWin', { name: options[pick].name, who: tieBreak?.name }));
     sfx.reveal();
-    this.say(tieBreak ? 'voteTie' : 'voteWin', { name: options[pick].name, who: tieBreak?.name }, { pose: 'cheer' });
     await engine.wait(2);
     return { def: options[pick], other: options[1 - pick] };
   },

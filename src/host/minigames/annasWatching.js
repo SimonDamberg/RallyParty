@@ -90,6 +90,7 @@ class AnnasWatching {
     const W = (this.W = (lanes * WIDE) / 2 + 0.6);
     const { scene, camera, stage } = makeSet({
       fov: 37,
+      wide: (W + 4.4) * 0.139, // (Anna stands beside the finish)
       sim: ctx.sim,
       box: [-30, 30, -LONG - 14, 8],
       sun: { size: 32, elev: 52, azim: 200, target: [0, 0, -14], intensity: 1.5 },

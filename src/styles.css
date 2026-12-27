@@ -638,6 +638,13 @@ body.idle-cursor * {
 .tower[hidden] {
   display: none;
 }
+/* Anna stands behind it when she opens the race: it waits until she has spoken */
+.tower {
+  transition: opacity 0.25s;
+}
+.hud:has(.anna-host.anchored:not([hidden])) .tower {
+  opacity: 0;
+}
 .tower-head {
   display: flex;
   align-items: center;
@@ -797,7 +804,9 @@ body.idle-cursor * {
   border: 1px solid var(--line);
   border-top: 4px solid var(--brand-600);
   border-radius: 18px;
-  padding: 26px 32px;
+  --py: 26px;
+  --px: 32px;
+  padding: var(--py) var(--px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   max-width: min(980px, 94vw);
   max-height: 90vh;
@@ -1048,6 +1057,14 @@ body.idle-cursor * {
     opacity: 0.45;
   }
 }
+/* (left: 50% alone would make a card at most half as wide as the window) */
+.mg-intro-panel {
+  width: min(800px, 94vw);
+}
+.results-panel,
+.wheel-panel {
+  width: max-content;
+}
 .mg-intro h1 {
   margin: 4px 0;
   font-size: 3em;
@@ -1189,14 +1206,12 @@ body.idle-cursor * {
   gap: 14px;
 }
 .res-row .prize {
+  font-size: 2.2em;
   font-weight: 800;
   font-style: italic;
   color: var(--gold-400);
-  min-width: 4em;
+  min-width: 3em;
   text-align: right;
-}
-.final .btn {
-  margin-top: 18px;
 }
 /* On a wide screen the final classification stands to the right, and the podium beside it. */
 @media (min-width: 1100px) and (orientation: landscape) {
@@ -3478,19 +3493,6 @@ body.pad-mode {
   box-shadow: 0 0 10px var(--flag-yellow);
   transition: left 0.1s linear;
 }
-.tug-crew,
-.tug-truck {
-  position: absolute;
-  top: 26px;
-  font-size: 0.85em;
-  font-weight: 800;
-}
-.tug-crew {
-  left: 0;
-}
-.tug-truck {
-  right: 0;
-}
 
 /* Racing Line: HUD in side panels so the corner keeps the middle of the screen */
 .rl-side {
@@ -3865,6 +3867,48 @@ body.pad-mode {
 }
 .mg-intro-screen .anna-tip {
   margin: 4px 0;
+}
+/* The button always shows; what doesn't fit above it scrolls. */
+.mg-intro-text {
+  min-height: 0;
+  overflow-y: auto;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.mg-intro-screen .ready-btn {
+  flex: none;
+}
+@media (max-height: 700px) {
+  .mg-intro-screen {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .mg-intro-text {
+    gap: 8px;
+  }
+  .mg-intro-text .kicker {
+    display: none;
+  }
+  .screen .mg-intro-text h2 {
+    font-size: 26px;
+  }
+  .screen .mg-intro-text p {
+    font-size: 15px;
+    line-height: 1.25;
+  }
+}
+/* a phone on its side: the button beside the text */
+@media (max-height: 420px) and (min-width: 560px) {
+  .mg-intro-screen {
+    flex-direction: row;
+    gap: 20px;
+  }
+  .mg-intro-text {
+    max-height: 100%;
+  }
 }
 
 /* ---------- single-device demo (?demo) ---------- */
@@ -4671,7 +4715,7 @@ body.demo-pad .pad-head {
   flex-wrap: wrap;
   gap: 4px;
   font-style: normal;
-  font-size: 0.65em;
+  font-size: max(0.65em, 13px);
 }
 .qopt .qwho:empty {
   display: none;
@@ -4779,6 +4823,14 @@ body.demo-pad .pad-head {
   gap: 6px;
   min-height: 1.8em;
 }
+/* the winner, in Anna's words */
+.vote-said {
+  margin: 12px 0 0;
+  color: var(--gold-300);
+  font-size: 1.25em;
+  font-weight: 800;
+  font-style: italic;
+}
 .vcard.won {
   border-color: var(--gold-400);
   transform: scale(1.04);
@@ -4792,9 +4844,21 @@ body.demo-pad .pad-head {
 /* --- host: bonus wheel --- */
 .wheel-panel {
   border-top-color: var(--gold-400);
+  overflow: hidden; /* the turning wheel's corners stick out */
+}
+.wheel-box {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+}
+.wheel-side {
+  width: min(360px, 42vw);
+}
+.wheel-side .anna-says {
+  margin: 0 0 4px;
 }
 .wheel-box h1 {
-  margin: 4px 0 10px;
+  margin: 4px 0 14px;
   font-style: italic;
   font-weight: 800;
   text-transform: uppercase;
@@ -4803,9 +4867,9 @@ body.demo-pad .pad-head {
 }
 .wheel-wrap {
   position: relative;
-  width: min(340px, 50vh);
+  flex: none;
+  width: min(340px, 60vh, 42vw);
   aspect-ratio: 1;
-  margin: 0 auto;
 }
 .wheel {
   width: 100%;
@@ -4892,8 +4956,14 @@ body.demo-pad .pad-head {
   color: var(--gold-400);
   font-size: 1.8em;
 }
-.award-ico.big {
-  font-size: 4em;
+.award-card .anna-says,
+.awards-intro .anna-says {
+  justify-content: center;
+  margin: 4px 0 14px;
+}
+.award-card h1 .ico {
+  margin-right: 0.3em;
+  color: var(--gold-400);
   animation: trophyPop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 @keyframes trophyPop {
@@ -4960,11 +5030,75 @@ body.demo-pad .pad-head {
 .rb span {
   font-weight: 600;
 }
+/* always in sight, also when the list above has to be scrolled */
 .final-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--py));
   display: flex;
   justify-content: center;
   gap: 12px;
   flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--px)) calc(-1 * var(--py));
+  padding: 18px var(--px) var(--py);
+  background: linear-gradient(transparent, var(--carbon-900) 16px);
+  box-shadow: 0 4px 0 var(--carbon-900);
+}
+/* six drivers, Anna, the report and the buttons, on a laptop */
+@media (max-height: 1100px) and (min-width: 761px) {
+  .final .anna-says.compact {
+    margin: 2px 0 6px;
+  }
+  .final .anna-says-fig svg {
+    width: 66px;
+    height: auto;
+  }
+  .final .res-row {
+    padding: 2px 14px 2px 0;
+    margin-top: 4px;
+  }
+  .final .res-row .avatar-car svg {
+    width: 52px;
+  }
+  .final .report-bits {
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .final .rb {
+    padding: 4px 10px;
+  }
+}
+@media (max-height: 800px) and (min-width: 1100px) {
+  .final-panel {
+    --py: 14px;
+    --px: 22px;
+  }
+  .final .anna-says-fig svg {
+    width: 50px;
+  }
+  .final .anna-says-text {
+    padding: 6px 14px;
+    font-size: 0.95em;
+    line-height: 1.25;
+  }
+  .final .res-row {
+    padding: 0 12px 0 0;
+    line-height: 1.35;
+  }
+  .final .res-row .avatar-car svg {
+    width: 46px;
+  }
+  .final .report-bits {
+    font-size: 0.9em;
+    line-height: 1.25;
+    margin-top: 8px;
+  }
+  .final-actions {
+    padding-top: 12px;
+  }
+  .final-actions .btn {
+    font-size: 17px;
+    padding: 10px 20px;
+  }
 }
 
 /* --- phone: item card, roll screen with a card --- */
@@ -5462,14 +5596,245 @@ body.demo-pad .pad-head {
     height: min(120px, calc(100vh - 190px));
   }
 }
-@media (max-width: 700px), (max-height: 600px) {
+
+/*
+ * The big screen's cards in a small window. On a phone the demo draws the big screen 640 wide and
+ * then makes it smaller still: that takes bigger words, and less around them.
+ */
+@media (max-width: 760px), (max-height: 600px) {
+  .panel {
+    --py: 14px;
+    --px: 20px;
+    max-width: 96vw;
+    max-height: 96vh;
+  }
+  .hud .anna-says {
+    gap: 14px;
+    margin: 6px auto 8px;
+  }
+  .hud .anna-says-fig svg {
+    width: 58px;
+    height: auto;
+  }
+  .hud .anna-says-text {
+    padding: 8px 14px;
+    line-height: 1.3;
+  }
+  .mg-intro-panel,
+  .quiz-panel,
+  .vote-panel,
+  .awards-panel {
+    width: 96vw;
+  }
+  .mg-intro h1 {
+    margin: 0 0 6px;
+    font-size: 1.9em;
+  }
+  .mg-intro .anna-says-fig svg {
+    width: 76px;
+  }
+  .mg-how.anna-says-text {
+    font-size: 1em;
+  }
+  .mg-intro .hint {
+    display: none;
+  }
+  .ready-list {
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .rd {
+    padding: 2px 8px 2px 4px;
+    font-size: 0.85em;
+    gap: 6px;
+  }
+  .rd .avatar-car svg {
+    width: 40px;
+  }
+  .res-row {
+    gap: 10px;
+    padding: 3px 12px 3px 0;
+    margin-top: 5px;
+  }
+  .res-row .avatar-car svg {
+    width: 46px;
+  }
+  .res-row .rlabel {
+    font-size: 0.85em;
+  }
+  .res-row .prize {
+    font-size: 1.5em;
+    min-width: 2.6em;
+  }
+  .final .anna-says {
+    display: none;
+  }
+  .final .res-row {
+    padding: 0 12px 0 0;
+    margin-top: 4px;
+    line-height: 1.3;
+  }
+  .report-bits {
+    gap: 6px;
+    margin-top: 8px;
+    line-height: 1.3;
+  }
+  .rb {
+    padding: 5px 10px;
+  }
   .award-grid {
     grid-template-columns: 1fr 1fr;
   }
+  .award {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 0 12px;
+    padding: 8px 12px;
+    text-align: left;
+  }
+  .award-ico {
+    grid-row: 1 / 3;
+  }
+  .awards-panel h1 {
+    margin: 0 0 6px;
+  }
+  .award-text {
+    margin-bottom: 8px;
+  }
+  .aw {
+    padding: 4px 14px;
+  }
+  .award-value {
+    margin-top: 8px;
+  }
   .quiz-head h1 {
-    font-size: 1.5em;
+    font-size: 1.35em;
+  }
+  .quiz-options {
+    gap: 8px;
+    margin-top: 10px;
   }
   .qopt {
-    font-size: 1.05em;
+    padding: 5px 10px;
+    font-size: 1em;
+    line-height: 1.2;
+  }
+  .timer,
+  .quiz-players {
+    margin-top: 10px;
+  }
+  .vote-cards {
+    gap: 8px;
+  }
+  .vcard {
+    padding: 12px 10px 8px;
+  }
+  .vcard h2 {
+    font-size: 1.25em;
+  }
+  .vcard .anna-says-fig,
+  .vcard .anna-says-text::before {
+    display: none;
+  }
+  .vcard .anna-says-text {
+    width: 100%;
+    font-size: 1em !important;
+  }
+  .vote .hint,
+  .vote-said {
+    margin: 8px 0 0;
+  }
+  .wheel-box {
+    gap: 18px;
+  }
+  .wheel-box h1 {
+    font-size: 1.7em;
+  }
+}
+/* a low window: the strip over a minigame gets by with less, so that the cars at the far end show */
+@media (max-height: 700px) {
+  .mg-hud {
+    top: 66px;
+    gap: 6px;
+  }
+  .mg-hud:has(> .mg-timer:first-child + .mg-scores) {
+    flex-flow: row wrap;
+    justify-content: center;
+  }
+  .mg-hud:has(> .mg-timer:first-child + .mg-scores) > :is(.mg-note, .mg-news) {
+    position: absolute;
+    top: calc(100% + 6px);
+  }
+}
+@media (max-height: 600px) {
+  .mg-timer {
+    padding: 0 12px;
+    font-size: 1.7em;
+  }
+  .mg-big {
+    padding: 2px 18px;
+    font-size: 1.45em;
+    line-height: 1.25;
+  }
+  .mg-big small {
+    font-size: 0.55em;
+  }
+  .mg-call {
+    min-width: 240px;
+    padding: 3px 18px 4px;
+    border-bottom-width: 3px;
+    line-height: 1.25;
+  }
+  .mg-call-main {
+    font-size: 1.6em;
+  }
+  .anna-count,
+  .mg-noise {
+    min-width: 0;
+    width: 330px;
+  }
+  .mg-noise {
+    height: 14px;
+    border-width: 2px;
+  }
+}
+@media (max-width: 760px) {
+  .hud .panel:not(.lobby-panel) {
+    font-size: 1.18em;
+  }
+  /* the demo's buttons need the room the word takes, and later there is the ×2 */
+  .round {
+    padding: 6px 12px;
+  }
+  .round span {
+    display: none;
+  }
+  /* Anna in the corner */
+  .anna-host:not(.anchored) {
+    right: 8px;
+    max-width: 44vw;
+  }
+  .anna-fig svg {
+    width: 84px;
+  }
+  .anna-host:not(.anchored) .anna-bubble {
+    margin-bottom: 88px;
+    padding: 8px 14px 9px;
+  }
+}
+/* very low: the demo above a tall controller */
+@media (max-height: 460px) {
+  .rd .avatar-car,
+  .vote .hint {
+    display: none;
+  }
+}
+@media (max-height: 400px) {
+  .mg-intro h1 {
+    font-size: 1.6em;
+  }
+  .mg-how.anna-says-text {
+    font-size: 0.92em;
   }
 }
