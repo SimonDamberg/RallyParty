@@ -1,7 +1,7 @@
 import { joinRoom, normalizeRoomCode, netMode } from '../net/transport.js';
 import { createJoystick, throttle } from './joystick.js';
 import { pads } from './pads.js';
-import { onDark } from '../shared/palette.js';
+import { inkOn, onDark } from '../shared/palette.js';
 import { CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, REACTIONS, REACT_COOLDOWN, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
@@ -832,7 +832,7 @@ export class Controller {
       <div class="screen center">
         <h2>${esc(v.title)}</h2>
         ${v.text ? `<p class="muted">${esc(v.text)}</p>` : ''}
-        <div class="choices">${v.options.map((o, i) => `<button class="btn big ${i ? 'ghost' : ''} choice" data-v="${o.value}">${esc(o.label)}</button>`).join('')}</div>
+        <div class="choices">${v.options.map((o) => `<button class="btn big choice" style="--c:${o.color};--ink:${inkOn(o.color)}" data-v="${o.value}">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</button>`).join('')}</div>
       </div>`;
     this.main.querySelectorAll('.choice').forEach((b) => {
       b.onclick = () => {

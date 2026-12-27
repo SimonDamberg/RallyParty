@@ -103,7 +103,8 @@ everyone else drives from their **phone**. No app install, no accounts.
    | Teal chevrons (DRS zone) | DRS opens: zoom 3 spaces further and land again |
    | Violet Anna (Anna's quiz) | A 10-second question for everyone; the fastest right answer wins 5 coins |
    | Trophy | Pass or land here with **20 coins** to buy the trophy. Anna then tows it to just ahead of the driver in last place. |
-   At the fork, pick the racing line or the risky pit-lane shortcut, where the pit-lane shop is.
+   At the fork, pick the racing line or the risky pit-lane shortcut, where the pit-lane shop is:
+   the two buttons have the colours of the arrows on the big screen, and say how far the trophy is.
 5. After everyone has moved, everyone votes on the next minigame. Prizes by finishing place:
    10 / 6 / 3 / 1 coins. A minigame that at least half of the drivers (not counting bots) have
    never played starts with a **practice lap**: up to 16 seconds of the real thing where nothing

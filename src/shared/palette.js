@@ -55,6 +55,9 @@ export const palette = {
 
 export const BRAND = palette.brand[600];
 
+/** The two roads at a fork, the racing line and the pit lane: their arrows and signs on the board, and their buttons on the phone. */
+export const WAYS = [palette.gold[300], palette.space.drs];
+
 /** Letters on this colour (#rrggbb): dark ones where it looks light, white ones where it looks dark. */
 export function inkOn(color, light = '#fffaf0', dark = '#2b2126') {
   const [r, g, b] = [1, 3, 5].map((i) => (parseInt(color.slice(i, i + 2), 16) / 255) ** 2.2);

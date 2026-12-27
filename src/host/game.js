@@ -17,7 +17,7 @@ import { crowd } from './crowd.js';
 import { raceStats } from './raceStats.js';
 import { loadRace, clearRace, resumeRules } from './resume.js';
 import { practiceRules, sanitizePlayed } from './practice.js';
-import { isPitEntry } from './route.js';
+import { distance, isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal, plural } from './hud.js';
@@ -26,7 +26,7 @@ import { MINIGAMES } from './minigames/index.js';
 import { makeConfetti } from './minigames/common.js';
 import { runStage } from './world/model/stage.js';
 import { hostRoom, randomRoomCode, netMode } from '../net/transport.js';
-import { palette } from '../shared/palette.js';
+import { WAYS, palette } from '../shared/palette.js';
 import { icons } from '../shared/carSvg.js';
 import {
   CAR_COLORS,
@@ -108,7 +108,7 @@ export class HostGame {
       if (this.engine.scene !== this.board.scene) return;
       if (this.camFollow) this.board.camTarget.copy(this.camFollow.position);
       this.board.update(dt, t);
-      this.fx.update(dt, t);
+      this.fx.update(dt, t, this.board.camera);
       this.dice.update(dt, t);
       this.anna.userData.tick(dt, t);
       for (const p of this.players) p.mesh?.userData.tick(dt, t);
@@ -1186,7 +1186,7 @@ export class HostGame {
               screen: 'choice',
               title: 'Which way?',
               text: p.item ? '' : 'The pit lane has a shop: team radio cards for sale.',
-              options: node.choices.map((label, i) => ({ label, value: i })),
+              options: node.choices.map((label, i) => ({ label, value: i, color: WAYS[i], sub: this.toTrophy(p, node.next[i], remaining) })),
             },
             {
               kinds: ['choice'],
@@ -1226,6 +1226,15 @@ export class HostGame {
       this.fx.mark(null);
       this.fx.fork(null);
     }
+  }
+
+  /** "Trophy: 12 spaces", if p's next space were `next`, with so many left to drive this turn. */
+  toTrophy(p, next, remaining) {
+    const { board } = this;
+    const far = board.trophyNode == null ? Infinity : 1 + distance(board, next, board.trophyNode);
+    if (!Number.isFinite(far)) return '';
+    if (far > remaining) return `Trophy: ${far} spaces`;
+    return p.coins < TROPHY_COST ? `Trophy: this turn (${TROPHY_COST} coins)` : 'Trophy: this turn!';
   }
 
   /** Drive one space along the track: accelerate on the first, brake on the last (`fast`: a DRS zoom). */

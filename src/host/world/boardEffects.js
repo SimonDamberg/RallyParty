@@ -3,8 +3,7 @@
 // land, arrows show the two roads at the fork, and Anna's claw picks up a car and puts it
 // somewhere else.
 import * as THREE from 'three';
-import { palette } from '../../shared/palette.js';
-import { makeLabel } from './car.js';
+import { WAYS, inkOn, palette } from '../../shared/palette.js';
 import { flock, makeConfetti, makeParticles } from './model/effects.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -25,6 +24,36 @@ function arrowGeometry() {
   for (const [i, [x, y]] of [[-0.42, 0], [0.42, 0], [0.42, 1.25], [0.95, 1.25], [0, 2.4], [-0.95, 1.25], [-0.42, 1.25]].entries()) s[i ? 'lineTo' : 'moveTo'](x, y);
   s.closePath();
   return new THREE.ExtrudeGeometry(s, { depth: 0.24, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 3 }).rotateX(Math.PI / 2);
+}
+
+/** What a road at the fork is called, on a plate in the colour of its arrow. */
+function roadSign(text, color) {
+  const canvas = document.createElement('canvas');
+  const g = canvas.getContext('2d');
+  g.font = 'italic 800 64px Saira, system-ui, sans-serif';
+  const wide = Math.ceil(g.measureText(text).width);
+  canvas.width = wide + 84;
+  canvas.height = 116;
+  const plate = (inset, r, fill) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.roundRect(inset, inset, canvas.width - inset * 2, canvas.height - inset * 2, r);
+    g.fill();
+  };
+  plate(2, 26, 'rgba(21,15,17,0.9)');
+  plate(9, 20, color);
+  g.font = 'italic 800 64px Saira, system-ui, sans-serif';
+  g.fillStyle = inkOn(color);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, canvas.width / 2 - 2, 62);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
+  sign.scale.set(canvas.width / 122, canvas.height / 122, 1);
+  sign.renderOrder = 10;
+  sign.userData.tag = true;
+  return sign;
 }
 
 export class BoardEffects {
@@ -159,7 +188,7 @@ export class BoardEffects {
   _buildArrows() {
     const g = (this.arrows = new THREE.Group());
     const geo = arrowGeometry();
-    for (const color of [palette.gold[300], palette.space.drs]) {
+    for (const color of WAYS) {
       const a = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.55, emissive: color, emissiveIntensity: 0.22 }));
       a.castShadow = true;
       g.add(a);
@@ -183,11 +212,44 @@ export class BoardEffects {
       const d = to.clone().sub(at).setY(0).normalize();
       a.position.copy(at).addScaledVector(d, 2.6).setY(1.5);
       a.rotation.set(0, Math.atan2(d.x, d.z), 0);
-      const s = makeLabel(label, a.material.color.getStyle(), 2.1);
-      s.position.copy(at).addScaledVector(d, 5).setY(3.1 + i * 0.4);
+      const s = roadSign(label, WAYS[i]);
+      s.userData.tail = a.position.clone();
+      s.position.copy(a.position).addScaledVector(d, 2.6); // (the tip of the arrow)
       this.scene.add(s);
       this.signs.push(s);
     });
+  }
+
+  /**
+   * An arrow points at its own sign and at no other: each sign goes on from the tip of its arrow, the way
+   * that points in the picture, and they keep out of each other's way.
+   */
+  _placeSigns(camera) {
+    const f = 1 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const signs = this.signs.map((s) => {
+      const from = s.userData.tail.clone().project(camera);
+      const tip = s.position.clone().project(camera);
+      let x = (tip.x - from.x) * camera.aspect;
+      let y = tip.y - from.y;
+      const l = Math.hypot(x, y) || 1;
+      x = Math.max(-1, Math.min(1, (x / l) * 2.4));
+      y = Math.max(-1, Math.min(1, (y / l) * 1.6));
+      // (as shares of the picture's height)
+      const k = f / Math.max(1, camera.position.distanceTo(s.position));
+      const w = s.scale.x * k;
+      const h = s.scale.y * k;
+      return { s, x, y, w, h, at: { x: tip.x * camera.aspect + x * w * 0.53, y: tip.y + y * h * 0.62 }, up: 0 };
+    });
+    const [a, b] = signs;
+    if (b) {
+      const over = (a.h + b.h) * 0.54 - Math.abs(a.at.y - b.at.y);
+      if (over > 0 && Math.abs(a.at.x - b.at.x) < (a.w + b.w) * 0.52) {
+        const [high, low] = a.at.y >= b.at.y ? [a, b] : [b, a];
+        high.up = over / 2;
+        low.up = -over / 2;
+      }
+    }
+    for (const { s, x, y, h, up } of signs) s.center.set(0.5 - x * 0.53, 0.5 - y * 0.62 - up / h);
   }
 
   // --- Anna's claw -------------------------------------------------------------------------
@@ -290,7 +352,7 @@ export class BoardEffects {
   }
 
   // --- every frame -------------------------------------------------------------------------
-  update(dt, t) {
+  update(dt, t, camera) {
     const { _q: q, _e: e } = this;
     for (let i = this.live.length - 1; i >= 0; i--) {
       const c = this.live[i];
@@ -344,6 +406,7 @@ export class BoardEffects {
     }
     if (this.arrows.visible) {
       for (const [i, a] of this.arrows.children.entries()) a.position.y = 1.5 + Math.sin(t * 5 + i * 1.4) * 0.22;
+      this._placeSigns(camera);
     }
     this.puffs.update(dt);
     this.paper.update(dt);
