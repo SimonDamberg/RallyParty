@@ -49,6 +49,7 @@ export class TownWorld extends World {
     fogFar: 560,
     camOverview: 23,
     camLobby: 2.6,
+    film: 'low', // how cars are followed (see boardCamera.js): low enough to see the town
     lamp: 1,
     glow: 1.5,
     wrap: 0.35,
@@ -217,6 +218,10 @@ export class TownWorld extends World {
   buildGround(board) {
     const C = this.C;
     this.plan = makePlan(board.circuit);
+    const clock = this.plan.clock;
+    this.camAvoid = [{ x: clock.x, z: clock.z, r: 1.8 }]; // too tall to film through
+    // where the last lap starts: under the clock, as it strikes twelve (see host/midnight.js)
+    this.midnight = { look: new THREE.Vector3(clock.x - 3.7, 5.5, clock.z - 1.5), from: new THREE.Vector3(clock.x - 6.9, 4.2, clock.z + 11.6), anna: [clock.x - 5.9, clock.z + 1.1], year: NEW_YEAR };
     this.editPlan(this.plan);
     this.fields = bakeFields(this.plan, this.lightOptions());
     this.uni = townUniforms(this.fields, detailTexture(), this.look);
@@ -496,8 +501,9 @@ export class TownWorld extends World {
     let shown = 75; // minutes before midnight
     let drawn = null;
     this.clock = {
-      set(target, dt) {
-        if (Math.abs(target - shown) > 0.01) shown += Math.sign(target - shown) * Math.min(Math.abs(target - shown), dt * 9);
+      // the hands turn `rate` minutes a second
+      set(target, dt, rate = 9) {
+        if (Math.abs(target - shown) > 0.01) shown += Math.sign(target - shown) * Math.min(Math.abs(target - shown), dt * rate);
         if (shown !== drawn) {
           drawn = shown;
           const mins = 24 * 60 - shown;
@@ -635,7 +641,7 @@ export class TownWorld extends World {
       this.uni.uTime.value = sceneryTime.value;
       const cheering = !!board.cheering;
       this.uni.uCheer.value += ((cheering ? 1 : 0) - this.uni.uCheer.value) * Math.min(1, dt * 6);
-      const shown = (this.clockShown = this.clock.set(this.clockTarget, dt));
+      const shown = (this.clockShown = this.clock.set(this.clockTarget, dt, this.clockRate));
       if (before > 0.01 && shown <= 0.01) this.show.cheer(12); // midnight!
       if (shown <= 0.01 !== this.years[1].visible) {
         this.years[1].visible = shown <= 0.01;
@@ -647,6 +653,10 @@ export class TownWorld extends World {
       this.show.setMode(this.phase === 'finale' && shown <= 0.01 ? 'finale' : this.phase === 'lobby' ? 'party' : 'calm');
       this.show.update(dt);
     });
+  }
+  /** Keep the view of something at `at` clear, `r` metres round it (0: no need to). */
+  seeThrough(at, r) {
+    this.uni?.uSee.value.set(at.x, at.y, at.z, r);
   }
   /** The game moves on: the clock counts down to midnight, reached on the final round. */
   onRound(round, rounds) {
@@ -721,7 +731,7 @@ export class TownWorld extends World {
     return obj;
   }
   carMaterial(m) {
-    return townShader(m.clone(), this.uni, {}, { aux: !!m.userData.toy, key: 'car' });
+    return townShader(m.clone(), this.uni, {}, { aux: !!m.userData.toy, key: 'car', solid: true });
   }
   partyHat(anna) {
     const head = anna.userData.head;

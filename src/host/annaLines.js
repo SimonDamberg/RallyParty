@@ -32,6 +32,7 @@ const LINES = {
   ],
   round: ['Round {round}. Roll those dice!', 'Round {round} of {total}. Let us go!', 'Round {round}. Who will make a move?'],
   finalLap: ['Final lap! Every coin counts now.', 'Last round! Anything can happen.'],
+  midnight: ['Look at the clock! Count with me!', 'Stop the cars! It is almost midnight!'],
   roll: ['Your turn, {name}!', 'Roll it, {name}!', '{name}, the track is yours.', 'Show me a six, {name}.'],
   rolledHigh: ['{n}! Full throttle!', 'A {n}! Nice roll, {name}.'],
   rolledLow: ['Only {n}. Steady does it.', '{n}… a gentle Sunday drive.'],

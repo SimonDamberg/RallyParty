@@ -600,10 +600,20 @@ export class ClayWorld extends World {
         drifting.push(cloud(ctx, x, -42 - R() * 30, z, { s: 9 + R() * 8, flat: 0.55 }));
       }
     }
+    const eye = this.board.camera.position;
+    for (const c of drifting) {
+      c.geometry.computeBoundingSphere();
+      c.userData.size = c.scale.clone();
+      c.userData.r = c.geometry.boundingSphere.radius * c.scale.x;
+    }
     ctx.updaters.push((dt) => {
       for (const c of drifting) {
         c.position.x += dt * 0.8;
         if (c.position.x > 300) c.position.x -= 600;
+        // one that comes near the camera shrinks out of its way
+        const k = Math.min(1, Math.max(0, (c.position.distanceTo(eye) - c.userData.r - 4) / 26));
+        c.scale.copy(c.userData.size).multiplyScalar(Math.max(0.001, k * k * (3 - 2 * k)));
+        c.visible = k > 0;
       }
     });
   }

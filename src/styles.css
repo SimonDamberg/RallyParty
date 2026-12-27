@@ -755,6 +755,18 @@ body.idle-cursor * {
   padding: 5px 22px 6px;
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
+.banner.long .banner-title {
+  font-size: 1.95em;
+}
+.banner.out {
+  animation: bannerOut 0.19s ease-in forwards;
+}
+@keyframes bannerOut {
+  to {
+    transform: translateX(-50%) translateY(-14px) scale(0.94);
+    opacity: 0;
+  }
+}
 @keyframes bannerIn {
   from {
     transform: translateX(-50%) scaleX(0.3);
@@ -3673,8 +3685,10 @@ body.pad-mode {
   right: 14px;
   bottom: 6px;
   display: flex;
+  /* she speaks over her own head, in the corner: the cars are in the middle */
+  flex-direction: column;
   align-items: flex-end;
-  max-width: min(560px, 52vw);
+  max-width: min(400px, 27vw);
   z-index: 5;
   transform-origin: 100% 100%;
 }
@@ -3717,7 +3731,7 @@ body.pad-mode {
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(131, 0, 23, 0.14);
 }
 .anna-bubble {
-  margin: 0 -6px clamp(110px, 11vw, 170px) 0;
+  margin: 0 0 16px;
   padding: 10px 18px 12px;
   font-weight: 600;
   font-size: 1.12em;
@@ -3727,11 +3741,11 @@ body.pad-mode {
   /* tail pointing at Anna's head */
   content: '';
   position: absolute;
-  right: -8px;
-  bottom: 18px;
+  right: clamp(42px, 4vw, 68px);
+  bottom: -14px;
   border: 10px solid transparent;
-  border-left: 16px solid var(--ivory);
-  border-right: 0;
+  border-top: 16px solid var(--ivory);
+  border-bottom: 0;
 }
 .anna-bubble p {
   margin: 0;
@@ -3767,9 +3781,6 @@ body.pad-mode {
   right: auto;
   left: calc(50% - 10px);
   bottom: -14px;
-  border: 10px solid transparent;
-  border-top: 16px solid var(--ivory);
-  border-bottom: 0;
 }
 
 /* Anna inside a panel: figure plus a bubble (minigame rules, results). */
@@ -4445,7 +4456,7 @@ body.demo-pad .pad-head {
   }
   to {
     opacity: 0;
-    transform: translate(-50%, -260%) scale(0.95);
+    transform: translate(-50%, -170%) scale(0.95);
   }
 }
 .crowd-emoji {
@@ -4917,7 +4928,8 @@ body.demo-pad .pad-head {
 
 /* --- host: Anna's awards --- */
 .awards-panel {
-  width: min(820px, 94vw);
+  width: min(960px, 94vw);
+  font-size: 1.12em;
   border-top-color: var(--gold-400);
 }
 .awards-intro h1,
@@ -5813,14 +5825,17 @@ body.demo-pad .pad-head {
   /* Anna in the corner */
   .anna-host:not(.anchored) {
     right: 8px;
-    max-width: 44vw;
+    max-width: 31vw;
   }
   .anna-fig svg {
     width: 84px;
   }
   .anna-host:not(.anchored) .anna-bubble {
-    margin-bottom: 88px;
-    padding: 8px 14px 9px;
+    margin-bottom: 12px;
+    padding: 7px 12px 8px;
+  }
+  .anna-host:not(.anchored) .anna-bubble::after {
+    right: 32px;
   }
 }
 /* very low: the demo above a tall controller */

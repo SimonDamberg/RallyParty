@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { Engine, shuffle, disposeScene } from './engine.js';
 import { Board, DiceBlock } from './world/board.js';
+import { strikeMidnight } from './midnight.js';
+import { BoardEffects } from './world/boardEffects.js';
 import { createCar, faceTowards } from './world/car.js';
-import { BOARD_CAR_SCALE } from './world/board.js';
+import { BOARD_CAR_SCALE, SPACE_STYLE } from './world/board.js';
 import { createPodium } from './world/podium.js';
 import { createAnna } from './world/anna.js';
 import { unclay } from './world/clay/kit.js';
@@ -52,7 +54,8 @@ const LOBBY_GRACE_MS = 30000;
 // and where that shot's camera roughly sits, so she can face it.
 const ANNA_SPOTS = {
   lobby: { at: [-7, -5.2], cam: [7.5, 3.8] }, // on the infield grass, behind the grid
-  lights: { at: [5.5, 5], cam: [-7.8, 2.5] }, // just past the gantry, outside the track
+  lights: { at: [5.5, 5], cam: [-12.6, 3.6] }, // just past the gantry, outside the track
+  race: { at: [-7, -5.2], cam: [-3, 14] }, // on the infield again: never between the camera and the cars
 };
 
 /**
@@ -67,6 +70,7 @@ export class HostGame {
     this.hud = new Hud(root.querySelector('.hud'));
     this.hud.onWheelTick = () => sfx.click();
     this.board = new Board(world);
+    this.fx = new BoardEffects(this.board.scene);
     this.dice = new DiceBlock();
     this.board.scene.add(this.dice.mesh);
     // Boten Anna, the race director, stands by the start line.
@@ -99,6 +103,7 @@ export class HostGame {
       if (this.engine.scene !== this.board.scene) return;
       if (this.camFollow) this.board.camTarget.copy(this.camFollow.position);
       this.board.update(dt, t);
+      this.fx.update(dt, t);
       this.dice.update(dt, t);
       this.anna.userData.tick(dt, t);
       for (const p of this.players) p.mesh?.userData.tick(dt, t);
@@ -620,8 +625,9 @@ export class HostGame {
     if (settled && engine.scene === board.scene) {
       cam = this._annaCam ||= cam.clone();
       cam.copy(engine.camera);
-      cam.position.copy(board.camTarget).add(board.camOffset);
-      cam.lookAt(board.camTarget);
+      const look = new THREE.Vector3();
+      board.wanted(look, cam.position);
+      cam.lookAt(look);
       cam.updateMatrixWorld();
     }
     const head = anna.localToWorld(new THREE.Vector3(0, 3.55, 0));
@@ -731,6 +737,7 @@ export class HostGame {
       if (this.phase !== 'lobby') return;
       const old = this.board;
       this.board = new Board(world);
+      this.fx = new BoardEffects(this.board.scene);
       this.board.scene.add(this.dice.mesh, this.anna);
       this.styleBoardPieces();
       this.placeAnna('lobby');
@@ -783,7 +790,7 @@ export class HostGame {
   /** Dress the dice, Anna and the cars in the world's style (the clay worlds restyle them), undoing the last world's. */
   styleBoardPieces() {
     const style = this.board.world.styleObject?.bind(this.board.world);
-    const pieces = [[this.dice.mesh], [this.anna, { anna: true }], ...this.players.filter((p) => p.mesh).map((p) => [p.mesh])];
+    const pieces = [[this.dice.mesh], ...this.fx.pieces.map((o) => [o]), [this.anna, { anna: true }], ...this.players.filter((p) => p.mesh).map((p) => [p.mesh])];
     for (const [obj, opts] of pieces) {
       unclay(obj);
       style?.(obj, opts);
@@ -890,15 +897,20 @@ export class HostGame {
     }
     if (resume) return this.raceRounds(resume);
 
-    // Formation: five red lights, then lights out and away we go
-    board.lightsView();
-    board.orbit = 0;
+    // Up over the whole map, then down behind the grid
     this.placeAnna('lights');
+    board.orbit = 0;
+    board.overview(1.9);
     hud.banner(this.mode.name, `${this.players.length} driver${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
-    await engine.wait(0.5);
-    const welcome = this.say('start', { rounds: this.settings.rounds }, { pinned: true, pose: 'present' });
-    await engine.wait(Math.max(1.1, welcome - 0.6));
+    sfx.fanfare();
+    await engine.wait(2.7);
+    board.lightsView(1.8);
+    sfx.whoosh();
+    await engine.wait(1.3);
     hud.hideBanner();
+    const welcome = this.say('start', { rounds: this.settings.rounds }, { pinned: true, pose: 'present' });
+    await engine.wait(Math.max(1.4, welcome - 0.9));
+    // Formation: five red lights, then lights out and away we go
     this.say('lights', {}, { pinned: true, pose: 'point', ms: 4200 });
     for (let i = 1; i <= 5; i++) {
       board.setStartLights(i);
@@ -908,6 +920,7 @@ export class HostGame {
     await engine.wait(0.5 + Math.random() * 0.8);
     board.setStartLights(0);
     sfx.go();
+    sfx.crowdCheer();
     board.cheering = true;
     hud.banner('Lights out!', 'And away we go');
     this.say('lightsOut', {}, { pinned: true, pose: 'cheer', ms: 1700 });
@@ -922,15 +935,24 @@ export class HostGame {
     hud.banner('Starting order', this.order.map((p, i) => `P${i + 1} ${p.name}`).join('   '));
     this.say('order', { first: this.order[0].name }, { pose: 'present' });
     await engine.wait(2.5);
+    this.placeAnna('race');
 
     // Reveal the trophy
     const firstTrophy = shuffle(board.trophyCandidates.filter((n) => n !== 4))[0];
     board.placeTrophy(firstTrophy);
-    board.follow(board.nodes[firstTrophy].pos, true);
+    board.trophyView(firstTrophy);
     hud.banner('Chase the trophy!', `Drive past it with ${TROPHY_COST} coins to buy it`);
     this.say('trophy', { cost: TROPHY_COST }, { pose: 'point' });
+    sfx.whoosh();
+    // it drops onto its space as the camera arrives
+    board.trophy.position.y = 14;
+    await engine.wait(0.55);
+    await engine.tween(0.55, (k) => (board.trophy.position.y = 14 * (1 - k)), (t) => t * t);
+    sfx.thud();
     sfx.trophy();
-    await engine.wait(2.8);
+    this.fx.ring(board.nodes[firstTrophy].pos, palette.gold[300], 4.4);
+    this.fx.stars(board.nodes[firstTrophy].pos, 16);
+    await engine.wait(2.2);
     hud.hideBanner();
 
     // Anna names all four awards, so everyone can chase them (two count).
@@ -957,6 +979,7 @@ export class HostGame {
       board.overview();
       if (!back) {
         const last = this.round === rounds;
+        if (last && rounds > 1 && board.world.midnight) await strikeMidnight(this);
         hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${rounds}`);
         if (last) this.say('finalLap', {}, { pose: 'cheer' });
         else if (this.round === 1 || Math.random() < 0.5) this.say('round', { round: this.round, total: rounds }, { pose: 'wave' });
@@ -983,7 +1006,7 @@ export class HostGame {
   async welcomeBack(resume) {
     const { engine, board, hud } = this;
     const rounds = this.settings.rounds;
-    this.placeAnna('lights');
+    this.placeAnna('race');
     board.overview();
     const next = resume.round <= rounds && !this.mode.rush ? this.order[Math.max(0, resume.turn)] : null;
     hud.setRound(Math.min(resume.round, rounds), rounds, this.twistOn);
@@ -1009,14 +1032,16 @@ export class HostGame {
     ]);
     if (!guess) this.sendSpectators();
 
-    this.camFollow = p.mesh;
-    board.follow(p.mesh.position);
+    this.film(p, 'roll');
     const rollHint = p.bot ? 'Bot driver' : !p.connected ? '(offline · rolling automatically)' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone';
     hud.banner(`${p.name}'s turn`, guess ? 'Place your bets on the pit wall!' : rollHint);
     if (Math.random() < 0.45) this.say('roll', { name: p.name }, { pose: 'point' });
 
     dice.start(10);
-    const head = () => dice.mesh.position.copy(p.mesh.position).add(new THREE.Vector3(0, 2.9, 0));
+    // over the driver's name tag, however tall the vehicle is
+    const tag = p.mesh.userData.label;
+    const up = tag ? (tag.position.y + tag.scale.y / 2) * p.mesh.scale.y + 0.12 : 2.2;
+    const head = () => dice.mesh.position.copy(p.mesh.position).setY(p.mesh.position.y + up + 0.72 * dice.mesh.scale.x);
     const offDice = engine.onUpdate(head);
     head();
     if (guess) {
@@ -1037,8 +1062,7 @@ export class HostGame {
     if (res.kind === 'item') {
       dice.mesh.visible = false;
       await this.useItem(p);
-      this.camFollow = p.mesh;
-      board.follow(p.mesh.position);
+      this.film(p, 'roll');
       dice.mesh.visible = true;
       res = await this.ask(p, { screen: 'roll', item: null }, { kinds: ['roll'], timeout: 40 });
     }
@@ -1086,16 +1110,36 @@ export class HostGame {
     dice.mesh.visible = false;
     await this.landOn(p);
     this.arrangeOnNode(p.node);
-    await engine.wait(0.6);
+    await engine.wait(0.45);
     this.camFollow = null;
     this.closePrediction();
     this.turnPlayer = null;
+  }
+
+  /** The board's camera on p's car: 'roll', 'drive' or 'close' (see Board.follow). */
+  film(p, kind = 'drive') {
+    this.camFollow = p.mesh;
+    this.board.follow(p.mesh.position, kind, p.node);
+  }
+
+  /** Mark the space p's car will stop on, once there is only one way to get there. */
+  markLanding(p, steps) {
+    const { board } = this;
+    let at = p.node;
+    for (let i = 0; i < steps; i++) {
+      const { next } = board.nodes[at];
+      if (next.length > 1) return this.fx.mark(null);
+      at = next[0];
+    }
+    this.fx.mark(board.nodes[at].pos, p.color);
   }
 
   async movePlayer(p, steps, { dice: showDice = true, fast = false } = {}) {
     const { board, dice } = this;
     let remaining = steps;
     if (showDice) dice.mesh.scale.setScalar(0.7);
+    this.film(p, 'drive');
+    this.markLanding(p, steps);
     this._hum = sfx.engine();
     try {
       while (remaining > 0) {
@@ -1103,6 +1147,8 @@ export class HostGame {
         let nextId = node.next[0];
         if (node.next.length > 1) {
           this._hum.rev(0);
+          this.film(p, 'drive');
+          this.fx.fork(node.next.map((to, i) => ({ at: node.pos, to: board.nodes[to].pos, label: node.choices[i] })));
           this.hud.banner('Which way?', `${p.name} is choosing…`);
           this.say('choice', { name: p.name }, { pose: 'think' });
           const res = await this.ask(
@@ -1121,12 +1167,15 @@ export class HostGame {
             },
           );
           nextId = node.next[res.value] ?? node.next[0];
+          this.fx.fork(null);
+          this.fx.mark(null);
           this.hud.hideBanner();
           this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
         }
         await this.drive(p, nextId, remaining === steps, remaining === 1, fast);
         if (p.stats) p.stats.distance++;
         remaining--;
+        if (node.next.length > 1 && remaining) this.markLanding(p, remaining);
         if (showDice) {
           dice.draw(remaining);
           if (remaining === 0) dice.mesh.visible = false;
@@ -1144,6 +1193,8 @@ export class HostGame {
     } finally {
       this._hum.stop();
       this._hum = null;
+      this.fx.mark(null);
+      this.fx.fork(null);
     }
   }
 
@@ -1166,6 +1217,9 @@ export class HostGame {
       return out.add(at.copy(from).sub(path[0]).setY(0).multiplyScalar(off));
     };
     p.node = nodeId;
+    // look along the road ahead of it, and move in as it arrives
+    if (last && nodeId !== this.board.trophyNode) this.film(p, 'close');
+    else this.board.roadAhead(nodeId);
     sfx.hop();
     const ease = first && last ? (t) => t * t * (3 - 2 * t) : first ? (t) => t * t : last ? (t) => 1 - (1 - t) * (1 - t) : (t) => t;
     const st = p.mesh.userData.state;
@@ -1210,8 +1264,7 @@ export class HostGame {
 
   async trophyOffer(p, remaining) {
     const { engine, board, dice } = this;
-    this.camFollow = null;
-    board.follow(p.mesh.position, true);
+    this.film(p, 'close');
     const diceWasVisible = dice.mesh.visible;
     dice.mesh.visible = false;
     await engine.tween(0.4, (k) => (board.trophy.position.y = k * 1.7));
@@ -1233,7 +1286,7 @@ export class HostGame {
       this.botsReact('bad', p, 0.2);
       await engine.wait(1.8);
       hud.hideBanner();
-      this.camFollow = p.mesh;
+      if (remaining > 0) this.film(p, 'drive');
       return;
     }
     hud.banner('The trophy!', `Will ${p.name} buy it for ${TROPHY_COST} coins?`);
@@ -1267,14 +1320,17 @@ export class HostGame {
       this.say('trophyBuy', { name: p.name }, { pose: 'cheer' });
       this.refreshPlayers();
       this.floatAt(p.mesh.position, '+1 trophy', '#F6D88E');
+      this.fx.ring(p.mesh.position, palette.gold[300], 5);
+      this.fx.stars(p.mesh.position, 18);
+      this.fx.confetti(p.mesh.position, [p.color, palette.gold[300], '#ffffff'], 90, 10);
       this.crowdReacts(true, p.mesh.position);
       this.botsReact('good', p, 0.35);
       await engine.wait(2.2);
       board.cheering = false;
       // Anna's trophy tow (A5): the next trophy waits just ahead of whoever is last.
       await this.towTrophy();
-      board.follow(p.mesh.position, true);
-      await engine.wait(0.6);
+      this.film(p, remaining > 0 ? 'drive' : 'close');
+      await engine.wait(0.9);
     } else {
       hud.banner(`${p.name} passes on the trophy`, '');
       this.say('trophyPass', { name: p.name }, { pose: 'shrug' });
@@ -1282,8 +1338,10 @@ export class HostGame {
       await engine.wait(1.2);
     }
     hud.hideBanner();
-    if (remaining > 0) this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
-    this.camFollow = p.mesh;
+    if (remaining > 0) {
+      this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+      this.film(p, 'drive');
+    }
   }
 
   // --- spaces & events -------------------------------------------------------
@@ -1291,6 +1349,7 @@ export class HostGame {
     const { board, hud, engine } = this;
     const node = board.nodes[p.node];
     if (p.node === board.trophyNode) return;
+    this.fx.ring(node.pos, SPACE_STYLE[node.type]?.color || palette.gold[300]);
     switch (node.type) {
       case 'start':
       case 'boost': {
@@ -1298,10 +1357,9 @@ export class HostGame {
         const coins = this.twistOn ? 6 : 3;
         hud.banner(this.twistOn ? 'Double boost!' : 'Boost!', `${p.name} +${coins} coins`);
         if (Math.random() < 0.5) this.say('boost', { name: p.name }, { pose: 'cheer' });
-        this.addCoins(p, coins);
-        sfx.coin();
+        this.addCoins(p, coins, true, null, node.pos);
         p.mesh.userData.cheer(0.8);
-        await engine.wait(1.2);
+        await engine.wait(1.35);
         break;
       }
       case 'penalty':
@@ -1345,18 +1403,20 @@ export class HostGame {
     const events = [
       () => {
         hud.banner('New sponsor!', `${p.name} signs a deal worth 8 coins`);
-        this.addCoins(p, 8);
+        this.addCoins(p, 8, true, null, p.mesh.position);
+        this.fx.confetti(p.mesh.position, [p.color, palette.gold[300], '#ffffff'], 40, 8);
       },
       () => {
         hud.banner('Fan zone party!', `Everyone gets 3 coins · ${p.name} gets 6`);
         board.cheering = true;
-        for (const o of this.players) this.addCoins(o, o === p ? 6 : 3);
+        this.fx.confetti(p.mesh.position, this.players.map((o) => o.color), 90, 10);
+        for (const o of this.players) this.addCoins(o, o === p ? 6 : 3, true, null, o.mesh.position);
       },
     ];
     if (others.length)
       events.push(() => {
         hud.banner('The undercut!', `${p.name} takes 3 coins from every rival`);
-        for (const o of others) this.addCoins(p, -this.addCoins(o, -3, true, `${p.name}’s undercut`));
+        for (const o of others) this.payOver(o, p, 3, `${p.name}’s undercut`);
       });
     // A team radio card from the garage (B2), when the driver holds none.
     if (!p.item)
@@ -1385,37 +1445,46 @@ export class HostGame {
         await engine.wait(2.2);
       },
       async () => {
-        hud.banner('Spin out!', `${p.name} gets towed somewhere random`);
+        hud.banner('Spin out!', `Anna’s claw takes ${p.name} somewhere random`);
         const choices = board.nodes.filter((n) => n.id !== board.trophyNode && n.id !== p.node);
         const dest = choices[Math.floor(Math.random() * choices.length)];
-        const from = p.mesh.position.clone();
         const to = dest.pos.clone().setY(dest.surfaceY);
-        this.camFollow = p.mesh;
-        board.camOffset.set(0, 22, 14);
+        // it spins on the spot, then Anna's claw comes down and puts it somewhere else
         p.mesh.userData.sad(1);
-        await engine.tween(0.8, (k) => (p.mesh.rotation.y += k * 0.5));
-        await engine.tween(1.8, (k) => {
-          p.mesh.position.lerpVectors(from, to, k);
-          p.mesh.position.y += Math.sin(k * Math.PI) * 6;
+        const spun = p.mesh.rotation.y;
+        await engine.tween(0.8, (k) => (p.mesh.rotation.y = spun + k * Math.PI * 4), (t) => 1 - (1 - t) ** 2);
+        await this.fx.carry(engine, p.mesh, to, {
+          reach: sfx.winch,
+          grab: () => {
+            sfx.clunk();
+            this.camFollow = p.mesh;
+            board.follow(p.mesh.position, 'fly');
+          },
+          fly: sfx.whoosh,
+          drop: sfx.thud,
         });
         p.node = dest.id;
-        sfx.thud();
-        await engine.wait(0.8);
+        this.fx.ring(to, palette.flag.yellow);
+        this.film(p, 'close');
+        await engine.wait(1);
       },
     ];
     if (others.length) {
       events.push(async () => {
         const o = others[Math.floor(Math.random() * others.length)];
         hud.banner('Team orders!', `${p.name} swaps coins with ${o.name}`);
-        const a = p.coins;
-        this.addCoins(p, o.coins - a, true, 'team orders');
-        this.addCoins(o, a - o.coins, true, 'team orders');
+        const [a, b] = [p.coins, o.coins];
+        this.addCoins(p, b - a, true, 'team orders');
+        this.addCoins(o, a - b, true, 'team orders');
+        this.fx.send(this.offstage(o, p), p.mesh, Math.min(b, 6));
+        this.fx.send(p.mesh.position, this.offstage(p, o, true), Math.min(a, 6));
+        sfx.whoosh();
         await engine.wait(2.4);
       });
       events.push(async () => {
         hud.banner('Pit stop fee!', `${p.name} pays 2 coins to every rival`);
         p.mesh.userData.sad(1.5);
-        for (const o of others) this.addCoins(o, -this.addCoins(p, -2, true, 'pit stop fees'));
+        for (const o of others) this.payOver(p, o, 2, 'pit stop fees');
         await engine.wait(2.4);
       });
     }
@@ -1426,21 +1495,48 @@ export class HostGame {
 
   /**
    * Change coins (never below 0). Returns the actual change. `why` names a loss (not a
-   * purchase) for the Unlucky star award and the race report.
+   * purchase) for the Unlucky star award and the race report. `from`: the space the coins hop
+   * out of; a loss with a reason spills them out of the car.
    */
-  addCoins(p, delta, float = true, why = null) {
+  addCoins(p, delta, float = true, why = null, from = null) {
     const before = p.coins;
     p.coins = Math.max(0, p.coins + delta);
     const d = p.coins - before;
     if (d < 0 && why) this.noteLoss(p, -d, why);
-    if (float && d !== 0 && this.engine.scene === this.board.scene)
+    if (float && d !== 0 && this.engine.scene === this.board.scene) {
       this.floatAt(p.mesh.position, (d > 0 ? '+' : '') + d + ' ' + icons.coin, d > 0 ? palette.gold[300] : palette.brand[300]);
+      if (d > 0 && from) this.fx.gain(from, p.mesh, d, (i) => sfx.coin(i));
+      else if (d < 0 && why && from !== false) this.fx.spill(p.mesh.position, -d);
+    }
     this.refreshPlayers();
     return d;
   }
 
+  /** `from` pays `to` n coins (or what they have): the coins fly over. */
+  payOver(from, to, n, why) {
+    const paid = -this.addCoins(from, -n, true, why, false);
+    this.addCoins(to, paid);
+    if (!paid || this.engine.scene !== this.board.scene) return;
+    // whichever of the two is being filmed, the coins come from, or go off, the other's way
+    const here = this.camFollow === to.mesh ? to : from;
+    if (here === to) this.fx.send(this.offstage(from, to), to.mesh, paid, (i) => sfx.coin(i));
+    else this.fx.send(from.mesh.position, this.offstage(from, to, true), paid, (i) => sfx.coin(i));
+  }
+
+  /** Car `a` as seen from car `b` (or b from a, `there`): its place, or, far off, a point in the air that way. */
+  offstage(a, b, there = false) {
+    const [near, far] = there ? [a, b] : [b, a];
+    const way = far.mesh.position.clone().sub(near.mesh.position);
+    if (way.length() < 15) return there ? far.mesh : far.mesh.position;
+    const at = near.mesh.position.clone().addScaledVector(way.setY(0).normalize(), 15).setY(5);
+    return there ? { position: at } : at;
+  }
+
   floatAt(pos, text, color) {
-    const pt = this.screenPoint(pos);
+    // over the number, while there is one over the car
+    const dice = this.dice.mesh;
+    const under = dice.visible && this.engine.scene === this.board.scene && Math.hypot(pos.x - dice.position.x, pos.z - dice.position.z) < 1;
+    const pt = under ? this.screenPoint(dice.position, 1) : this.screenPoint(pos);
     if (pt) this.hud.floatText(text, pt.x, pt.y, color);
   }
 

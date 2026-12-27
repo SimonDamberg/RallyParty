@@ -9,6 +9,7 @@ import {
   padTexture,
   glowTexture,
 } from './textures.js';
+import { CameraRig, CarShot } from './boardCamera.js';
 import { buildCircuit, insidePolygon, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
 import { sceneryTime } from './scenery/textures.js';
 
@@ -30,6 +31,7 @@ const TYPE_CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazar
 const MAIN_TYPES = ('SDBRBLBRQB' + 'UBLBDRBQLB' + 'UBRBDLBRBQ' + 'BLBUQRBDLB' + 'RBQLBUBRQB' + 'DLBR').slice(0, MAIN_SPACES);
 const PIT_TYPES = 'RLURLR';
 export const BOARD_CAR_SCALE = 0.8;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Flat strip following a path. `pts` are sample points, `a`/`b` lateral
@@ -91,11 +93,19 @@ export class Board {
     this.nodes = [];
     this.updaters = [];
     this.trophyNode = null;
+    // the camera: what to look at, and from where (a car being filmed has its own shot, see follow())
     this.camTarget = new THREE.Vector3(0, 0, 0);
     this.camOffset = new THREE.Vector3(0, 48, 44);
-    this._camLook = new THREE.Vector3();
-    this._camPos = this.camTarget.clone().add(this.camOffset);
+    this.rig = new CameraRig();
+    this.rig.snap(this.camTarget, this.camOffset);
+    this.shot = new CarShot(world.look?.film);
+    this.filming = false; // following a car (with `shot`) rather than looking at a place
+    this.clear = { at: new THREE.Vector3(), up: 1.9, r: 0, goal: 0 }; // the view kept clear of lamp posts and trees
+    this.push = 0; // how far the camera creeps in while it holds a shot, 0..1
+    this._held = 0;
     this.orbit = 0; // >0 slowly sways the camera (lobby / overview)
+    this._look = new THREE.Vector3();
+    this._pos = new THREE.Vector3();
     this.occluders = []; // tall props that fade out when they block the view
     this._orbitAngle = 0;
 
@@ -615,8 +625,17 @@ export class Board {
   }
 
   // --- camera --------------------------------------------------------------
-  overview() {
+  /** Another shot, of a place: everything the last one had set is over. The camera glides there. */
+  _place(secs = null) {
     this.focus = this.fadeTags = null;
+    this.filming = false;
+    this.push = this._held = 0;
+    this.clear.goal = 0;
+    this.rig.cue(secs);
+  }
+
+  overview(secs = null) {
+    this._place(secs);
     // Whole circuit in frame, tilted enough to show the world beyond it. The
     // pitch is part of the world's look (the world lab tunes it).
     const pitch = THREE.MathUtils.degToRad(this.world.look?.camOverview ?? 32);
@@ -626,6 +645,7 @@ export class Board {
     const lift = view?.lift ?? 0;
     this.camTarget.set(view?.target?.[0] ?? 0, lift, view?.target?.[1] ?? -8);
     this.camOffset.set(0, Math.sin(pitch) * dist - lift, Math.cos(pitch) * dist);
+    this.push = 0.06;
   }
 
   /** Unit vector pointing from the start line away from the infield. */
@@ -637,6 +657,7 @@ export class Board {
 
   /** Lobby: front three-quarter view of the grid, framed to the right of the lobby panel. */
   gridView() {
+    this._place();
     const n = this.nodes[0];
     const out = this._startOutward();
     // camLobby (world look) tilts the camera up to show more of the world behind the grid
@@ -648,27 +669,87 @@ export class Board {
     this.fadeTags = new Set(['gantry']);
   }
 
-  /** Race start: from behind the grid, looking up the straight at the start lights. */
-  lightsView() {
-    this.focus = this.fadeTags = null;
+  /** Race start: from behind the grid, over the cars, looking up the straight at the start lights. */
+  lightsView(secs = null) {
+    this._place(secs);
     const n = this.nodes[0];
     const out = this._startOutward();
-    const lift = (this.world.look?.camLobby ?? 0) * 0.6;
-    this.camTarget.copy(n.pos).addScaledVector(n.dir, 2.2).add(new THREE.Vector3(0, 2.6 + lift, 0));
-    this.camOffset.copy(n.dir).multiplyScalar(-10).addScaledVector(out, 2.5).add(new THREE.Vector3(0, 3.2 - lift, 0));
+    const lift = (this.world.look?.camLobby ?? 0) * 0.35;
+    this.camTarget.copy(n.pos).addScaledVector(n.dir, 1.4).add(new THREE.Vector3(0, 1.5 + lift, 0));
+    this.camOffset.copy(n.dir).multiplyScalar(-14).addScaledVector(out, 3.6).add(new THREE.Vector3(0, 4.6 - lift, 0));
+    this.push = 0.12;
   }
 
-  follow(pos, close = false) {
-    this.focus = this.fadeTags = null;
+  /** Film a place: look at `look` from `from`, there in `secs`. */
+  lookAt(look, from, secs = null) {
+    this._place(secs);
+    this.camTarget.copy(look);
+    this.camOffset.copy(from).sub(look);
+  }
+
+  /** The trophy on its space, tall as it is. */
+  trophyView(nodeId) {
+    this.follow(this.nodes[nodeId].pos, 'close', nodeId);
+    this.shot.lift += 1.9;
+    this.shot.z += 3.4;
+    this.shot.y += 1;
+    this.push = 0.1;
+    this.clear.up = 2.9;
+    this.clear.goal = 3.1;
+  }
+
+  /**
+   * Film a car at `pos`: a portrait while its driver rolls ('roll'), further back while it drives
+   * ('drive'), near when something happens to it ('close'), from afar when it flies ('fly').
+   * `node`: the space it is on, to look along the road ahead of it. The game keeps camTarget on
+   * the car while it moves.
+   */
+  follow(pos, kind = 'drive', node = null) {
+    this._place();
+    this.filming = true;
     this.camTarget.copy(pos);
-    // Steep angles keep buildings and grandstands out of the way.
-    if (close) this.camOffset.set(0, 13, 7.5);
-    else this.camOffset.set(0, 19, 12);
+    this.clear.up = 1.9;
+    this.clear.goal = 2.3;
+    this.shot.set(kind, node == null ? null : this.nodes[node], this.nodes);
+    // looking down on the start line, the gantry would be in front of the cars
+    if (node === this.startNode && this.world.look?.film !== 'low') this.fadeTags = new Set(['gantry']);
+  }
+
+  /** The car being filmed is on its way to space `id`: look along the road after it. */
+  roadAhead(id) {
+    this.shot.from(this.nodes[id], this.nodes);
+  }
+
+  /** The shot asked for: where to look, and from where. */
+  wanted(look, pos) {
+    if (this.filming) this.shot.frame(this.camTarget, look, pos, this.world.camAvoid);
+    else {
+      look.copy(this.camTarget);
+      pos.copy(this.camOffset);
+      if (this.orbit) pos.applyAxisAngle(UP, Math.sin(this._orbitAngle) * 0.25);
+      pos.add(look);
+    }
+    if (this.push) pos.lerp(look, this.push * (1 - Math.exp(-this._held / 5)));
   }
 
   snapCamera() {
-    this._camLook.copy(this.camTarget);
-    this._camPos.copy(this.camTarget).add(this.camOffset);
+    this.wanted(this._look, this._pos);
+    this.rig.snap(this._look, this._pos);
+  }
+
+  /** What stands between the camera and the car it films makes way, once the camera is nearly there. */
+  _keepClear(dt) {
+    if (!this.world.seeThrough) return;
+    const c = this.clear;
+    const goal = this.rig.glide && this.rig.glide.t < this.rig.glide.secs * 0.55 ? 0 : c.goal;
+    c.r += Math.sign(goal - c.r) * Math.min(Math.abs(goal - c.r), dt * 7);
+    if (this.filming) c.at.copy(this.camTarget).setY(this.camTarget.y + c.up);
+    this.world.seeThrough(c.at, c.r);
+  }
+
+  /** What the camera looks at right now (the lens focuses there). */
+  get _camLook() {
+    return this.rig.look;
   }
 
   /** Register a prop that should fade when it sits between the camera and the action. */
@@ -767,17 +848,14 @@ export class Board {
 
   update(dt, t) {
     for (const u of this.updaters) u(dt, t);
-    const k = 1 - Math.exp(-dt * 3);
-    let desired = this.camTarget.clone().add(this.camOffset);
-    if (this.orbit) {
-      this._orbitAngle += dt * this.orbit;
-      const off = this.camOffset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(this._orbitAngle) * 0.25);
-      desired = this.camTarget.clone().add(off);
-    }
-    this._camPos.lerp(desired, k);
-    this._camLook.lerp(this.camTarget, k);
-    this.camera.position.copy(this._camPos);
-    this.camera.lookAt(this._camLook);
+    if (this.orbit) this._orbitAngle += dt * this.orbit;
+    if (!this.rig.glide && !this.rig.cut) this._held += dt;
+    if (this.filming) this.shot.step(dt);
+    this.wanted(this._look, this._pos);
+    this.rig.step(dt, this._look, this._pos);
+    this.camera.position.copy(this.rig.pos);
+    this.camera.lookAt(this.rig.look);
+    this._keepClear(dt);
     this._updateOccluders(dt);
     this._updateShadows();
   }

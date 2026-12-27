@@ -5,6 +5,7 @@
 // mesh holds them all; one light with no falloff lets each burst tint the whole town.
 import * as THREE from 'three';
 import { LOW_FX } from '../../engine.js';
+import { sfx } from '../../sfx.js';
 
 const GRAVITY = 5.5;
 const pickOf = (list) => list[Math.floor(Math.random() * list.length)];
@@ -36,6 +37,14 @@ export class Launcher {
     this.wait = 0.4;
     this.volley = 0;
     this.mode = 'calm';
+    this._heard = 0;
+  }
+  /** One goes off: quietly, far away, and not every one of a volley. */
+  bang() {
+    const now = performance.now();
+    if (now - this._heard < (this.mode === 'finale' ? 900 : 260)) return;
+    this._heard = now;
+    sfx.firework(this.volley > 0 ? 0.75 : this.mode === 'calm' ? 0.45 : 0.3);
   }
   /** 'calm' (now and then), 'party' (often) or 'finale' (the sky full). */
   setMode(mode) {
@@ -169,6 +178,7 @@ export class Show extends Launcher {
   }
 
   burst(r) {
+    this.bang();
     const big = (this.mode === 'finale' ? 1.12 : 1) * this.spread;
     const dens = this.density * (LOW_FX ? 0.6 : 1);
     const sphere = (n, speed, color, life, wide, drag, grav, twinkle = 0, even = 0.12) => {

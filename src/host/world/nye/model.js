@@ -63,8 +63,8 @@ export default class ModelWorld extends TownWorld {
     return super.surface(kind, { ...hooks, key: LAMPLIGHT }, ...more);
   }
   carMaterial(m) {
-    if (m.userData.toy) return townShader(m.clone(), this.uni, craftHooks({ local: true, more: true }), { aux: true, key: 'model|set' });
-    return townShader(m.clone(), this.uni, { key: LAMPLIGHT }, { aux: false, key: 'model|car' });
+    if (m.userData.toy) return townShader(m.clone(), this.uni, craftHooks({ local: true, more: true }), { aux: true, key: 'model|set', solid: true });
+    return townShader(m.clone(), this.uni, { key: LAMPLIGHT }, { aux: false, key: 'model|car', solid: true });
   }
   hooks() {
     return craftHooks();

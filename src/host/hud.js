@@ -288,7 +288,9 @@ export class Hud {
     this.el.bannerSub.textContent = sub;
     this.el.bannerSub.hidden = !sub;
     this.el.banner.hidden = false;
-    this.el.banner.classList.remove('pop');
+    clearTimeout(this._bannerT);
+    this.el.banner.classList.toggle('long', title.length > 19);
+    this.el.banner.classList.remove('pop', 'out');
     void this.el.banner.offsetWidth;
     this.el.banner.classList.add('pop');
   }
@@ -300,7 +302,13 @@ export class Hud {
   }
 
   hideBanner() {
-    this.el.banner.hidden = true;
+    const b = this.el.banner;
+    if (b.hidden || b.classList.contains('out')) return;
+    b.classList.add('out');
+    this._bannerT = setTimeout(() => {
+      b.hidden = true;
+      b.classList.remove('out');
+    }, 180);
   }
 
   toast(html, ms = 2500) {
@@ -548,13 +556,15 @@ export class Hud {
 
   // --- Everyone's moments: reactions (C1), the pit wall (C2), the crowd ----------------------
 
-  /** A phone reaction pops up over the car whose turn it is (or along the bottom edge). */
+  /** A phone reaction pops up next to the car whose turn it is, left and right in turn (or along the bottom edge). */
   reaction(emoji, name, color, pt) {
     const d = document.createElement('div');
     d.className = 'reaction';
     d.style.setProperty('--c', color);
-    const x = pt ? pt.x + (Math.random() - 0.5) * 120 : innerWidth * (0.25 + Math.random() * 0.5);
-    const y = pt ? pt.y : innerHeight - 140;
+    this._reactSide = -(this._reactSide || 1);
+    const x = pt ? pt.x + this._reactSide * innerWidth * (0.075 + Math.random() * 0.06) : innerWidth * (0.25 + Math.random() * 0.5);
+    // below the banner, and clear of the top bar
+    const y = pt ? Math.max(pt.y, innerHeight * 0.45) : innerHeight - 140;
     d.style.left = Math.min(innerWidth - 60, Math.max(60, x)) + 'px';
     d.style.top = Math.max(90, y) + 'px';
     d.innerHTML = `<b>${emoji}</b><span>${esc(name)}</span>`;
@@ -638,7 +648,7 @@ export class Hud {
         else clearInterval(this._pwTick);
       }, 200);
     }
-    if (settled) this._pwT = setTimeout(() => el.classList.remove('show', 'settled'), 4200);
+    if (settled) this._pwT = setTimeout(() => el.classList.remove('show', 'settled'), 2900);
   }
 
   // --- Anna's quiz (B1) -------------------------------------------------------------------------

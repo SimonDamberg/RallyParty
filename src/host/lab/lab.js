@@ -23,7 +23,7 @@ function views(board) {
   const N = board.nodes.length;
   const main = board.nodes.filter((n) => !n.pit);
   const pick = (f) => main[Math.floor(f * main.length) % main.length].id;
-  const follow = (id, close = false) => () => board.follow(board.nodes[id].pos, close);
+  const follow = (id, close = false) => () => board.follow(board.nodes[id].pos, close ? 'close' : 'drive', id);
   return [
     { name: 'overview', setup: () => board.overview(), cars: [], hud: [0, 0, 1, 0.1], weight: 2 },
     { name: 'lobby', setup: () => board.gridView(), cars: [board.startNode], hud: [0, 0, 0.4, 1], weight: 2 },

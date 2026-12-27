@@ -279,9 +279,12 @@ export const sfx = {
   hop: () => tone(520, 0.08, { type: 'triangle', slide: 300, vol: 0.2 }),
   tick: () => tone(900, 0.03, { type: 'square', vol: 0.08 }),
   dice: () => tone(660, 0.12, { type: 'square', slide: 400, vol: 0.2 }),
-  coin: () => {
-    tone(988, 0.07, { type: 'square', vol: 0.15 });
-    tone(1319, 0.2, { type: 'square', vol: 0.15, delay: 0.07 });
+  /** A coin; the k-th of a run of them sounds a little higher. */
+  coin: (k = 0) => {
+    const up = 2 ** (Math.min(12, k) / 12);
+    const vol = k ? 0.11 : 0.15;
+    tone(988 * up, 0.07, { type: 'square', vol });
+    tone(1319 * up, k ? 0.12 : 0.2, { type: 'square', vol, delay: 0.07 });
   },
   lose: () => tone(330, 0.35, { type: 'sawtooth', slide: -200, vol: 0.18 }),
   lucky: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.2, delay: i * 0.08 })),
@@ -385,6 +388,18 @@ export const sfx = {
   beep: (delay = 0) => tone(988, 0.2, { type: 'square', vol: 0.09, delay }),
   winch: () => {
     for (let i = 0; i < 12; i++) tone(260 - i * 6, 0.03, { type: 'square', vol: 0.09, delay: i * 0.07 });
+  },
+  /** A church bell, struck k hard (0..1). */
+  bell: (k = 1) => {
+    for (const [f, vol, dur] of [[98, 0.2, 2.6], [196, 0.22, 2.4], [235, 0.13, 1.9], [294, 0.1, 1.6], [392, 0.12, 1.3], [589, 0.05, 0.8]])
+      tone(f, dur * (0.55 + 0.45 * k), { type: 'sine', vol: vol * (0.45 + 0.55 * k) });
+    noise(0.03, { vol: 0.08 * k, freq: 1800, q: 1 });
+  },
+  /** A firework far off: a thump, then crackling. k: how loud. */
+  firework: (k = 1) => {
+    tone(86 + Math.random() * 30, 0.34, { type: 'sine', slide: -46, vol: 0.2 * k });
+    noise(0.3, { vol: 0.1 * k, freq: 320, q: 0.6, slide: -200 });
+    for (let i = 0; i < 6; i++) noise(0.03, { vol: 0.045 * k, freq: 2600 + Math.random() * 2600, q: 2, delay: 0.16 + i * 0.05 + Math.random() * 0.05 });
   },
   engine: engineHum,
   crowdCheer: () => {

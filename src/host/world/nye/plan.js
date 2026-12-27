@@ -321,8 +321,24 @@ export function makePlan(circuit, { seed = 2027 } = {}) {
     const p = run[i];
     return dTrack(p.x + side.x, p.z + side.z) < dTrack(p.x, p.z) ? 1 : -1;
   };
-  for (const r of outerRuns) along(r, 13, towards(r) * 1.75, (p) => addLamp(p.x, p.z, { by: 'track' }));
-  for (const [x, z] of [[-52, 12], [-46, 16.5], [-25, 16.5], [-19, 9], [19.5, 9], [25, 16.5], [46, 16.5], [52.5, 12.5], [-53.4, 1], [-17.6, -6.4], [17.6, -6.4], [53.4, 1], [-6, -9.5], [8.6, -9.5], [-6.5, 2], [9, 2]]) addLamp(x, z, { by: 'square' });
+  // Cars are filmed from the south, turned a little into the direction of travel (boardCamera.js):
+  // no lamp stands in that line, a few metres in front of a space.
+  const sights = circuit.spaces.map((s, i) => {
+    const a = circuit.curve.getTangentAt(circuit.spaceU[i]).x * -0.28;
+    return { x: s.x, z: s.z, dx: Math.sin(a), dz: Math.cos(a) };
+  });
+  const inSight = (x, z) =>
+    sights.some((s) => {
+      const deep = (x - s.x) * s.dx + (z - s.z) * s.dz;
+      return deep > 1.5 && deep < 9 && Math.abs((x - s.x) * s.dz - (z - s.z) * s.dx) < 1.75;
+    });
+  const aside = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2];
+  for (const r of outerRuns)
+    along(r, 13, towards(r) * 1.75, (p, d) => {
+      const o = aside.find((k) => !inSight(p.x + d.x * k, p.z + d.z * k)) ?? 0;
+      addLamp(p.x + d.x * o, p.z + d.z * o, { by: 'track' });
+    });
+  for (const [x, z] of [[-52, 12], [-46, 16.5], [-25, 16.5], [-19, 9], [19.5, 9], [25, 16.5], [46, 16.5], [52.5, 12.5], [-53.4, 1], [-17.6, -6.4], [17.6, -6.4], [53.4, 1], [-6, -9.5], [8.6, -9.5], [-6.5, 2], [9, 2]]) addLamp(x + (aside.find((k) => !inSight(x + k, z)) ?? 0), z, { by: 'square' });
   for (let x = -124; x <= 124; x += 10.5) {
     addLamp(x, riverZ(x) - RIVER_W / 2 - 1.3, { by: 'quay' });
     if (Math.abs(x) > 30) addLamp(x + 5, riverZ(x + 5) + RIVER_W / 2 + 1.3, { by: 'quay' });

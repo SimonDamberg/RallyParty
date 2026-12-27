@@ -59,7 +59,7 @@ export const turnRules = {
     this.say('trophyTow', { name: last.name }, { pose: 'point' });
     await this.flyTrophy(next);
     // Show who it's for: the trophy and the last car in one shot.
-    board.follow(board.nodes[next].pos.clone().lerp(last.mesh.position, 0.5), true);
+    board.follow(board.nodes[next].pos.clone().lerp(last.mesh.position, 0.5), 'drive');
     last.mesh.userData.cheer(1.2);
     await engine.wait(1.4);
     hud.hideBanner();
@@ -71,7 +71,7 @@ export const turnRules = {
     const from = board.trophy.position.clone();
     const to = board.nodes[nodeId].pos.clone();
     this.camFollow = board.trophy;
-    board.camOffset.set(0, 20, 22);
+    board.follow(from, 'fly');
     sfx.whoosh();
     await engine.tween(secs, (k) => {
       board.trophy.position.lerpVectors(from, to, k);
@@ -79,6 +79,8 @@ export const turnRules = {
     });
     board.placeTrophy(nodeId);
     sfx.thud();
+    this.fx.ring(to, palette.gold[300], 4.4);
+    this.fx.dust(to);
     await engine.wait(0.6);
     this.camFollow = null;
   },
@@ -93,7 +95,7 @@ export const turnRules = {
     if (Math.random() < 0.6) this.say('drs', { name: p.name }, { pose: 'cheer' });
     await engine.wait(0.7);
     hud.hideBanner();
-    this.camFollow = p.mesh;
+    this.fx.stars(p.mesh.position, 10, [palette.space.drs, '#ffffff']);
     await this.movePlayer(p, DRS_SPACES, { dice: false, fast: true });
     await this.landOn(p, { drs: false });
   },
@@ -123,13 +125,12 @@ export const turnRules = {
       hud.banner(`${p.name} throws a tow rope!`, `${target.name} is pulled back 3 spaces`);
       sfx.clunk();
       this.say('itemTow', { name: p.name, other: target.name }, { pose: 'shrug' });
-      this.camFollow = target.mesh;
+      this.film(target, 'drive');
+      await engine.wait(0.8);
       await this.reverse(target, 3);
       target.mesh.userData.sad(1.4);
       this.floatAt(target.mesh.position, '−3 spaces', palette.brand[300]);
       await engine.wait(1);
-      this.camFollow = p.mesh;
-      board.follow(p.mesh.position);
     } else if (it.id === 'magnet') {
       const path = board.trophyNode == null ? null : route(board, p.node, board.trophyNode);
       if (!path?.length) return this.itemFizzle(p, 'The trophy is right here!');
@@ -138,7 +139,6 @@ export const turnRules = {
       hud.banner(`${p.name} switches on the Trophy magnet!`, 'The trophy jumps towards them');
       this.say('itemMagnet', { name: p.name }, { pose: 'point' });
       await this.flyTrophy(dest, { height: 4, secs: 1.4 });
-      board.follow(p.mesh.position);
     } else {
       this.spendItem(p, it);
       p.turbo = true;
@@ -242,9 +242,9 @@ export const turnRules = {
     await hud.wheel({ name: last.name, color: last.color, segments: TWIST_WHEEL.map((s) => s.label), result: k, engine, quote: line('wheel', { name: last.name }) });
     const prize = TWIST_WHEEL[k].id;
     if (prize === 'coins') {
-      this.board.follow(last.mesh.position, true);
-      this.addCoins(last, 10);
-      sfx.coin();
+      this.film(last, 'close');
+      await engine.wait(0.8);
+      this.addCoins(last, 10, true, null, last.mesh.position);
       last.mesh.userData.cheer(1.5);
       hud.banner(`${last.name} wins 10 coins!`, 'From the bonus wheel');
       await engine.wait(1.8);
@@ -252,7 +252,7 @@ export const turnRules = {
       await this.towTrophy(last);
     } else {
       last.turbo = true;
-      this.board.follow(last.mesh.position, true);
+      this.film(last, 'close');
       sfx.rev();
       last.mesh.userData.cheer(1.5);
       hud.banner(`${last.name} gets a Turbo!`, 'An extra die on the next roll');

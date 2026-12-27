@@ -35,8 +35,8 @@ function getShapes() {
 /** A lump of wadding, about 1 across. */
 export const puffGeometry = () => getShapes().wool.clone();
 
-/** One mesh of many, filled anew every frame. */
-function flock(scene, geometry, material, max) {
+/** One mesh of many, filled anew every frame: add(position, quaternion, size, color) each, then done(). */
+export function flock(scene, geometry, material, max) {
   const mesh = new THREE.InstancedMesh(geometry.clone(), material, max);
   mesh.setColorAt(0, new THREE.Color('#fff'));
   mesh.frustumCulled = false;

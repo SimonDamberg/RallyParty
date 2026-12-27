@@ -369,10 +369,24 @@ const COMMON = /* glsl */ `
   uniform vec4 uFlood[2];
   uniform vec3 uFloodColor;
   uniform vec4 uPool; // the middle (x, z) and the reach (x, z) of a lamp over the whole model
+  uniform vec4 uSee; // what is being filmed (xyz), and how far round it the view is kept clear (0: it isn't)
   varying vec3 vWP;
   varying vec3 vWN;
   varying vec4 vAux;
   vec2 fieldUv(vec2 xz) { return (xz - uFieldBox.xy) * uFieldBox.zw; }
+  // a lamp post or a tree between the camera and what it films dissolves (its foot stays standing)
+  bool inTheWay(vec3 p, float up) {
+    if (uSee.w <= 0.0 || up < 0.5) return false;
+    vec3 d = uSee.xyz - cameraPosition;
+    float far = length(d);
+    d /= far;
+    vec3 q = p - cameraPosition;
+    float t = dot(q, d);
+    if (t > far - 1.6) return false;
+    float r = length(q - d * t) * far / (max(t, 0.1) * uSee.w);
+    float gone = (1.0 - smoothstep(0.75, 1.15, r)) * smoothstep(0.5, 1.3, up);
+    return gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  }
   float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   // light the town's lamps throw on a surface at p with normal n
   vec3 lampLight(vec4 A, vec4 B, vec3 n, float up) {
@@ -417,11 +431,12 @@ const COMMON = /* glsl */ `
  * with the per-vertex shade / glow / gloss / kind of the Pen (aux: false for ordinary geometry).
  * hooks (GLSL, all optional): decl, vertex, albedo, rough, normal, key (sun and sky light so far,
  * before the lamps), light (all of it), final, fog.
+ * solid: the things that are filmed themselves (cars, Anna) never dissolve in front of the camera.
  * In scope: vWP, vWN (world position and normal), wn (normalised, facing us), kind, A and B (the fields),
  * up (height above the ground).
  */
-export function townShader(mat, uniforms, hooks = {}, { aux = true, key = '' } = {}) {
-  const id = `town|${key}|${aux}|${Object.values(hooks).join('').length}`;
+export function townShader(mat, uniforms, hooks = {}, { aux = true, key = '', solid = false } = {}) {
+  const id = `town|${key}|${aux}|${solid}|${Object.values(hooks).join('').length}`;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -453,6 +468,7 @@ export function townShader(mat, uniforms, hooks = {}, { aux = true, key = '' } =
         vec4 A = texture2D(uFieldA, fieldUv(vWP.xz));
         vec4 B = texture2D(uFieldB, fieldUv(vWP.xz));
         float up = max(0.0, vWP.y - B.z);
+        ${solid ? '' : 'if (inTheWay(vWP, up)) discard;'}
         ${hooks.albedo || ''}`,
       )
       .replace(
@@ -484,7 +500,7 @@ export function townShader(mat, uniforms, hooks = {}, { aux = true, key = '' } =
   // three's clone() doesn't copy the patch, and the board clones materials of things it fades
   const clone = mat.clone;
   mat.clone = function () {
-    return townShader(clone.call(this), uniforms, hooks, { aux, key });
+    return townShader(clone.call(this), uniforms, hooks, { aux, key, solid });
   };
   return mat;
 }
@@ -504,6 +520,7 @@ export function townUniforms(fields, detail, { lamp = 1, glow = 1.4, wrap = 0.35
     uFlood: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
     uFloodColor: { value: new THREE.Color(floodColor) },
     uPool: { value: new THREE.Vector4(-6, -8, 108, 82) },
+    uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
 }
 

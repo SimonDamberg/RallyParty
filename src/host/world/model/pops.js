@@ -45,7 +45,7 @@ export class Pops extends Launcher {
     }
     b.ball.geometry = this.balls[this.turn++ % this.balls.length];
     b.ball.rotation.set(Math.random() * 6, Math.random() * 6, 0);
-    Object.assign(b, { on: true, t: 0, at, size: this.size[0] + Math.random() * (this.size[1] - this.size[0]), hold: 1.3 + Math.random() * 0.8, spin: Math.random() < 0.5 ? -0.5 : 0.5 });
+    Object.assign(b, { on: true, heard: false, t: 0, at, size: this.size[0] + Math.random() * (this.size[1] - this.size[0]), hold: 1.3 + Math.random() * 0.8, spin: Math.random() < 0.5 ? -0.5 : 0.5 });
     b.ball.visible = b.stick.visible = true;
   }
   update(dt) {
@@ -57,6 +57,10 @@ export class Pops extends Launcher {
     for (const b of this.pool) {
       if (!b.on) continue;
       b.t += dt;
+      if (!b.heard && b.t > RISE + 0.12) {
+        b.heard = true;
+        this.bang();
+      }
       const { x, y, z, y0 } = b.at;
       const shut = b.t - RISE - OPEN - b.hold; // how long ago it began to fold
       const up = shut > FOLD ? 1 - clamp((shut - FOLD) / 0.8) ** 2 : 1 - (1 - clamp(b.t / RISE)) ** 3;

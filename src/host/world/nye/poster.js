@@ -575,7 +575,7 @@ export default class PosterWorld extends TownWorld {
       },
     );
     hooks.final = hooks.final.replace('outgoingLight = c;', 'outgoingLight = c + totalEmissiveRadiance;');
-    return townShader(c, this.uni, hooks, { aux: !!m.userData.toy, key: `posterCar${shiny ? 1 : 0}` });
+    return townShader(c, this.uni, hooks, { aux: !!m.userData.toy, key: `posterCar${shiny ? 1 : 0}`, solid: true });
   }
 
   // ------------------------------------------------------------------------------ the sky
