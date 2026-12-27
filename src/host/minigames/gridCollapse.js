@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { createBodies, bodyInput, makeParticles, makePops, stepBodies, rankBy } from './common.js';
+import { createBodies, bodyInput, makeParticles, makePops, makeShake, phoneLine, stepBodies, rankBy } from './common.js';
+import { clamp } from '../engine.js';
 import { esc } from '../hud.js';
+import { makeLabel } from '../world/car.js';
 import { noise } from '../world/nye/util.js';
 import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 
@@ -11,6 +13,14 @@ const DURATION = 50;
 const WARN_TIME = 1.1;
 const GRAVITY = 24;
 const LAVA = -5;
+const TUNING = {
+  spitCd: 2.3, // s between two rocks from the same driver
+  spitFly: 1.05, // s a rock is in the air
+  spitWarn: 0.55, // s until a slot that was hit drops
+  blast: 2.1, // m
+  kick: 9, // m/s, right next to it
+};
+const MOUTHS = [new THREE.Vector3(-14.2, 0.6, -11.4), new THREE.Vector3(14.8, -0.8, -12)]; // of the volcanoes
 const TONES = ['#625f68', '#7a7680']; // the painted tops, in turns
 const HEAT = ['#ffd23a', '#f0502a'].map((c) => new THREE.Color(c)); // a slot about to go: yellow, then red
 
@@ -86,6 +96,7 @@ const flames = (k) => {
 class GridCollapse {
   constructor(ctx) {
     this.ctx = ctx;
+    this.T = { ...TUNING, ...ctx.tuning };
     const { scene, camera, stage } = makeSet({
       sim: ctx.sim,
       box: [-20.4, 20.4, -17.2, 14.4],
@@ -155,6 +166,125 @@ class GridCollapse {
     this.time = 0;
     this.dropT = 1.5;
     this.eliminated = []; // { id, time }
+    this.rocks = [];
+    this.shake = makeShake();
+    this.home = camera.position.clone();
+    this.line = phoneLine(ctx, (p) => this.view(p));
+    this.stats = { hits: 0, rocks: 0 };
+    if (!ctx.sim) {
+      this.rockGeo = stage.stamp((p, K) => {
+        K.rock(0, 0, { y: -0.45, s: 0.85, color: '#5a4744', seed: 3, snow: false, flat: 0.95 });
+        for (const [x, y, z, r] of [[0.42, 0.2, 0.5, 0.24], [-0.5, 0.05, 0.42, 0.2], [0.1, 0.5, 0.2, 0.22], [0.3, 0.1, -0.6, 0.24], [-0.4, 0.35, -0.3, 0.2]]) K.orb(x, y, z, r, '#ff8a2e', { glow: 0.8 });
+      });
+      this.aimGeo = stage.stamp((p, K) => {
+        K.hoop(0.98, 1.24, 0, '#ffffff', { glow: 0.45, seg: 40 });
+        K.hoop(0, 0.2, 0, '#ffffff', { glow: 0.45, seg: 16 });
+        for (let i = 0; i < 4; i++) p.at(0, 0, 0, i * (Math.PI / 2), () => K.stripe([0.66, 0], [1.6, 0], 0.16, 0.004, '#ffffff', { glow: 0.45 }));
+      });
+      // (ready before the start, out of sight: no shader has to be made when the first one falls)
+      const spare = new THREE.Mesh(this.aimGeo, stage.tint('#ffffff'));
+      spare.visible = false;
+      scene.add(spare);
+    }
+  }
+
+  // ------------------------------------------------------------------ those who are out play the volcano
+  /** Whoever falls in works the volcano from then on: aim with the joystick, and spit rocks at the grid. */
+  haunt(b) {
+    b.ghost = { x: clamp(b.pos.x, -HALF, HALF) * 0.6, z: clamp(b.pos.z, -HALF, HALF) * 0.6, cd: 1.3 };
+    if (!this.ctx.sim) {
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(this.aimGeo, this.stage.tint(b.p.color));
+      const tag = makeLabel(b.p.name, b.p.color, 0.95);
+      tag.position.set(0, 0.2, 2);
+      g.add(ring, tag);
+      g.userData.ring = ring;
+      this.scene.add(g);
+      b.ghost.mesh = g;
+    }
+    this.ctx.setView(b.p, this.view(b.p));
+  }
+
+  stepGhost(b, dt, t) {
+    const g = b.ghost;
+    g.cd = Math.max(0, g.cd - dt);
+    g.x = clamp(g.x + b.input.x * 11 * dt, -HALF, HALF);
+    g.z = clamp(g.z - b.input.y * 11 * dt, -HALF, HALF);
+    if (b.jumpQueued && g.cd <= 0) {
+      g.cd = this.T.spitCd;
+      this.spit(b, g.x, g.z);
+    }
+    b.jumpQueued = false;
+    if (!g.mesh) return;
+    g.mesh.position.set(g.x, 0.12, g.z);
+    // full size when it can spit again
+    g.mesh.userData.ring.scale.setScalar((1 - 0.5 * (g.cd / this.T.spitCd)) * (1 + Math.sin(t * 6) * 0.04));
+    g.mesh.userData.ring.rotation.y = t * 0.8;
+  }
+
+  spit(b, x, z) {
+    const from = MOUTHS[x > 0 ? 1 : 0];
+    const rock = { by: b, x, z, t: 0, from, mesh: null };
+    this.stats.rocks++;
+    this.ctx.sfx.spit();
+    if (!this.ctx.sim) {
+      rock.mesh = new THREE.Mesh(this.rockGeo, this.stage.material);
+      rock.mesh.castShadow = true;
+      rock.mark = new THREE.Mesh(this.aimGeo, b.ghost.mesh.userData.ring.material);
+      rock.mark.position.set(x, 0.1, z);
+      this.scene.add(rock.mesh, rock.mark);
+      this.puffs.emit({ pos: from, vel: { x: 0, y: 5, z: 0 }, spread: 2, color: '#ff8f35', size: 0.9, grow: 1.6, life: 0.7, gravity: 7, count: 10 });
+      this.puffs.emit({ pos: from, vel: { x: 0, y: 3, z: 0 }, spread: 1, color: '#f1e6dc', size: 1.2, grow: 2.2, life: 1.2, count: 5 });
+    }
+    this.rocks.push(rock);
+  }
+
+  stepRocks(dt) {
+    const { T } = this;
+    for (const r of this.rocks) {
+      r.t += dt;
+      const k = Math.min(1, r.t / T.spitFly);
+      if (r.mesh) {
+        r.mesh.position.set(THREE.MathUtils.lerp(r.from.x, r.x, k), THREE.MathUtils.lerp(r.from.y, 0.4, k) + Math.sin(k * Math.PI) * 8, THREE.MathUtils.lerp(r.from.z, r.z, k));
+        r.mesh.rotation.set(r.t * 5, r.t * 3, 0);
+        r.mark.scale.setScalar(1.9 - 0.9 * k);
+        if (Math.random() < dt * 40) this.puffs.emit({ pos: r.mesh.position, spread: 0.4, color: Math.random() < 0.5 ? '#ff9d4a' : '#d9cbbd', size: 0.5, grow: 1.5, life: 0.5 });
+      }
+      if (k === 1) this.land(r);
+    }
+    this.rocks = this.rocks.filter((r) => !r.landed);
+  }
+
+  land(r) {
+    const { sfx, feel } = this.ctx;
+    const { T } = this;
+    r.landed = true;
+    if (r.mesh) this.scene.remove(r.mesh, r.mark);
+    const tile = this.tileAt(r.x, r.z);
+    if (!tile) return this.splash(r.x, r.z, false);
+    tile.t = tile.state === 'warn' ? Math.min(tile.t, T.spitWarn * 0.6) : T.spitWarn;
+    tile.state = 'warn';
+    sfx.thud();
+    sfx.crack(1);
+    this.shake.kick(0.28);
+    this.puffs?.emit({ pos: { x: r.x, y: 0.4, z: r.z }, vel: { x: 0, y: 3.2, z: 0 }, spread: 4, color: '#8a6f66', size: 0.55, life: 0.7, gravity: 9, drag: 1, count: 12 });
+    this.puffs?.emit({ pos: { x: r.x, y: 0.5, z: r.z }, vel: { x: 0, y: 2.4, z: 0 }, spread: 3, color: '#ffb347', size: 0.45, life: 0.6, gravity: 7, count: 8, additive: true });
+    for (const b of this.bodies) {
+      if (!b.alive || b.pos.y < -0.5) continue;
+      const [dx, dz] = [b.pos.x - r.x, b.pos.z - r.z];
+      const d = Math.hypot(dx, dz);
+      if (d > T.blast) continue;
+      const f = T.kick * (1 - (d / T.blast) * 0.55);
+      b.vel.x += (dx / (d || 1)) * f;
+      b.vel.z += (dz / (d || 1)) * f;
+      b.vy = Math.max(b.vy, 5);
+      b.grounded = false;
+      this.stats.hits++;
+      sfx.boing();
+      feel(b.p, 'Hit!', 'bad');
+      feel(r.by.p, 'Bullseye!', 'great');
+      this.pops?.pop('BONK!', { x: b.pos.x, y: 3.2, z: b.pos.z }, r.by.p.color, 1.2);
+    }
   }
 
   showTiles() {
@@ -186,8 +316,10 @@ class GridCollapse {
     if (big) this.puffs?.emit({ pos: { x, y: LAVA + 0.8, z }, vel: { x: 0, y: 8, z: 0 }, spread: 3.4, color: '#ffd35c', size: 0.6, life: 1.3, gravity: 10, drag: 0.5, count: 12, additive: true });
   }
 
-  view() {
-    return { screen: 'mg', controls: 'joystick-jump', name: 'Grid Collapse', hint: 'Stay on the grid!' };
+  view(p) {
+    const base = { screen: 'mg', controls: 'joystick-jump', name: 'Grid Collapse' };
+    if (this.bodies.find((b) => b.p === p)?.ghost) return { ...base, btn: 'SPIT', cool: this.T.spitCd, rev: 'ghost', text: 'You are the volcano now! Aim and spit rocks at them' };
+    return { ...base, text: 'Stay on the grid!' };
   }
 
   input(p, msg) {
@@ -219,12 +351,13 @@ class GridCollapse {
       if (pick.state === 'solid') {
         pick.state = 'warn';
         pick.t = WARN_TIME;
+        this.ctx.sfx.crack(0.35);
       }
     }
   }
 
   play() {
-    const { engine, hud, sfx, players } = this.ctx;
+    const { engine, hud, sfx, players, feel } = this.ctx;
     return new Promise((resolve) => {
       this.off = engine.onUpdate((dt, t) => {
         this.time += dt;
@@ -250,6 +383,7 @@ class GridCollapse {
             at.rotation.z = Math.sin(t * 47 + tile.i) * hot * 0.025;
             if (tile.t <= 0) {
               tile.state = 'falling';
+              sfx.tok(6);
               tile.color.copy(HEAT[1]);
               tile.spin = (Math.random() - 0.5) * 2.4;
               this.puffs?.emit({ pos: { x: at.position.x, y: -0.3, z: at.position.z }, vel: { x: 0, y: 1, z: 0 }, spread: 1.8, color: '#e9dcc8', size: 0.6, grow: 1.7, life: 0.7, count: 4 });
@@ -260,7 +394,10 @@ class GridCollapse {
             at.position.y += tile.vy * dt;
             at.rotation.x += dt * 1.5;
             at.rotation.z += dt * tile.spin;
-            if (before > LAVA && at.position.y <= LAVA) this.splash(at.position.x, at.position.z);
+            if (before > LAVA && at.position.y <= LAVA) {
+              this.splash(at.position.x, at.position.z);
+              sfx.sizzle(0.3);
+            }
             if (at.position.y < -12) {
               tile.state = 'gone';
               at.scale.setScalar(0);
@@ -270,9 +407,16 @@ class GridCollapse {
         this.showTiles();
 
         // Players
-        stepBodies(this.bodies, dt, { speed: 7.5 });
+        for (const { a, b, hard } of stepBodies(this.bodies, dt, { speed: 7.5 })) {
+          sfx.bump(Math.min(1, hard / 12));
+          feel(b.p, '', 'tick');
+          feel(a.p, '', 'tick');
+        }
+        this.stepRocks(dt);
+        this.camera.position.copy(this.home).add(this.shake.offset(dt));
         for (const b of this.bodies) {
           b.mesh.userData.tick(dt, t);
+          if (b.ghost) this.stepGhost(b, dt, t);
           if (!b.alive) continue;
           const under = this.tileAt(b.pos.x, b.pos.z);
           if (b.grounded && b.jumpQueued) {
@@ -300,11 +444,19 @@ class GridCollapse {
             this.pops?.pop('OUT!', { x: b.pos.x, y: -1, z: b.pos.z }, b.p.color, 1.5);
             this.eliminated.push({ id: b.p.id, time: this.time });
             sfx.lose();
-            hud.toast(`${esc(b.p.name)} is out — into the pit!`, 1500);
+            sfx.sizzle(1);
+            this.shake.kick(0.3);
+            feel(b.p, 'Out!', 'out');
+            const left = this.bodies.filter((o) => o.alive).length;
+            if (left > 1) {
+              this.haunt(b);
+              this.shout(left === 2 ? 'Final two!' : `${b.p.name} is out!`);
+            }
           }
         }
 
         const alive = this.bodies.filter((b) => b.alive);
+        for (const b of alive) this.line(b.p, `Stay on the grid! ${alive.length} left`);
         hud.mg(`
           <div class="mg-timer">${Math.ceil(Math.max(0, left))}</div>
           <div class="mg-scores">${players
@@ -317,6 +469,11 @@ class GridCollapse {
         const over = left <= 0 || alive.length === 0 || (players.length > 1 && alive.length <= 1);
         if (over) {
           this.off();
+          this.over = true;
+          this.camera.position.copy(this.home);
+          hud.countdown('');
+          for (const b of this.bodies) if (b.ghost?.mesh) b.ghost.mesh.visible = false;
+          for (const r of this.rocks) if (r.mesh) this.scene.remove(r.mesh, r.mark);
           const entries = this.bodies.map((b) => {
             const e = this.eliminated.find((x) => x.id === b.p.id);
             return {
@@ -337,6 +494,14 @@ class GridCollapse {
     });
   }
 
+  /** A few words in the middle of the screen, for a moment. */
+  shout(words) {
+    const { hud, engine } = this.ctx;
+    hud.countdown(words);
+    const n = (this.shouts = (this.shouts || 0) + 1);
+    engine.wait(1).then(() => n === this.shouts && !this.over && hud.countdown(''));
+  }
+
   dispose() {
     this.off?.();
   }
@@ -344,7 +509,8 @@ class GridCollapse {
 
 /**
  * Stays on solid slots with solid neighbours, near the middle; steps off flashing slots
- * (after a human-ish beat) and hops gaps on the way to a safer slot.
+ * (after a human-ish beat) and hops gaps on the way to a safer slot. Out of the race it aims the
+ * volcano at where somebody is going to be.
  */
 function bot(game, p, skill, rng) {
   let next = 0;
@@ -362,6 +528,18 @@ function bot(game, p, skill, rng) {
       if (t < next) return;
       next = t + 0.1 + (1 - skill) * 0.3 + rng() * 0.06;
       const me = game.bodies.find((b) => b.p === p);
+      if (me?.ghost) {
+        const g = me.ghost;
+        const prey = game.bodies.filter((b) => b.alive).sort((a, b) => Math.hypot(a.pos.x - g.x, a.pos.z - g.z) - Math.hypot(b.pos.x - g.x, b.pos.z - g.z))[0];
+        if (!prey) return;
+        const lead = game.T.spitFly * (0.3 + skill * 0.6);
+        const [dx, dz] = [prey.pos.x + prey.vel.x * lead - g.x + (rng() - 0.5) * (1 - skill) * 3, prey.pos.z + prey.vel.z * lead - g.z + (rng() - 0.5) * (1 - skill) * 3];
+        const d = Math.hypot(dx, dz);
+        const k = Math.min(1, d / 1.6);
+        send({ t: 'joy', x: d ? +((dx / d) * k).toFixed(2) : 0, y: d ? +((-dz / d) * k).toFixed(2) : 0 });
+        if (d < 1.4 && g.cd <= 0 && rng() < 0.5) send({ t: 'btn', b: 'a', down: true });
+        return;
+      }
       if (!me || !me.alive) return;
       const here = game.tiles[Math.min(N - 1, Math.max(0, Math.floor((me.pos.x + HALF) / SIZE))) * N + Math.min(N - 1, Math.max(0, Math.floor((me.pos.z + HALF) / SIZE)))];
       const score = (c) => {
@@ -391,7 +569,7 @@ function bot(game, p, skill, rng) {
 export default {
   id: 'grid-collapse',
   name: 'Grid Collapse',
-  howTo: 'The starting grid is crumbling into a molten pit! Slots flash yellow, then drop away. Keep moving, hop the gaps and nudge rivals over the edge. Last car standing wins.',
+  howTo: 'The starting grid is crumbling into a molten pit! Slots flash yellow, then drop away. Keep moving, hop the gaps and nudge rivals over the edge. Fall in, and you spit rocks from the volcano! Last car standing wins.',
   controlsText: 'Joystick to steer · A to hop',
   create: (ctx) => new GridCollapse(ctx),
   bot,

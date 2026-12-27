@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { rankBy, makeParticles, makeConfetti, makeShake } from './common.js';
+import { rankBy, makeParticles, makeConfetti, makePops, makeShake, phoneLine } from './common.js';
+import { clamp } from '../engine.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
@@ -22,6 +23,9 @@ const LANE = 2.6;
 const TIME_LIMIT = 50;
 const FINISH_GRACE = 10;
 const CRASH_TIME = 1.3;
+const BEHIND = 28; // m behind the leader: out of the picture, so balloons come for the car…
+const DROP = 17; // …and let go of it this far behind the leader, or behind everybody else
+const FLY = 2; // s, that takes
 
 const mix = (a, b, t) => a + (b - a) * t;
 const SHELVES = [
@@ -310,7 +314,8 @@ function buildHill(S, { terrain: ter, zFront, zBack, lanes }) {
 /**
  * Side-on hill climb, everyone in their own lane on the same hill. Hold GAS to climb; in the
  * air GAS tips the nose up and BRAKE tips it down. Land on your roof and you restart a bit
- * further back; fall short of a jump and you're in the mud. First to the summit wins.
+ * further back; fall short of a jump and you're in the mud. Whoever falls so far behind that
+ * the camera would lose them is carried back to the others by balloons. First to the summit wins.
  */
 class HillClimb {
   constructor(ctx) {
@@ -322,6 +327,7 @@ class HillClimb {
     this.zFront = 1.6;
     const { scene, camera, stage } = makeSet({
       fov: 40,
+      wide: 1.45,
       sim: ctx.sim,
       box: [-36, this.terrain.length + 52, this.zBack - 32, this.zFront + 6],
       sun: { size: 25, elev: 42 },
@@ -356,8 +362,24 @@ class HillClimb {
         mesh.remove(label);
         scene.add(label);
       }
-      return { p, type, car, pivot, mesh, label, z: -i * LANE, gas: 0, brake: 0, crashT: 0, finish: null, crashes: 0, pits: 0, stuckT: 0, air: 0, spinAcc: 0, lastA: car.a, fade: 0 };
+      return { p, type, car, pivot, mesh, label, z: -i * LANE, gas: 0, brake: 0, crashT: 0, finish: null, crashes: 0, pits: 0, stuckT: 0, air: 0, spinAcc: 0, lastA: car.a, fade: 0, fly: null, lifts: 0, sunk: new Map() };
     });
+    if (!ctx.sim) {
+      const three = stage.stamp((q, K) => {
+        for (const [x, y, z, r] of [[-0.85, 4.1, 0.15, 0.74], [0.8, 4.3, -0.2, 0.78], [0, 5.25, 0.05, 0.84]]) {
+          K.turned([[0.07, -1.24 * r], [0.03, -1.12 * r], [0.42 * r, -0.86 * r], [0.84 * r, -0.36 * r], [r, 0.12 * r], [0.9 * r, 0.6 * r], [0.52 * r, 0.93 * r], [0, 1.02 * r]].map(([a, b]) => [a, b + y]), '#ffffff', { x, z, seg: 20, gloss: 0.75, crease: 9 });
+          K.rod([x, y - 1.2 * r, z], [x * 0.35, 1, 0], 0.022, '#f6efe2', { seg: 4 });
+        }
+      });
+      for (const r of this.racers) {
+        r.balloons = new THREE.Mesh(three, stage.tint(r.p.color));
+        r.balloons.castShadow = true;
+        r.balloons.visible = false;
+        scene.add(r.balloons);
+      }
+      this.pops = makePops(scene);
+    }
+    this.line = phoneLine(ctx, () => this.view());
     this.fx = makeParticles(scene, { max: 260 });
     this.confetti = makeConfetti(scene);
     this.shake = makeShake();
@@ -370,7 +392,7 @@ class HillClimb {
   }
 
   view() {
-    return { screen: 'mg', controls: 'pedals', name: 'Hill Climb' };
+    return { screen: 'mg', controls: 'pedals', name: 'Hill Climb', text: 'Hold GAS to climb!' };
   }
 
   input(p, msg) {
@@ -386,6 +408,10 @@ class HillClimb {
     for (const r of this.racers) {
       r.pivot.position.set(r.car.x, r.car.y, r.z);
       r.pivot.rotation.z = r.car.a;
+      if (r.fly && r.balloons) {
+        r.balloons.position.set(r.car.x, r.car.y - 0.6, r.z);
+        r.balloons.rotation.z = -r.car.a * 0.6 - 0.12;
+      }
       if (r.label) r.label.position.set(r.car.x, r.car.y + 2.2, r.z);
     }
   }
@@ -393,19 +419,19 @@ class HillClimb {
   placeCamera(k, dt = 0) {
     const live = this.racers.map((r) => r.car.x);
     const lead = Math.max(...live);
-    const tail = Math.max(Math.min(...live), lead - 30);
+    const tail = Math.max(Math.min(...live), lead - BEHIND - 1);
     const fx = (lead + tail) / 2 + 2.5;
     const spread = lead - tail;
     this.cam.x += (fx - this.cam.x) * k;
     const ter = this.terrain;
     const fy = (ter.height(Math.max(0, this.cam.x - 6)) + ter.height(this.cam.x) + ter.height(this.cam.x + 6)) / 3 + 1.2;
     this.cam.y += (fy - this.cam.y) * k;
-    const d = 15 + this.ctx.players.length * 1.6 + spread * 0.42;
+    const d = 14.5 + this.ctx.players.length * 1.6 + spread * 0.5;
     this.cam.d += (d - this.cam.d) * k;
     const o = this.shake.offset(dt);
     const zMid = (this.zFront + this.zBack) / 2;
     this.camera.position.set(this.cam.x - 2 + o.x, this.cam.y + 3.5 + this.cam.d * 0.12 + o.y, zMid + this.cam.d + o.z);
-    this.camera.lookAt(this.cam.x, this.cam.y + 0.6, zMid);
+    this.camera.lookAt(this.cam.x, this.cam.y + 0.6 + this.cam.d * 0.055, zMid);
     this.stage.focus.set(this.cam.x, this.cam.y, zMid);
     this.stage.follow(this.cam.x, this.cam.y, zMid);
     // the painted sky stays far behind, whichever way you drive
@@ -413,18 +439,26 @@ class HillClimb {
   }
 
   play() {
-    const { engine, hud } = this.ctx;
+    const { engine, hud, sfx } = this.ctx;
     this.running = true;
+    this.hum = sfx.engine?.();
     return new Promise((resolve) => {
       this.offPlay = engine.onUpdate((dt) => {
         this.time += dt;
         for (const r of this.racers) this.stepRacer(r, dt);
+        this.lift();
+        const busy = this.racers.filter((r) => r.finish == null && !r.fly && r.crashT <= 0);
+        this.hum?.rev(busy.length ? busy.reduce((s, r) => s + (r.gas ? 0.35 + Math.min(0.65, r.car.speed / 16) : 0.05), 0) / busy.length : 0);
+        const order = this.order();
+        order.forEach((r, i) => this.line(r.p, r.finish != null ? `Summit! P${i + 1} in ${r.finish.toFixed(2)} s` : r.fly ? 'Up, up and away!' : r.crashT > 0 ? 'Crash! Back in a moment…' : `P${i + 1} · ${Math.round(Math.max(0, r.car.x))} m`));
         const left = this.deadline - this.time;
         hud.mg(this.hudHtml(left));
         if (left <= 0 || this.racers.every((r) => r.finish != null)) {
           this.running = false;
           this.offPlay();
+          this.hum?.stop();
           for (const r of this.racers) {
+            if (r.fly) this.letGo(r);
             r.car.gas = r.car.brake = 0;
           }
           const results = rankBy(
@@ -445,9 +479,67 @@ class HillClimb {
     });
   }
 
+  get lead() {
+    return Math.min(this.terrain.length, Math.max(...this.racers.map((r) => r.car.x)));
+  }
+
+  /** Where the balloons let go of a car: near the leader, but never in front of anybody, nor into a jump. */
+  dropAt(r) {
+    const { lead } = this;
+    const others = this.racers.filter((o) => o !== r && !o.fly && o.car.x > lead - BEHIND).map((o) => o.car.x);
+    let x = clamp(Math.min(lead - DROP, ...others.map((o) => o - 3)), lead - BEHIND + 5, lead - 4);
+    for (const p of this.terrain.pits) if (x > p.x0 - 12 && x < p.x1 + 6) x = p.x1 + 7;
+    return x;
+  }
+
+  /** Balloons for whoever is out of the picture. */
+  lift() {
+    for (const r of this.racers) if (r.finish == null && !r.fly && r.crashT <= 0 && this.lead - r.car.x >= BEHIND) this.flyTo(r);
+  }
+
+  flyTo(r, x = null) {
+    const { car } = r;
+    r.fly = { t: 0, x0: car.x, y0: car.y, x1: x ?? this.dropAt(r), follow: x == null };
+    r.lifts++;
+    r.air = r.spinAcc = r.stuckT = 0;
+    this.ctx.sfx.whoosh();
+    this.ctx.feel(r.p, 'Balloons!', 'good');
+    if (r.balloons) r.balloons.visible = true;
+  }
+
+  letGo(r) {
+    const { car, fly } = r;
+    r.fly = null;
+    car.crashed = false;
+    car.place(fly.x1);
+    car.y += 1.5;
+    r.lastA = car.a;
+    this.ctx.sfx.pop();
+    if (!r.balloons) return;
+    r.balloons.visible = false;
+    this.pops.pop('POP!', { x: car.x, y: car.y + 4, z: r.z }, r.p.color, 1.1);
+    this.fx.emit({ pos: { x: car.x, y: car.y + 4.4, z: r.z }, vel: { x: 0, y: 2, z: 0 }, spread: 5, color: r.p.color, size: 0.34, gravity: 9, life: 0.9, count: 16 });
+  }
+
   stepRacer(r, dt) {
-    const { sfx, float } = this.ctx;
+    const { sfx, float, feel } = this.ctx;
     const car = r.car;
+    if (r.fly) {
+      const f = r.fly;
+      f.t += dt;
+      const k = Math.min(1, f.t / FLY);
+      const e = k * k * (3 - 2 * k);
+      if (f.follow) f.x1 = Math.max(f.x1, this.dropAt(r)); // (the others drive on meanwhile)
+      // (never seen coming from further away than the edge of the picture)
+      const x0 = Math.max(f.x0, f.x1 - 24);
+      const over = Math.max(this.terrain.height(mix(x0, f.x1, e)) + 2.6, mix(f.y0, this.terrain.height(f.x1) + 3, e));
+      car.x = mix(x0, f.x1, e);
+      car.y = mix(f.y0, over + Math.sin(k * Math.PI) * 2.6, Math.min(1, k * 4));
+      car.a = Math.sin(f.t * 5) * 0.16;
+      car.vx = car.vy = car.w = 0;
+      if (k === 1) this.letGo(r);
+      return;
+    }
     if (r.finish != null) {
       // roll onto the summit plateau and stop
       car.gas = 0;
@@ -477,12 +569,19 @@ class HillClimb {
       r.air += dt;
       r.spinAcc += wrap(car.a - r.lastA);
     } else {
-      if (wasAir && r.air > 0.9 && !car.crashed) float(new THREE.Vector3(car.x, car.y, r.z), `BIG AIR ${r.air.toFixed(1)}s`, palette.gold[300]);
+      if (wasAir && r.air > 0.9 && !car.crashed) {
+        float(new THREE.Vector3(car.x, car.y, r.z), `BIG AIR ${r.air.toFixed(1)}s`, palette.gold[300]);
+        feel(r.p, 'Big air!', 'great');
+        sfx.ding();
+      }
       if (Math.abs(r.spinAcc) > Math.PI * 1.7 && !car.crashed) {
         float(new THREE.Vector3(car.x, car.y + 0.6, r.z), r.spinAcc > 0 ? 'BACKFLIP!' : 'FRONTFLIP!', palette.gold[400]);
+        feel(r.p, r.spinAcc > 0 ? 'Backflip!' : 'Frontflip!', 'great');
         sfx.lucky();
       }
       if (wasAir && r.air > 0.5) {
+        sfx.bump(Math.min(1, r.air * 0.7));
+        feel(r.p, '', 'tick');
         this.fx.emit({ pos: { x: car.x, y: car.y - 0.4, z: r.z }, vel: { x: car.vx * 0.2, y: 1.5, z: 0 }, spread: 1.4, color: '#f6f2ea', size: 0.9, grow: 2, life: 0.7, count: 6 });
         this.shake.kick(Math.min(0.5, r.air * 0.25));
       }
@@ -498,6 +597,7 @@ class HillClimb {
       r.crashes++;
       r.crashT = CRASH_TIME;
       sfx.crash();
+      feel(r.p, 'Crash!', 'bad');
       this.shake.kick(0.6);
       float(new THREE.Vector3(car.x, car.y, r.z), 'CRASH!', palette.flag.red);
       this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: car.vx * 0.2, y: 3, z: 0 }, spread: 3, color: '#a39a9c', size: 0.7, grow: 1.9, life: 1.1, count: 8 });
@@ -510,8 +610,13 @@ class HillClimb {
     if (pit) {
       r.pits++;
       sfx.splash();
+      feel(r.p, 'Splash!', 'bad');
       float(new THREE.Vector3(car.x, car.y, r.z), 'SPLASH!', '#c9a27a');
       this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: 0, y: 5, z: 0 }, spread: 2.5, color: '#5a4128', size: 0.7, grow: 1.4, life: 1, gravity: 9, count: 22 });
+      const times = (r.sunk.get(pit) || 0) + 1;
+      r.sunk.set(pit, times);
+      // (the same mud twice is funny, a third time is not)
+      if (times > 1) return void this.flyTo(r, pit.x1 + 7);
       car.place(car.respawnX());
       r.fade = 1;
       return;
@@ -532,15 +637,23 @@ class HillClimb {
         if (this.racers.length > 1) this.ctx.hud.toast?.(`<b>${FINISH_GRACE} seconds</b> to reach the summit!`, 2200);
         sfx.whistle?.();
       }
-      sfx.fanfare();
+      const place = this.racers.filter((o) => o !== r && o.finish != null).length;
+      feel(r.p, ['1st!', '2nd!', '3rd!'][place] || `${place + 1}th!`, place ? 'good' : 'great');
+      if (place) sfx.ding();
+      else sfx.fanfare();
       float(new THREE.Vector3(car.x, car.y, r.z), `SUMMIT! ${this.time.toFixed(2)}s`, palette.gold[300]);
       this.confetti.burst({ x: car.x, y: car.y + 2, z: r.z }, [r.p.color, palette.gold[400], palette.ivory], 70);
     }
   }
 
+  /** Who is in front? */
+  order() {
+    return [...this.racers].sort((a, b) => (a.finish ?? 1e9) - (b.finish ?? 1e9) || b.car.x - a.car.x);
+  }
+
   hudHtml(left) {
     const L = this.terrain.length;
-    const order = [...this.racers].sort((a, b) => (a.finish ?? 1e9) - (b.finish ?? 1e9) || b.car.x - a.car.x);
+    const order = this.order();
     return `
       <div class="mg-timer">${Math.ceil(Math.max(0, left))}</div>
       <div class="mg-progress">${this.racers
@@ -550,7 +663,7 @@ class HillClimb {
         .map(
           (r) =>
             `<div class="mg-score" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${
-              r.finish != null ? r.finish.toFixed(2) + 's' : r.crashT > 0 ? 'CRASH' : Math.round(Math.max(0, r.car.x)) + ' m'
+              r.finish != null ? r.finish.toFixed(2) + 's' : r.fly ? 'UP!' : r.crashT > 0 ? 'CRASH' : Math.round(Math.max(0, r.car.x)) + ' m'
             }</b></div>`,
         )
         .join('')}</div>`;
@@ -568,6 +681,7 @@ class HillClimb {
       } else r.mesh.visible = true;
     }
     this.fx.update(dt);
+    this.pops?.update(dt);
     this.confetti.update(dt);
     this.placeCamera(1 - Math.exp(-dt * 3), dt);
   }
@@ -592,6 +706,7 @@ class HillClimb {
 
   dispose() {
     this.ended = true;
+    this.hum?.stop();
     this.offPlay?.();
     this.offAnim?.();
   }
@@ -645,7 +760,7 @@ export default {
   id: 'hill-climb',
   name: 'Hill Climb',
   howTo:
-    'Race up a bumpy hillside in your own lane. Hold GAS to climb, but too much on a steep bit and you’ll flip! In the air, GAS tips your nose up and BRAKE tips it down: land on your wheels. Clear the mud pits. First to the summit wins.',
+    'Race up a bumpy hillside in your own lane. Hold GAS to climb, but too much on a steep bit and you’ll flip! In the air, GAS tips your nose up and BRAKE tips it down: land on your wheels. Clear the mud pits. Too far behind? Balloons bring you back. First to the summit wins.',
   controlsText: 'Hold GAS (right) · BRAKE (left) · tilt in the air',
   create: (ctx) => new HillClimb(ctx),
   bot,

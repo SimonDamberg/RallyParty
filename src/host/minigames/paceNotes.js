@@ -105,7 +105,7 @@ function buildWoods(S) {
       on(side * 11.5, 27, () => K.cottage(0, 0, side > 0 ? -1.1 : 1.1, { w: 5.4, d: 4.4, floors: 1, hue: 1, seed: 61 }));
       on(side * 7.6, 24, () => K.lamp(0, 0, 3.2, 1.1));
       keep.push([side * 11.5, 27, 4.6], [side * 7.6, 24, 1]);
-      p.at(0, 0, at(38), 0, () => K.gateway('STAGE 7', { w: 11, y: 5.2, h: 1.2 }));
+      p.at(0, 0, at(38), 0, () => K.gateway('SPECIAL STAGE', { w: 11, y: 5.2, h: 1.2 }));
       keep.push([5.5, 38, 1], [-5.5, 38, 1]);
     } else if (i === 1) {
       on(-side * 9.4, 13, () => K.tent(0, 0, side > 0 ? 1 : -1, { w: 4.4, d: 3.6 }));
@@ -179,7 +179,7 @@ class PaceNotes {
     this.car.userData.ground = 0; // (it jumps)
     this.car.position.set(0, 0, 0);
     scene.add(this.car);
-    this.carFx = { lean: 0, jump: 0, yaw: 0, brake: 0 };
+    this.carFx = { lean: 0, jump: 0, yaw: 0, brake: 0, spin: 0 };
     camera.position.set(0, 3.4, 7.5);
     camera.lookAt(0, 1.2, -6);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
@@ -262,11 +262,15 @@ class PaceNotes {
         pl.time += pl.roundTime;
         pl.best = this.len;
         this.ctx.sfx.ding();
-      }
+        this.ctx.feel(p, 'Spot on!', 'great');
+      } else this.ctx.sfx.tok(4 - Math.min(5, pl.got * 0.6)); // (higher and higher, whichever note it was)
     } else {
       pl.state = 'miss';
       pl.lives--;
       this.ctx.sfx.buzz();
+      this.ctx.sfx.whoosh();
+      this.ctx.feel(p, pl.lives > 0 ? 'Wrong note!' : 'Out!', pl.lives > 0 ? 'bad' : 'out');
+      if (!this.carFx.spin) this.carFx.spin = 1; // round it goes
       this.ctx.float?.(this.car.position, `${esc(p.name)}: wrong note!`, palette.flag.red);
       if (pl.lives <= 0) {
         pl.state = 'out';
@@ -309,8 +313,9 @@ class PaceNotes {
         await engine.wait(gap);
       }
       this.flash = null;
-      // Everyone repeats it at once
+      // Everyone repeats it at once, from memory: the boards fall over
       this.phase = 'input';
+      for (const s of this.liveSigns || []) s.userData.fall ??= 0;
       this.inputAt = engine.time;
       sfx.whistle();
       hud.countdown('GO!');
@@ -327,6 +332,7 @@ class PaceNotes {
         if (pl.state === 'ok') {
           pl.lives--;
           pl.state = 'miss';
+          this.ctx.feel(pl.p, pl.lives > 0 ? 'Too slow!' : 'Out!', pl.lives > 0 ? 'bad' : 'out');
           if (pl.lives <= 0) {
             pl.state = 'out';
             pl.outRound = this.round;
@@ -395,7 +401,7 @@ class PaceNotes {
       <div class="mg-big"><small>STAGE ${this.round} · ${this.len} NOTES</small>${call ? `<span style="color:${call.color}">${call.icon} ${call.label}</span>` : watch ? 'LISTEN…' : this.phase === 'input' ? 'REPEAT IT!' : '&nbsp;'}</div>
       <div class="mg-scores">${this.players
         .map((pl) => {
-          const dots = this.phase === 'input' || this.phase === 'result' ? `<span class="pn-dots">${Array.from({ length: this.len }, (_, i) => `<i class="${i < pl.got ? 'on' : ''}"></i>`).join('')}</span>` : '';
+          const dots = this.phase === 'input' || this.phase === 'result' ? `<span class="pn-dots ${this.len > 8 ? 'many' : ''}">${Array.from({ length: this.len }, (_, i) => `<i class="${i < pl.got ? 'on' : ''}"></i>`).join('')}</span>` : '';
           const st = pl.state === 'out' ? 'OUT' : pl.state === 'done' ? '✓' : pl.state === 'miss' ? '✕' : '';
           return `<div class="mg-score ${pl.state === 'out' ? 'out' : ''}" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b class="pn-lives">${'♥'.repeat(Math.max(0, pl.lives))}</b>${dots}<b>${st}</b></div>`;
         })
@@ -419,6 +425,10 @@ class PaceNotes {
         const k = Math.min(1, (s.userData.age += dt) / 0.42);
         s.scale.setScalar(1 + 2.4 * (k - 1) ** 3 + 1.4 * (k - 1) ** 2);
         s.rotation.y = (1 - k) * 2.2;
+        if (s.userData.fall != null) {
+          const f = Math.min(1, (s.userData.fall += dt * 2.6));
+          s.rotation.x = -Math.PI * 0.49 * (f < 0.8 ? (f / 0.8) ** 2 : 1 - Math.sin(((f - 0.8) / 0.2) * Math.PI) * 0.06);
+        }
       }
       for (const s of this.liveSigns.filter((x) => x.position.z > 9)) this.scene.remove(s);
       this.liveSigns = this.liveSigns.filter((x) => x.position.z <= 9);
@@ -426,15 +436,18 @@ class PaceNotes {
     fx.jump = Math.max(0, fx.jump - dt * 2.2);
     fx.yaw *= Math.exp(-dt * 3.5);
     fx.brake = Math.max(0, fx.brake - dt * 1.8);
+    fx.spin = Math.max(0, fx.spin - dt * 1.15);
     const c = this.car;
     c.position.y = Math.sin(fx.jump * Math.PI) * 0.9;
     c.rotation.x = -Math.sin(fx.jump * Math.PI * 2) * 0.12 * fx.jump + fx.brake * 0.06;
     c.position.x = -fx.yaw * 1.2 * Math.sin(Math.min(1, Math.abs(fx.yaw)) * Math.PI / 2);
-    c.rotation.y = Math.PI + fx.yaw * 0.5 + (fx.brake > 0.3 ? Math.sin(t * 20) * 0.04 : 0);
+    const round = 1 - fx.spin * fx.spin * (3 - 2 * fx.spin);
+    c.rotation.y = Math.PI + fx.yaw * 0.5 + (fx.brake > 0.3 ? Math.sin(t * 20) * 0.04 : 0) + (fx.spin ? round * Math.PI * 2 : 0);
+    if (fx.spin) c.position.x += Math.sin(round * Math.PI * 2) * 1.1;
     if (this.away != null) c.position.z = -((this.away += dt) ** 2) * 15;
     if (c.userData.state) c.userData.state.moving = this.away != null ? 1 : Math.min(1, v / 9);
     c.userData.tick?.(dt, t);
-    if ((Math.abs(fx.yaw) > 0.3 || fx.brake > 0.3) && Math.random() < dt * 30) this.fx.emit({ pos: { x: c.position.x, y: 0.2, z: 1.2 }, vel: { x: 0, y: 1, z: 3 }, spread: 0.8, color: '#f3ede2', size: 0.6, grow: 2.4, life: 0.8 });
+    if ((Math.abs(fx.yaw) > 0.3 || fx.brake > 0.3 || fx.spin > 0.1) && Math.random() < dt * 30) this.fx.emit({ pos: { x: c.position.x, y: 0.2, z: 1.2 }, vel: { x: 0, y: 1, z: 3 }, spread: 0.8, color: '#f3ede2', size: 0.6, grow: 2.4, life: 0.8 });
     this.confetti.update(dt);
     this.fx.update(dt);
   }

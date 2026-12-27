@@ -65,6 +65,7 @@ function animateVehicle(root, body, kit, player, { label, labelScale }) {
   root.userData.state = state;
   root.userData.wheels = wheels; // [{ spin, r }] for minigames that need the wheel layout
   root.userData.body = body;
+  root.userData.top = top; // how tall it is
   root.userData.twoWheeler = twoWheeler;
   root.userData.tick = (dt, t) => {
     // wheel spin from movement speed

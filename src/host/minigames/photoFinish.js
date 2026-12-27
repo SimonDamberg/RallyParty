@@ -247,17 +247,20 @@ class PhotoFinish {
       this.revealK = 1;
       sfx.ding();
       if (errs.some((x) => x.pl.lastBulls)) sfx.fanfare();
+      for (const { pl } of errs) this.ctx.feel(pl.p, pl.lastBulls ? 'Bullseye!' : pl.lastPts ? `+${pl.lastPts}` : 'Miles off!', pl.lastBulls ? 'great' : pl.lastPts ? 'good' : 'bad');
       this.hud();
       await engine.wait(2.6);
       this.revealK = null;
     }
     this.running = false;
     this.phase = 'end';
+    // Level on points: whoever was closer all in all wins, and the card says so.
+    const level = (pl) => this.players.some((o) => o !== pl && o.points === pl.points);
     const results = rankBy(
       this.players.map((pl) => ({
         id: pl.p.id,
         value: pl.points * 1000 - pl.err * 100,
-        label: `${pl.points} pts${pl.bulls ? ` · ${pl.bulls} bullseye${pl.bulls > 1 ? 's' : ''}` : ''}`,
+        label: `${pl.points} pts${level(pl) ? ` · ${((pl.err / this.qs.length) * 100).toFixed(1)}% off` : pl.bulls ? ` · ${pl.bulls} bullseye${pl.bulls > 1 ? 's' : ''}` : ''}`,
       })),
       true,
     );
@@ -394,12 +397,17 @@ const SETS = {
         const pass = Math.floor(t0 / q.pass);
         const tt = (t0 % q.pass) - 0.2;
         car.visible = pass < 2;
+        const was = car.position.x;
         car.position.x = -35 + tt * v;
+        if (car.visible && was < -14 && car.position.x >= -14 && game.phase === 'watch') game.ctx.sfx.whoosh();
         if (car.userData.state) car.userData.state.moving = 1;
         car.userData.tick?.(dt, t0);
         if (car.visible && Math.abs(car.position.x) < 32 && Math.random() < dt * 40) game.fx.emit({ pos: { x: car.position.x - 1.2, y: 0.2, z: 0 }, vel: { x: -2, y: 0.8, z: 0 }, spread: 0.6, color: '#f4efe8', size: 0.55, grow: 2.2, life: 0.7 });
         // a flash at the line
-        for (const x of [-GAP / 2, GAP / 2]) if (car.visible && (car.position.x - x) * (car.position.x - v * dt - x) < 0) game.fx.emit({ pos: { x, y: 4.8, z: 0.8 }, vel: { x: 0, y: 0.4, z: 0 }, spread: 3, color: '#fff3c8', size: 0.5, grow: 1, life: 0.5, count: 9, additive: true });
+        for (const x of [-GAP / 2, GAP / 2]) if (car.visible && (car.position.x - x) * (car.position.x - v * dt - x) < 0) {
+          game.ctx.sfx.click();
+          game.fx.emit({ pos: { x, y: 4.8, z: 0.8 }, vel: { x: 0, y: 0.4, z: 0 }, spread: 3, color: '#fff3c8', size: 0.5, grow: 1, life: 0.5, count: 9, additive: true });
+        }
       });
     };
   },
@@ -506,9 +514,16 @@ const SETS = {
     place(0);
     q.start = () => {
       let t0 = 0;
+      let clink = 0;
       game.updaters.push((dt) => {
         if (t0 > 5.5) return;
+        // (a clink for the coins that land, not for every one of them)
+        const landed = spots.filter((s) => s.t + 0.5 > t0 && s.t + 0.5 <= t0 + dt).length;
         t0 += dt;
+        if (landed && t0 - clink > 0.07) {
+          clink = t0;
+          game.ctx.sfx.tok(-6 + Math.random() * 3);
+        }
         place(t0);
         if (t0 < 3.6 && Math.random() < dt * 14) game.fx.emit({ pos: { x: (Math.random() - 0.5) * 4, y: 1.4, z: (Math.random() - 0.5) * 3 }, vel: { x: 0, y: 2.4, z: 0 }, spread: 1.6, color: '#ffe08a', size: 0.2, grow: 0.8, life: 0.6, gravity: 5, additive: true });
       });
@@ -767,6 +782,9 @@ const SETS = {
         [gold, ...decoys].forEach((car, i) => {
           const run = i === 0 ? Math.min(t0, q.truth * q.period) : t0;
           const u = ((run / periods[i] + offsets[i]) % 1 + 1) % 1;
+          // every car over the line sounds the same: counting by ear is no help
+          if (u < (car.userData.u ?? 0) && game.phase === 'watch') game.ctx.sfx.tok(2);
+          car.userData.u = u;
           const lane = i === 0 ? 0 : i === 1 ? -0.9 : 0.9;
           const { x, z, dir } = track.at(u, lane);
           car.position.set(x, 0.05, z);

@@ -52,6 +52,8 @@ function scoresOn(strip) {
 }
 
 const HOP = 420; // ms: a number in the standings hops when it changes
+const BUMP = 360; // ms: a score on a minigame's strip that changes jumps…
+const CALM = 700; // …unless it has been changing all along, as a speed or a distance does
 
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
 export class Hud {
@@ -416,9 +418,22 @@ export class Hud {
     const { mg } = this.el;
     const before = scoresOn(mg);
     mg.innerHTML = html;
-    // A score that changed gives a little jump,
-    const now = scoresOn(mg);
-    for (const [name, { el, text }] of now) if (before.has(name) && before.get(name).text !== text) el.classList.add('bump');
+    // A score that changed gives a little jump (the strip is new every time: it carries on where it was),
+    const t = performance.now();
+    const news = (this._mgNews ||= new Map());
+    for (const [name, { el, text }] of scoresOn(mg)) {
+      if (!before.has(name)) news.delete(name);
+      const n = news.get(name) || { changed: -1e6, bumped: -1e6 };
+      if (before.has(name) && before.get(name).text !== text) {
+        if (t - n.changed > CALM) n.bumped = t;
+        n.changed = t;
+        news.set(name, n);
+      }
+      if (t - n.bumped < BUMP) {
+        el.classList.add('bump');
+        el.style.animationDelay = `${Math.round(n.bumped - t)}ms`;
+      }
+    }
     // and the clock ticks down the last five seconds, whichever game it is.
     const clock = mg.querySelector('.mg-timer');
     const left = clock && /^\s*(?:LAST CALL\s*)?(\d+)\s*$/i.exec(clock.textContent);

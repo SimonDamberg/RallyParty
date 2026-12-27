@@ -83,6 +83,23 @@ export class SetKit extends ModelKit {
     this.p.ink(color, o);
     star(this.p, R, r, d);
   }
+  /** A paper crown, as at a party: gold card with five points, a bead on each and a band round the foot. */
+  crown({ R = 0.5, h = 0.52, n = 5, color = this.C.gold, bead = this.C.brand } = {}) {
+    const p = this.p;
+    const gold = { kind: KIND.metal, gloss: 0.8, glow: 0.25 };
+    const edge = (u) => h * (0.46 + 0.54 * Math.abs(1 - 2 * ((u * n) % 1)));
+    const wall = (r) => (u, v) => {
+      const a = u * TAU;
+      return [Math.cos(a) * (r + v * 0.06), v * edge(u), Math.sin(a) * (r + v * 0.06)];
+    };
+    p.ink(color, gold).sheet(n * 6, [0, 1], wall(R), { closed: true });
+    p.sheet(n * 6, [0, 1], wall(R - 0.035), { closed: true, flip: true });
+    this.turned([[R - 0.03, 0], [R + 0.045, 0], [R + 0.055, 0.05], [R + 0.05, 0.12], [R - 0.02, 0.13]], bead, { seg: 30, gloss: 0.4 });
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      this.orb(Math.cos(a) * (R + 0.05), h + 0.03, Math.sin(a) * (R + 0.05), 0.075, bead, { gloss: 0.7, seg: 8 });
+    }
+  }
   /** A shape cut out of a sheet t thick, lying down with its underside at y: [[x, z], ...]. */
   cut(line, y, t, color, { edge = CARD, kind = KIND.print, edgeKind = 0, gloss = 0, glow = 0, foot = 0.7, uv = null, bottom = false } = {}) {
     const p = this.p;

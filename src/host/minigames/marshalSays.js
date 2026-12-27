@@ -22,6 +22,7 @@ const IDS = FLAGS.map((f) => f.id);
 const NAME = Object.fromEntries(FLAGS.map((f) => [f.id, f.name.toUpperCase()]));
 const SLOT = 3.3;
 const MAX_CALLS = 26;
+const DECOY = 0.45; // s between two flags from somebody who is out
 
 const RAILS = -13.6; // the railway behind the marshal's tower
 
@@ -134,7 +135,7 @@ function buildCrossing(S, n) {
  * Simon Says with race flags. The marshal waves a flag: if the board says MARSHAL SAYS,
  * raise the same flag on your phone before the beep. If it doesn't, keep your hands still.
  * Later calls: two flags at once, "anything but…", shuffled buttons, and the slowest flag
- * is out. Last driver still racing wins.
+ * is out. Whoever is out waves wrong flags to fool the rest. Last driver still racing wins.
  */
 class MarshalSays {
   constructor(ctx) {
@@ -242,10 +243,10 @@ class MarshalSays {
       controls: 'flags',
       name: 'Marshal Says',
       call: c ? c.k : 0,
-      open: this.open && d.alive,
+      open: this.open,
       order: c?.order || IDS,
-      state: d.alive ? 'in' : 'out',
-      text: d.alive ? '' : 'Black flag! You’re out',
+      state: d.alive ? 'in' : 'decoy',
+      text: d.alive ? '' : 'Out! Now wave wrong flags to fool the rest',
       ...extra,
     };
   }
@@ -258,7 +259,16 @@ class MarshalSays {
   input(p, msg) {
     if (msg.t !== 'flag' || !this.open) return;
     const d = this.drivers.find((x) => x.p === p);
-    if (!d || !d.alive || msg.call !== this.call.k || !IDS.includes(msg.flag) || d.taps.length >= 3) return;
+    if (!d || !IDS.includes(msg.flag)) return;
+    if (!d.alive) {
+      if (this.ctx.engine.time < (d.decoyAt || 0)) return;
+      d.decoyAt = this.ctx.engine.time + DECOY;
+      d.decoy = msg.flag;
+      this.showFlag(d, msg.flag);
+      d.pop = 1;
+      return void this.ctx.sfx.pop();
+    }
+    if (msg.call !== this.call.k || d.taps.length >= 3) return;
     d.taps.push({ flag: msg.flag, t: this.ctx.engine.time - this.openedAt });
     this.showFlag(d, msg.flag);
     d.pop = 1;
@@ -334,6 +344,7 @@ class MarshalSays {
       for (const d of this.drivers) {
         d.taps = [];
         d.verdict = '';
+        d.decoy = null;
         d.flag.visible = !d.alive;
       }
       // The marshal raises the flag(s); the board lights only for MARSHAL SAYS calls.
@@ -372,7 +383,11 @@ class MarshalSays {
           v.d.rtN++;
         }
         v.d.verdict = v.ok ? '✓' : '';
+        if (v.ok) this.ctx.feel(v.d.p, v.rt != null ? `${v.rt.toFixed(2)} s` : c.kind === 'trick' ? 'Phew!' : 'Lucky!', 'good');
+        else if (!out.includes(v)) this.ctx.feel(v.d.p, 'Oops!', 'bad');
       }
+      // (the black flag is up again)
+      for (const d of this.drivers) if (!d.alive && d.decoy) this.showFlag(d, 'black');
       for (const v of out) {
         const d = v.d;
         d.alive = false;
@@ -380,17 +395,19 @@ class MarshalSays {
         d.outRt = v.rt ?? c.window;
         this.causes[v.cause]++;
         this.showFlag(d, 'black');
+        d.pop = 1;
         d.mesh.userData.sad(3);
+        this.ctx.feel(d.p, 'Black flag!', 'out');
         this.ctx.float(d.mesh.position, v.cause === 'trick' ? 'Didn’t say!' : v.cause === 'slow' ? 'Too slow!' : v.cause === 'late' ? 'Missed it!' : 'Wrong flag!', palette.flag.red);
       }
       if (out.length) {
         sfx.lose();
-        hud.countdown(out.length === 1 ? 'OUT!' : `${out.length} OUT!`);
+        hud.countdown(out.length === 1 ? `${out[0].d.p.name} is out!` : `${out.length} drivers out!`);
       } else if (c.kind === 'trick') {
         sfx.ding();
         hud.countdown('NICE!');
       }
-      for (const d of this.drivers) this.ctx.setView(d.p, this.phoneView(d, d.alive ? { text: c.kind === 'trick' ? 'Phew — the marshal didn’t say!' : 'Good flag!' } : {}));
+      for (const d of this.drivers) this.ctx.setView(d.p, this.phoneView(d, d.alive ? { text: note.startsWith('Everyone') ? 'Everyone got that wrong. Lucky!' : c.kind === 'trick' ? 'Phew! The marshal didn’t say' : 'Good flag!' } : {}));
       this.marshal.lower();
       this.setBoard(false);
       this.hud(note ? `<div class="mg-note">${note}</div>` : '');
@@ -565,16 +582,29 @@ function bot(game, p, skill, rng) {
   const gauss = () => Math.sqrt(-2 * Math.log(rng() + 1e-9)) * Math.cos(2 * Math.PI * rng());
   let seen = 0;
   let plan = [];
+  let fool = 0;
   return {
     step(dt, t, view, send) {
       const c = game.call;
       const d = game.drivers.find((x) => x.p === p);
-      if (!d.alive) return;
+      if (!d.alive) {
+        // out: a wrong flag or two in every call
+        if (!c || !game.open || t < fool) return;
+        if (c.k !== seen) {
+          seen = c.k;
+          fool = t + 0.1 + rng() * 0.5;
+          return;
+        }
+        fool = t + 0.5 + rng() * 0.9;
+        const wrong = IDS.filter((f) => !c.flags.includes(f));
+        return void send({ t: 'flag', flag: wrong[Math.floor(rng() * wrong.length)], call: seen });
+      }
       if (c && game.open && c.k !== seen) {
         seen = c.k;
         const shuffled = c.k >= 6;
         const rt = () => Math.max(0.22, 0.42 + (1 - skill) * 0.34 + (shuffled ? 0.12 : 0) + gauss() * 0.09);
-        const err = 0.02 + (1 - skill) * 0.07 + (shuffled ? 0.03 : 0);
+        const fooled = game.drivers.filter((x) => !x.alive).length * 0.012 * (1.4 - skill);
+        const err = 0.02 + (1 - skill) * 0.07 + (shuffled ? 0.03 : 0) + fooled;
         const other = (not) => IDS.filter((f) => !not.includes(f))[Math.floor(rng() * (IDS.length - not.length))];
         const at = t + rt();
         plan = [];
@@ -604,7 +634,7 @@ export default {
   name: 'Marshal Says',
   ownStart: false,
   howTo:
-    'Raise the flag the marshal waves, before the beep, but only when the board says MARSHAL SAYS. If it doesn’t, don’t touch anything! Later it gets sneaky: two flags at once, "anything but…", shuffled buttons, and the slowest flag is out. Last driver standing wins.',
+    'Raise the flag the marshal waves, before the beep, but only when the board says MARSHAL SAYS. If it doesn’t, don’t touch anything! Later it gets sneaky: two flags at once, "anything but…", shuffled buttons, and the slowest flag is out. If you’re out, wave wrong flags to fool the others! Last driver standing wins.',
   controlsText: 'Tap the matching flag on your phone',
   create: (ctx) => new MarshalSays(ctx),
   bot,

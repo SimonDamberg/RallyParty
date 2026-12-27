@@ -1,10 +1,16 @@
 import * as THREE from 'three';
-import { createBodies, bodyInput, stepBodies, circleSpawns, makeParticles, makePops, rankBy, scoreHud } from './common.js';
+import { createBodies, bodyInput, stepBodies, circleSpawns, makeCrown, makeParticles, makePops, makeShake, phoneLine, rankBy, scoreHud } from './common.js';
 import { icons } from '../../shared/carSvg.js';
 import { CARD, KIND, CRAFT, face, makeSet } from '../world/model/stage.js';
 
 const DURATION = 30;
 const RADIUS = 13;
+const TUNING = {
+  rush: 9, // for the last seconds it pours
+  spill: [5, 8, 11], // a knock harder than this (m/s) costs 1, 2, 3 coins
+  crown: 2, // more, for whoever wears the crown
+  mercy: 1.3, // s before the same car can lose coins again
+};
 
 /** The town square on a round wooden board, out on the model maker's table. */
 function buildSquare(S) {
@@ -32,9 +38,8 @@ function buildSquare(S) {
   K.hoop(4.42, 4.56, 0.05, CARD);
   K.hoop(8.62, 8.76, 0.05, CARD);
   K.hoop(12.3, 12.52, 0.05, CARD);
-  K.hoop(0, 0.9, 0.048, C.brand, { seg: 40 });
-  K.hoop(0.9, 1.04, 0.05, C.gold, { seg: 40 });
-  p.at(0, 0.052, 0, { rx: -Math.PI / 2 }, () => K.star(C.gold, { R: 0.62, d: 0.05, kind: KIND.metal, gloss: 0.6 }));
+  K.hoop(0, 0.5, 0.05, CARD, { seg: 40 });
+  K.hoop(0.78, 0.94, 0.05, CARD, { seg: 40 });
   K.blockRing(RADIUS + 0.42, { w: 0.78, h: 0.24, n: 56 });
 
   // round about: the market, the big tree and everyone who came to watch
@@ -90,6 +95,7 @@ function drawCoin(K, p, { rim, body, mark }) {
 class CoinScramble {
   constructor(ctx) {
     this.ctx = ctx;
+    this.T = { ...TUNING, ...ctx.tuning };
     const { scene, camera, stage } = makeSet({
       wide: 1.25,
       sim: ctx.sim,
@@ -117,22 +123,26 @@ class CoinScramble {
       this.pops = makePops(scene);
     }
 
-    this.bodies = createBodies(ctx, scene, circleSpawns(ctx.players.length, 4));
+    this.crown = makeCrown(stage, { sim: ctx.sim });
+    this.shake = makeShake();
+    this.home = camera.position.clone();
+    this.line = phoneLine(ctx, () => this.view());
+    this.bodies = createBodies(ctx, scene, circleSpawns(ctx.players.length, 8.4));
     this.coins = [];
     this.time = 0;
     this.spawnT = 0;
   }
 
   view() {
-    return { screen: 'mg', controls: 'joystick', name: 'Coin Scramble', hint: 'Grab the coins!' };
+    return { screen: 'mg', controls: 'joystick', name: 'Coin Scramble', text: 'Grab the coins!' };
   }
 
   input(p, msg) {
     bodyInput(this.bodies.find((b) => b.p === p), msg);
   }
 
-  spawnCoin() {
-    const big = Math.random() < 0.12;
+  spawnCoin(rush) {
+    const big = Math.random() < (rush ? 0.24 : 0.12);
     const mesh = new THREE.Mesh(big ? this.bigGeo : this.coinGeo, this.stage.material);
     mesh.castShadow = true;
     const r = Math.sqrt(Math.random()) * (RADIUS - 1);
@@ -146,21 +156,73 @@ class CoinScramble {
     this.coins.push({ mesh, mark, size: big ? 1.6 : 1, value: big ? 3 : 1, vy: 0, life: 9, landed: false });
   }
 
+  /** A hard knock shakes some of the coins out of a car: up for grabs. */
+  spill(b, hard, by) {
+    const { sfx, feel } = this.ctx;
+    let n = this.T.spill.filter((v) => hard > v).length;
+    if (!n || !b.score || b.mercy > 0) return;
+    if (b === this.leader) n += this.T.crown;
+    n = Math.min(b.score, n);
+    b.mercy = this.T.mercy;
+    b.streak = 0;
+    b.score -= n;
+    const away = Math.atan2(b.pos.z - by.pos.z, b.pos.x - by.pos.x);
+    for (let i = 0; i < n; i++) {
+      const mesh = new THREE.Mesh(this.coinGeo, this.stage.material);
+      mesh.castShadow = true;
+      mesh.position.set(b.pos.x, 1.7, b.pos.z);
+      mesh.rotation.x = Math.PI / 2;
+      this.scene.add(mesh);
+      const a = away + (i - (n - 1) / 2) * 0.75 + (Math.random() - 0.5) * 0.4;
+      const v = 3.6 + Math.random() * 1.6;
+      this.coins.push({ mesh, size: 1, value: 1, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 9, life: 6, landed: false, hot: 0.55 });
+    }
+    sfx.jingle(n + 2);
+    feel(b.p, `−${n}`, 'bad');
+    feel(by.p, '', 'good');
+    this.pops?.pop(`−${n}`, { x: b.pos.x, y: 3.2, z: b.pos.z }, '#ff6a78', 1.25);
+    this.shake.kick(0.1 + n * 0.05);
+    b.mesh.userData.sad(0.7);
+  }
+
+  /** What is left when the whistle goes disappears with a glitter. */
+  sweep() {
+    for (const c of this.coins) {
+      this.sparks?.emit({ pos: c.mesh.position, vel: { x: 0, y: 1.6, z: 0 }, spread: 1.6, color: '#ffd35c', size: 0.3, life: 0.5, gravity: 4, drag: 1, count: 3, additive: true });
+      this.scene.remove(c.mesh, ...(c.mark ? [c.mark] : []));
+    }
+    this.coins = [];
+  }
+
   play() {
-    const { engine, hud, sfx, players } = this.ctx;
+    const { engine, hud, sfx, players, feel } = this.ctx;
     return new Promise((resolve) => {
       this.off = engine.onUpdate((dt, t) => {
         this.time += dt;
         const left = DURATION - this.time;
-        // spawn faster as time runs out
-        this.spawnT -= dt;
-        if (left > 0 && this.spawnT <= 0) {
-          this.spawnCoin();
-          if (players.length > 3) this.spawnCoin();
-          this.spawnT = 0.45 - (this.time / DURATION) * 0.2;
+        const rush = left < this.T.rush;
+        if (rush && !this.rushing) {
+          this.rushing = true;
+          hud.countdown('GOLD RUSH!');
+          sfx.lucky();
+          engine.wait(0.9).then(() => hud.countdown(''));
         }
-        stepBodies(this.bodies, dt, { speed: 9 });
+        // spawn faster as time runs out, and in the end it pours
+        this.spawnT -= dt;
+        if (left > 0.8 && this.spawnT <= 0) {
+          this.spawnCoin(rush);
+          if (players.length > 3 || rush) this.spawnCoin(rush);
+          this.spawnT = rush ? 0.17 : 0.45 - (this.time / DURATION) * 0.2;
+        }
+        for (const { a, b, hard, even } of stepBodies(this.bodies, dt, { speed: 9 })) {
+          sfx.bump(Math.min(1, hard / 14));
+          this.sparks?.emit({ pos: { x: (a.pos.x + b.pos.x) / 2, y: 0.8, z: (a.pos.z + b.pos.z) / 2 }, spread: 3, color: '#fff3d0', size: 0.26, life: 0.35, gravity: 6, drag: 2, count: 5 });
+          this.spill(b, hard, a);
+          if (even) this.spill(a, hard, b);
+        }
         for (const b of this.bodies) {
+          b.mercy = Math.max(0, (b.mercy || 0) - dt);
+          b.lull = (b.lull || 0) + dt; // since its last coin
           const d = Math.hypot(b.pos.x, b.pos.z);
           if (d > RADIUS - 0.9) {
             b.pos.x *= (RADIUS - 0.9) / d;
@@ -170,17 +232,27 @@ class CoinScramble {
         }
         for (const c of this.coins) {
           const m = c.mesh;
+          if (c.hot > 0) c.hot -= dt; // (one that has just been knocked out of a car)
           if (!c.landed) {
             c.vy -= 25 * dt;
             m.position.y += c.vy * dt;
+            if (c.vx != null) {
+              m.position.x += c.vx * dt;
+              m.position.z += c.vz * dt;
+              const d = Math.hypot(m.position.x, m.position.z);
+              if (d > RADIUS - 1) {
+                m.position.x *= (RADIUS - 1) / d;
+                m.position.z *= (RADIUS - 1) / d;
+              }
+            }
             if (m.position.y <= 0.6) {
               m.position.y = 0.6;
               c.landed = true;
               c.hop = 1;
-              c.mark.visible = false;
+              if (c.mark) c.mark.visible = false;
             }
             // the ring closes in as the coin comes down
-            c.mark.scale.setScalar(c.size * (1 + m.position.y * 0.055));
+            c.mark?.scale.setScalar(c.size * (1 + m.position.y * 0.055));
           } else {
             c.life -= dt;
             // a little bounce as it lands
@@ -189,12 +261,16 @@ class CoinScramble {
             if (c.life < 1) m.scale.setScalar(Math.max(0.01, c.life));
           }
           m.rotation.z += dt * 4;
-          if (m.position.y < 2) {
+          if (m.position.y < 2 && !(c.hot > 0)) {
             for (const b of this.bodies) {
               if (Math.hypot(b.pos.x - m.position.x, b.pos.z - m.position.z) < 1.3) {
                 b.score += c.value;
                 c.life = -1;
-                sfx.coin();
+                // several in a row climb the scale
+                b.streak = b.lull < 1.3 ? (b.streak || 0) + 1 : 0;
+                b.lull = 0;
+                sfx.coin(b.streak);
+                feel(b.p, c.value > 1 ? `+${c.value}` : '', c.value > 1 ? 'great' : 'tick');
                 this.sparks?.emit({ pos: m.position, vel: { x: 0, y: 3.4, z: 0 }, spread: 2.4, color: c.value > 1 ? '#ff8a93' : '#ffd35c', size: 0.42, life: 0.6, gravity: 9, drag: 1, count: c.value > 1 ? 12 : 6, additive: true });
                 this.pops?.pop(`+${c.value}`, { x: b.pos.x, y: 3, z: b.pos.z }, c.value > 1 ? '#ff8a93' : '#ffd35c', c.value > 1 ? 1.35 : 1);
                 break;
@@ -204,22 +280,43 @@ class CoinScramble {
         }
         this.coins = this.coins.filter((c) => {
           if (c.life > 0) return true;
-          this.scene.remove(c.mesh, c.mark);
+          this.scene.remove(c.mesh, ...(c.mark ? [c.mark] : []));
           return false;
         });
+        // the crown goes to whoever is alone in the lead
+        const top = Math.max(...this.bodies.map((b) => b.score));
+        const tops = this.bodies.filter((b) => b.score === top);
+        if (top >= 3 && tops.length === 1 && tops[0] !== this.leader) {
+          const first = !this.leader;
+          [this.leader] = tops;
+          this.crown.give(this.leader.mesh);
+          sfx.ding();
+          if (!first) this.pops?.pop('In the lead!', { x: this.leader.pos.x, y: 4.4, z: this.leader.pos.z }, this.leader.p.color, 0.9);
+          feel(this.leader.p, 'You lead!', 'good');
+        }
+        this.crown.update(dt, t);
         this.sparks?.update(dt);
         this.pops?.update(dt);
+        this.camera.position.copy(this.home).add(this.shake.offset(dt));
+        for (const b of this.bodies) {
+          const place = this.bodies.filter((o) => o.score > b.score).length;
+          this.line(b.p, `${b.score} ${b.score === 1 ? 'coin' : 'coins'}${b.score ? ` · P${place + 1}` : ''}`);
+        }
         hud.mg(scoreHud(players, Object.fromEntries(this.bodies.map((b) => [b.p.id, b.score])), left, ' ' + icons.coin));
         if (left <= 0) {
           this.off();
+          this.camera.position.copy(this.home);
+          this.sweep();
+          this.crown.give(null);
           for (const b of this.bodies) b.mesh.userData.state.moving = 0;
-          const results = rankBy(this.bodies.map((b) => ({ id: b.p.id, value: b.score, label: `${b.score} coins` })));
+          const results = rankBy(this.bodies.map((b) => ({ id: b.p.id, value: b.score, label: `${b.score} ${b.score === 1 ? 'coin' : 'coins'}` })));
           for (const r of results) {
             const b = this.bodies.find((x) => x.p.id === r.id);
             r.place === 0 ? b.mesh.userData.cheer(5) : b.mesh.userData.sad(5);
           }
           this.off = engine.onUpdate((dt2, t2) => {
             this.bodies.forEach((b) => b.mesh.userData.tick(dt2, t2));
+            this.crown.update(dt2, t2);
             this.sparks?.update(dt2);
             this.pops?.update(dt2);
           });
@@ -234,10 +331,11 @@ class CoinScramble {
   }
 }
 
-/** Heads for the best coin nearby (value over distance), re-thinking a few times a second. */
+/** Heads for the best coin nearby (value over distance), or for a rich rival, re-thinking a few times a second. */
 function bot(game, p, skill, rng) {
   let next = 0;
   let aimErr = 0;
+  let calm = 2 + rng() * 3; // no ramming before this
   return {
     step(dt, t, view, send) {
       if (t < next) return;
@@ -257,6 +355,17 @@ function bot(game, p, skill, rng) {
           best = m;
         }
       }
+      if (t > calm)
+        for (const o of game.bodies) {
+          const d = Math.hypot(o.pos.x - me.pos.x, o.pos.z - me.pos.z);
+          if (o === me || o.mercy > 0 || o.score < 3 || d > 5) continue;
+          if (d < 2.1) calm = t + 2.5 + rng() * 3;
+          const score = (o === game.leader ? 1.15 : 0.7) / (1.5 + d);
+          if (score > bestScore) {
+            bestScore = score;
+            best = o.pos;
+          }
+        }
       const tx = best ? best.x : 0;
       const tz = best ? best.z : 0;
       const dx = tx - me.pos.x;
@@ -274,7 +383,7 @@ function bot(game, p, skill, rng) {
 export default {
   id: 'coin-scramble',
   name: 'Coin Scramble',
-  howTo: 'Coins are raining onto the skidpad! Drive around and grab as many as you can in 30 seconds. Burgundy coins are worth 3. Ram your rivals to shove them off the line.',
+  howTo: 'It is raining coins! Grab as many as you can in 30 seconds: burgundy ones are worth 3. Ram your rivals to shake coins out of them, most of all whoever wears the crown. At the end comes a gold rush!',
   controlsText: 'Joystick to steer',
   create: (ctx) => new CoinScramble(ctx),
   bot,

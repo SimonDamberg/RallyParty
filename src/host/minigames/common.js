@@ -67,8 +67,11 @@ export function bodyInput(body, msg) {
 /**
  * Horizontal movement + soft collisions between cars.
  * Joystick up (y > 0) moves "into" the screen (-Z) since cameras look from +Z.
+ * Returns the knocks worth hearing: [{ a, b, hard, even }], a the car that drove into b (even: both
+ * did), hard in m/s. A pair that keeps touching counts once.
  */
 export function stepBodies(bodies, dt, { speed = 7, radius = 0.9, bump = 6 } = {}) {
+  const hits = [];
   for (const b of bodies) {
     if (!b.alive) continue;
     const tx = b.input.x * speed;
@@ -101,6 +104,12 @@ export function stepBodies(bodies, dt, { speed = 7, radius = 0.9, bump = 6 } = {
         b.pos.z += nz * push;
         // knockback: the faster one shoves the other
         const rel = (a.vel.x - b.vel.x) * nx + (a.vel.z - b.vel.z) * nz;
+        a.near ||= new Map();
+        if (rel > 3 && !(a.near.get(b) > 0)) {
+          const [ka, kb] = [a.vel.x * nx + a.vel.z * nz, -(b.vel.x * nx + b.vel.z * nz)];
+          hits.push({ a: ka >= kb ? a : b, b: ka >= kb ? b : a, hard: rel, even: Math.min(ka, kb) > 0.6 * Math.max(ka, kb) });
+        }
+        a.near.set(b, 0.45);
         if (rel > 0) {
           const impulse = rel * 0.5 + bump * 0.2;
           a.vel.x -= nx * impulse;
@@ -111,6 +120,65 @@ export function stepBodies(bodies, dt, { speed = 7, radius = 0.9, bump = 6 } = {
       }
     }
   }
+  for (const b of bodies) if (b.near) for (const [o, t] of b.near) b.near.set(o, t - dt);
+  return hits;
+}
+
+/**
+ * The leader's paper crown, over a car's name tag. give(car) hands it on (null: nobody has it), and
+ * it flies there. True when it has a new owner.
+ */
+export function makeCrown(stage, { s = 1, sim = false } = {}) {
+  let on = null;
+  let k = 1;
+  const mesh = sim ? null : new THREE.Mesh(stage.stamp((p, K) => K.crown({ R: 0.62, h: 0.62 })), stage.material);
+  const from = new THREE.Vector3();
+  const seat = new THREE.Vector3();
+  const find = (car) => {
+    const tag = car.userData.label;
+    car.getWorldPosition(seat);
+    seat.y += ((tag?.position.y ?? 2.4) + (tag?.scale.y ?? 0.6) * 0.62) * car.scale.y;
+    return seat;
+  };
+  if (mesh) {
+    mesh.castShadow = true;
+    mesh.visible = false;
+    stage.scene.add(mesh);
+  }
+  return {
+    mesh,
+    get on() {
+      return on;
+    },
+    give(car) {
+      if (car === on) return false;
+      if (mesh && car) from.copy(on ? mesh.position : find(car).clone().add(new THREE.Vector3(0, 9, 0)));
+      on = car;
+      k = 0;
+      return !!car;
+    },
+    update(dt, t) {
+      if (!mesh) return;
+      mesh.visible = !!on;
+      if (!on) return;
+      k = Math.min(1, k + dt / 0.55);
+      const e = k * k * (3 - 2 * k);
+      mesh.position.lerpVectors(from, find(on), e);
+      mesh.position.y += Math.sin(k * Math.PI) * 2.2 + Math.sin(t * 3.2) * 0.07;
+      mesh.rotation.y = t * 1.1 + (1 - e) * 9;
+      mesh.scale.setScalar(s * (1 + Math.sin(k * Math.PI) * 0.7));
+    },
+  };
+}
+
+/** The line of text on a driver's phone while a game runs: sent only when it says something new. */
+export function phoneLine(ctx, view) {
+  const last = new Map();
+  return (p, text) => {
+    if (last.get(p) === text) return;
+    last.set(p, text);
+    ctx.setView(p, { ...view(p), text });
+  };
 }
 
 export function circleSpawns(n, r) {

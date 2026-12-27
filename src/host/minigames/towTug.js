@@ -35,6 +35,7 @@ const SOLO_PTS = 3;
 const TEAM_PTS = 1;
 
 const CREW_COLOR = '#e9e2da';
+const HAUL = 1.9; // m: how far past the line the winners drag the others
 
 /** Bumper-to-bumper length of a car mesh along x (labels and sprites ignored). */
 function carLength(obj) {
@@ -332,7 +333,7 @@ class TowTug {
     const d = back(this.camera.aspect || 16 / 9);
     const low = Math.max(0, d - back(16 / 9)) * 0.3; // (a narrow screen: more sky, less table)
     this.camera.position.set(cx + o.x, 3.2 + d * 0.16 + o.y, d + o.z);
-    this.camera.lookAt(cx, 0.6 + low, -0.6);
+    this.camera.lookAt(cx, 1.7 + low, -0.6);
     this.stage.focus.set(cx, 0.8, 0);
   }
 
@@ -342,7 +343,10 @@ class TowTug {
     const truckCol = this.solo.p.color;
     const crewCol = this.duel ? this.team[0].p.color : CREW_COLOR;
     this.sideColors = { crew: crewCol, truck: truckCol };
-    const ink = (hex) => (new THREE.Color(hex).getHSL({}).l > 0.62 ? palette.carbon[900] : '#fff');
+    const ink = (hex) => {
+      const { r, g, b } = new THREE.Color(hex); // (linear: this is how light it looks)
+      return 0.21 * r + 0.72 * g + 0.07 * b > 0.36 ? palette.carbon[900] : '#fff';
+    };
     for (const [key, col, text] of [
       ['CREW', crewCol, this.duel ? this.team[0].p.name.toUpperCase() : 'CREW'],
       ['TRUCK', truckCol, 'TRUCK'],
@@ -396,6 +400,7 @@ class TowTug {
         pl.winches++;
         this.stats.winches++;
         this.ctx.sfx.rev?.();
+        this.ctx.sfx.winch();
         this.shake.kick(0.35);
         this.ctx.float(new THREE.Vector3(this.duel && pl !== this.solo ? -4 : 6.2, 3, 0), 'WINCH!', palette.gold[300]);
         this.ctx.setView(p, this.phoneView(pl));
@@ -421,6 +426,9 @@ class TowTug {
       this.phase = 'pull';
       this.pullAt = engine.time;
       this.syncAll();
+      this.hum = sfx.engine?.();
+      this.beat = 0;
+      this.roar = false;
       let lastSync = 0;
       let lastLeader = 0;
       const off = engine.onUpdate((dt) => this.stepPull(dt));
@@ -429,7 +437,10 @@ class TowTug {
         if (engine.time - this.pullAt > 0.7) hud.countdown('');
         const lead = Math.sign(this.x);
         if (lead && lead !== lastLeader) {
-          if (lastLeader) this.stats.flips++;
+          if (lastLeader) {
+            this.stats.flips++;
+            sfx.gasp();
+          }
           lastLeader = lead;
         }
         if (engine.time - lastSync > 0.25) {
@@ -439,6 +450,7 @@ class TowTug {
         this.hud();
       }
       off();
+      this.hum?.stop();
       // Who won the round?
       this.phase = 'result';
       const soloWon = this.x >= this.T.win || (Math.abs(this.x) < this.T.win && this.x > 0.25);
@@ -467,11 +479,19 @@ class TowTug {
       }
       for (const pl of this.players) {
         const mine = pl === this.solo ? soloWon : teamWon;
+        if (soloWon || teamWon) this.ctx.feel(pl.p, mine ? `+${this.duel || pl === this.solo ? SOLO_PTS : TEAM_PTS}` : 'Dragged off!', mine ? 'great' : 'bad');
         pl.lastText = soloWon || teamWon ? (mine ? 'You won the round!' : 'Pulled over the line!') : 'Dead heat!';
+      }
+      // and off they go, over the line and further
+      this.haul = soloWon ? this.T.win + HAUL : teamWon ? -this.T.win - HAUL : null;
+      if (this.haul != null) {
+        this.shake.kick(0.5);
+        sfx.whoosh();
       }
       this.syncAll();
       this.hud();
       await engine.wait(1.7);
+      this.haul = null;
       hud.countdown('');
     }
     this.running = false;
@@ -496,7 +516,10 @@ class TowTug {
       pl.pend = 0;
       if (this.duel || pl === this.solo) {
         if (pl.winchT > 0) pl.winchT = Math.max(0, pl.winchT - dt);
-        else pl.charge = Math.min(1, pl.charge + dt / T.winchCharge);
+        else if (pl.charge < 1) {
+          pl.charge = Math.min(1, pl.charge + dt / T.winchCharge);
+          if (pl.charge >= 1) this.ctx.feel(pl.p, 'Winch ready!', 'good');
+        }
       }
     }
     // The truck's engine does part of the work, so the driver's taps matter a bit less
@@ -508,6 +531,19 @@ class TowTug {
     this.v += (target - this.v) * Math.min(1, dt * 3);
     this.x += this.v * dt;
     this.effort = { solo: fSolo, team: fTeam };
+    // the sound of it: an engine that labours, and everybody heaving in time, faster the harder they pull
+    const { sfx } = this.ctx;
+    const pull = Math.min(1, (fSolo + fTeam) / 26);
+    this.hum?.rev(this.solo.winchT > 0 ? 1 : pull * 0.7);
+    if ((this.beat += dt * (1.1 + pull * 1.7)) > 1) {
+      this.beat -= 1;
+      sfx.tok(7 - pull * 3);
+    }
+    // the crowd sees it coming
+    if (!this.roar && Math.abs(this.x) > T.win * 0.72) {
+      this.roar = true;
+      sfx.crowdCheer();
+    }
   }
 
   hud() {
@@ -526,6 +562,7 @@ class TowTug {
   }
 
   animate(dt, t) {
+    if (this.haul != null) this.x += (this.haul - this.x) * (1 - Math.exp(-dt * 5));
     const x = this.x;
     this.rig.position.x = x;
     this.frameCamera(x, this.shake.offset(dt));
@@ -572,6 +609,7 @@ class TowTug {
 
   dispose() {
     this.offAnim?.();
+    this.hum?.stop();
   }
 }
 

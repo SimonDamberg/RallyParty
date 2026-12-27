@@ -6,11 +6,13 @@
 export const VEHICLE_PHYS = {
   // front/rear: [x, wheel radius]; com: centre of mass above the ground point; hull: points
   // that hit the ground (bumpers, sills); roof: points that end the run if they touch down.
-  f1: { front: [1.0, 0.27], rear: [-0.85, 0.32], com: [0.05, 0.4], power: 0.72, grip: 0.95, inertia: 1.0, hull: [[-1.36, 0.14], [1.85, 0.12], [0.4, 0.12]], roof: [[-0.2, 1.0], [-1.1, 0.85], [1.2, 0.55]] },
-  van: { front: [0.98, 0.33], rear: [-1.0, 0.33], com: [0, 0.82], power: 1.15, grip: 1.0, inertia: 1.35, lean: 10, hull: [[-1.65, 0.3], [1.66, 0.3], [0, 0.2]], roof: [[-1.5, 1.85], [1.4, 1.75], [0, 1.9]] },
-  estate: { front: [0.84, 0.2], rear: [-0.84, 0.2], com: [0, 0.5], power: 1.0, grip: 1.0, inertia: 1.1, hull: [[-1.58, 0.22], [1.44, 0.22], [0, 0.12]], roof: [[-1.2, 1.02], [0.6, 1.02], [-0.3, 1.05]] },
-  bike: { front: [0.62, 0.35], rear: [-0.83, 0.35], com: [-0.1, 0.62], power: 1.24, vMin: 5, grip: 1.08, inertia: 1.05, lean: 22, hull: [[-1.18, 0.35], [0.97, 0.4], [0, 0.3]], roof: [[-0.3, 1.8], [0.1, 1.6]] },
-  scooter: { front: [0.55, 0.18], rear: [-0.51, 0.18], com: [0, 0.55], power: 1.42, vMin: 5.5, grip: 1.1, inertia: 1.1, lean: 30, hull: [[-0.72, 0.15], [0.69, 0.2], [0, 0.1]], roof: [[0, 2.05], [-0.1, 1.7]] },
+  // power, lean and com are set so that all five need the same time, and flip as often, with
+  // the same driver: which one you drive is a matter of taste.
+  f1: { front: [1.0, 0.27], rear: [-0.85, 0.32], com: [0.05, 0.65], power: 1.02, grip: 0.95, inertia: 1.0, lean: 3.5, hull: [[-1.36, 0.14], [1.85, 0.12], [0.4, 0.12]], roof: [[-0.2, 1.0], [-1.1, 0.85], [1.2, 0.55]] },
+  van: { front: [0.98, 0.33], rear: [-1.0, 0.33], com: [0, 0.673], power: 0.83, grip: 1.0, inertia: 1.35, lean: 7.2, hull: [[-1.65, 0.3], [1.66, 0.3], [0, 0.2]], roof: [[-1.5, 1.85], [1.4, 1.75], [0, 1.9]] },
+  estate: { front: [0.84, 0.2], rear: [-0.84, 0.2], com: [0, 0.537], power: 1.0, grip: 1.0, inertia: 1.1, lean: 7, hull: [[-1.58, 0.22], [1.44, 0.22], [0, 0.12]], roof: [[-1.2, 1.02], [0.6, 1.02], [-0.3, 1.05]] },
+  bike: { front: [0.62, 0.35], rear: [-0.83, 0.35], com: [-0.1, 0.524], power: 1.6, vMin: 5, grip: 1.08, inertia: 1.05, lean: 51, hull: [[-1.18, 0.35], [0.97, 0.4], [0, 0.3]], roof: [[-0.3, 1.8], [0.1, 1.6]] },
+  scooter: { front: [0.55, 0.18], rear: [-0.51, 0.18], com: [0, 0.297], power: 1.24, vMin: 5.5, grip: 1.1, inertia: 1.1, lean: 73, hull: [[-0.72, 0.15], [0.69, 0.2], [0, 0.1]], roof: [[0, 2.05], [-0.1, 1.7]] },
 };
 
 const G = 9.81;

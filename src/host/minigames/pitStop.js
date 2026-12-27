@@ -422,6 +422,11 @@ class PitStop {
     this.sync(crew);
   }
 
+  /** A word on the phones of the whole crew. */
+  tell(crew, word, tone) {
+    for (const p of crew.members) this.ctx.feel(p, word, tone);
+  }
+
   fumble(crew, p) {
     crew.lock = this.T.fumble;
     crew.bad = true;
@@ -429,6 +434,7 @@ class PitStop {
     this.stats.fumbles++;
     this.ctx.sfx.buzz();
     this.ctx.float(crew.mesh.position, 'FUMBLE!', palette.flag.red);
+    this.ctx.feel(p, 'Fumble!', 'bad');
     this.sync(crew);
   }
 
@@ -443,6 +449,7 @@ class PitStop {
       crew.buzz++;
       sfx.buzz();
       float(crew.mesh.position, `UNSAFE RELEASE! ${this.T.unsafeHold}s hold`, palette.flag.red);
+      this.tell(crew, 'Too early!', 'bad');
       this.sync(crew);
       return;
     }
@@ -465,6 +472,7 @@ class PitStop {
     this.fx.emit({ pos: { x: crew.x0 - 1.2, y: 0.25, z: 0 }, vel: { x: -3.4, y: 1.2, z: 0 }, spread: 1.1, color: '#f0eae0', size: 0.6, grow: 2.4, life: 0.8, count: 10 });
     sfx.boost();
     float(crew.mesh.position, place === 0 ? `FASTEST STOP! ${st.toFixed(2)}s` : `${st.toFixed(2)}s`, place === 0 ? palette.gold[300] : palette.ivory);
+    this.tell(crew, place === 0 ? 'Fastest stop!' : `P${place + 1}`, place === 0 ? 'great' : 'good');
     if (place === 0) {
       // the rest get a short grace period to finish their stop
       this.heatEnd = Math.min(this.heatEnd ?? 1e9, this.time + this.T.grace);
@@ -491,6 +499,7 @@ class PitStop {
         crew.lapT = LEAVE;
         crew.stopTimes.push(null);
         float(crew.mesh.position, 'Too slow!', palette.flag.red);
+        this.tell(crew, 'Too slow!', 'bad');
       }
       crew.hold = 0;
       crew.holder = null;

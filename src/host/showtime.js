@@ -60,6 +60,47 @@ function meet(cars, all, camera) {
   return ways;
 }
 
+/** A paper crown for a winner's car, that lands on the highest part of it: drop(t), t seconds from when it is let go. */
+function crownFor(stage, car) {
+  const { body, top, twoWheeler } = car.userData;
+  if (!body || top == null) return null;
+  stage.crownGeo ||= stage.stamp((p, K) => K.crown());
+  const crown = new THREE.Mesh(stage.crownGeo, stage.material);
+  crown.castShadow = true;
+  crown.visible = false;
+  // where the car is that high
+  car.updateMatrixWorld(true);
+  m.copy(body.matrixWorld).invert();
+  const at = new THREE.Vector2();
+  let n = 0;
+  body.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const P = o.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).applyMatrix4(m);
+      if (v.y < top - 0.1) continue;
+      at.x += v.x;
+      at.y += v.z;
+      n++;
+    }
+  });
+  if (n) at.divideScalar(n);
+  const s = twoWheeler ? 0.62 : 0.95;
+  crown.position.set(at.x, top, at.y);
+  body.add(crown);
+  return {
+    drop(t) {
+      crown.visible = t > 0;
+      const hop = t - 0.34;
+      const y = hop < 0 ? (1 - (clamp(t, 0, 1) / 0.34) ** 2) * 2.6 : Math.abs(Math.sin(hop * 10)) * Math.exp(-hop * 6) * 0.45;
+      const flat = hop < 0 ? 0 : Math.exp(-hop * 9) * 0.35;
+      crown.position.y = top - 0.05 + y;
+      crown.rotation.y = 0.4 + (hop < 0 ? hop * 9 : hop * 0.5);
+      crown.scale.set(s * (1 + flat * 0.6), s * (1 - flat), s * (1 + flat * 0.6));
+    },
+  };
+}
+
 export const showtime = {
   /**
    * Change the scene behind the curtain. sign: what is sewn on it and who pulls it (see curtain.js), and
@@ -85,7 +126,7 @@ export const showtime = {
     return made;
   },
 
-  /** Something happened to this driver: their phone buzzes and flashes a word. tone: good, great, bad, out or win. */
+  /** Something happened to this driver: their phone buzzes and flashes a word. tone: good, great, bad, out or win; tick: only a tiny buzz. */
   feel(p, word = '', tone = 'good') {
     if (p.bot || !p.connected) return;
     p.ch.send({ t: 'feel', word, tone });
@@ -189,6 +230,9 @@ export const showtime = {
       };
     }
 
+    const crowns = stage ? cars.map((car) => crownFor(stage, car)).filter(Boolean) : [];
+    let crownT = view.come || ways.length ? -1.2 : -0.75;
+
     // They cheer, and the others watch. A car that has to come from somewhere cheers when it gets there.
     const drive = view.come || (ways.length ? (k) => ways.forEach(({ car, to, way }) => car.position.copy(to).addScaledVector(way, (1 - k) ** 2)) : null);
     let came = 0;
@@ -231,6 +275,12 @@ export const showtime = {
         own.run = false;
       }
       for (const tag of tags) tag.visible = false;
+      if (crowns.length) {
+        const down = crownT < 0.34;
+        crownT += dt;
+        for (const c of crowns) c.drop(crownT);
+        if (down && crownT >= 0.34) sfx.ding();
+      }
       shot(dt);
       mg.party?.update(dt);
       if ((next -= dt) <= 0 && bursts < 5) {

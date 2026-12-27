@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rankBy, makeConfetti, makeParticles } from './common.js';
 import { createCar } from '../world/car.js';
+import { clamp } from '../engine.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
@@ -28,6 +29,8 @@ const HEX = Object.fromEntries(LIVERY_PAINTS.map((p) => [p.id, p.hex]));
 const SLOTS = 5;
 const STRIPE_GAP = 2.1;
 const SLOT = 3.3;
+const [START, FLAG] = [-2, -6.3]; // the cars drive from here to the panel as their guesses get closer
+const SHOWN = 4; // rows on a driver's card on the big screen (the last ones)
 
 /** A letter in a white roundel, like the numbers on the cars. */
 const roundel = (letter) => (g, w, h) => {
@@ -65,7 +68,7 @@ export function mark(guess, secret) {
  * The model maker's own bench: a green cutting mat to stand on, a pegboard full of tools behind,
  * and on the shelves the seven paints, the threads and tapes, and some houses not yet on any map.
  */
-function buildWorkshop(S) {
+function buildWorkshop(S, n) {
   const { pen: p, kit: K, C } = S;
   S.table(-0.3, 80);
   // the cutting mat
@@ -186,14 +189,20 @@ function buildWorkshop(S) {
   K.tape(18.8, 0, 1.6, '#1e5bff', { s: 1.2 });
   K.clothesPeg(-18.8, 0, 3.4, 0.7);
   for (const [x, z, a] of [[-12.2, -8.2, 0.3], [-11.4, -6.9, 1.2], [12, -8.8, 0.8]]) K.block(1.5, 0.7, 0.9, C.woodLight, { x, z, ry: a, kind: KIND.wood, bevel: 0.04 });
-  for (const s of [-1, 1]) K.crowd(s * 9, -6.6, { n: 4, spread: 1.3, fx: -s * 0.7, fz: -0.5, wave: 0 });
+  for (const s of [-1, 1]) K.crowd(s * Math.max(9, (n * SLOT) / 2 + 1.6), -6.6, { n: 4, spread: 1.3, fx: -s * 0.7, fz: -0.5, wave: 0 });
+  // how close is everyone? A lane of tape for each, up to a chequered line in front of the panel
+  const W = (n * SLOT) / 2;
+  K.chequers(-W, W, FLAG - 1.7, FLAG - 0.9, { size: 0.4 });
+  for (let i = 0; i <= n; i++) K.stripe([-W + i * SLOT, START + 2], [-W + i * SLOT, FLAG - 0.9], 0.09, 0.012, CARD);
 }
 
 const pegs = (m) => `<span class="pegs">${m.map((x) => `<i class="${x}"></i>`).join('')}</span>`;
 
 /**
  * Crack the mystery livery: five stripes from seven paints, no paint used twice. Everyone
- * guesses at once on their phone and gets word-game marks per stripe. First to crack it wins. The first to crack it starts a short last call for everyone else.
+ * guesses at once on their phone and gets word-game marks per stripe. The better a guess, the
+ * closer that car drives to the panel, and a blind rattles when somebody has its stripe right.
+ * First to crack it wins, and starts a short last call for everyone else.
  */
 class LiveryCode {
   constructor(ctx) {
@@ -205,7 +214,7 @@ class LiveryCode {
     this.deadline = this.T.timeLimit;
     this.firstSolve = null;
     this.lastCallSolves = 0;
-    this.players = ctx.players.map((p) => ({ p, rows: [], solved: null, done: false, best: 0, bestAt: 0 }));
+    this.players = ctx.players.map((p) => ({ p, rows: [], solved: null, done: false, best: 0, bestAt: 0, typing: 0, hits: new Set() }));
     const { scene, camera, stage } = makeSet({
       sim: ctx.sim,
       box: [-27, 27, -13, 15],
@@ -217,7 +226,7 @@ class LiveryCode {
     this.camera = camera;
     this.stage = stage;
     if (!ctx.sim) {
-      buildWorkshop(stage);
+      buildWorkshop(stage, ctx.players.length);
       stage.finish();
       this.buildPanel();
     }
@@ -226,14 +235,14 @@ class LiveryCode {
     const n = ctx.players.length;
     this.cars = this.players.map((pl, i) => {
       const mesh = createCar(pl.p, { label: true, labelScale: 1.15 });
-      mesh.position.set((i - (n - 1) / 2) * SLOT, 0, -1);
+      mesh.position.set((i - (n - 1) / 2) * SLOT, 0, START);
       mesh.rotation.y = Math.PI;
       scene.add(mesh);
       return mesh;
     });
     // Framed so the mystery panel sits clear below the timer and the cars above the boards
-    camera.position.set(0, 7.4, 18.8);
-    camera.lookAt(0, 3.5, -4);
+    camera.position.set(0, 10.6, 18.8);
+    camera.lookAt(0, 3.4, -4.6);
     this.offAnim = ctx.engine.onUpdate((dt, t) => this.animate(dt, t));
   }
 
@@ -308,13 +317,20 @@ class LiveryCode {
       letter.position.set(x, 0, 0.07);
       panel.add(letter);
       this.stripes.push({ paint, letter });
-      this.blinds.push({ sheet, bar, roller, open: 0, target: 0, H });
+      this.blinds.push({ sheet, bar, roller, x, open: 0, target: 0, H, rattle: 0 });
     }
     this.panel = panel;
   }
 
   /** Roll a blind up: what is left of it hangs from the roller. */
-  roll(b, dt) {
+  roll(b, dt, t) {
+    if (b.rattle > 0) {
+      b.rattle = Math.max(0, b.rattle - dt * 1.4);
+      const k = Math.sin(t * 46) * b.rattle ** 2;
+      b.sheet.rotation.z = k * 0.03;
+      b.bar.rotation.z = k * 0.09;
+      b.bar.position.x = b.x + k * 0.07;
+    }
     if (b.open === b.target) return;
     b.open = b.target - b.open < 0.004 ? b.target : b.open + (b.target - b.open) * Math.min(1, dt * 6);
     const left = Math.max(0.02, 1 - b.open);
@@ -361,22 +377,38 @@ class LiveryCode {
   }
 
   input(p, msg) {
-    if (msg.t !== 'guess' || !this.running) return;
+    if (!this.running) return;
     const pl = this.players.find((x) => x.p === p);
-    if (!pl || pl.done || !Array.isArray(msg.g) || msg.g.length !== SLOTS || !msg.g.every((g) => IDS.includes(g))) return;
+    if (!pl || pl.done) return;
+    if (msg.t === 'draft') {
+      // (how many paints they have picked, not which)
+      const n = clamp(Math.round(Number(msg.n)) || 0, 0, SLOTS);
+      if (n > pl.typing) this.ctx.sfx.tok(5 - n * 0.7);
+      pl.typing = n;
+      return;
+    }
+    if (msg.t !== 'guess' || !Array.isArray(msg.g) || msg.g.length !== SLOTS || !msg.g.every((g) => IDS.includes(g))) return;
     const m = mark(msg.g, this.secret);
     pl.rows.push({ g: [...msg.g], m });
+    pl.typing = 0;
     const score = m.reduce((a, x) => a + (x === 'hit' ? 2 : x === 'near' ? 1 : 0), 0);
     if (score > pl.best) {
       pl.best = score;
       pl.bestAt = this.time;
     }
     const car = this.cars[this.players.indexOf(pl)];
-    const { sfx, float } = this.ctx;
+    const { sfx, float, feel } = this.ctx;
+    // the blind of a stripe that is right for the first time
+    const fresh = m.map((x, i) => (x === 'hit' && !pl.hits.has(i) ? i : -1)).filter((i) => i >= 0);
+    for (const i of fresh) {
+      pl.hits.add(i);
+      if (this.blinds) this.blinds[i].rattle = 1;
+    }
     if (m.every((x) => x === 'hit')) {
       pl.solved = this.time;
       pl.done = true;
       sfx.fanfare();
+      feel(p, 'Cracked it!', 'win');
       float(car.position, `CRACKED IT in ${pl.rows.length}!`, palette.gold[300]);
       car.userData.cheer?.(3);
       this.confetti.burst(car.position.clone().setY(2.2), this.secret.map((id) => HEX[id]), 60);
@@ -385,11 +417,20 @@ class LiveryCode {
         this.deadline = Math.min(this.deadline, this.time + this.T.lastCall);
         this.ctx.hud.toast?.(`<b>${esc(p.name)}</b> cracked it! <b>${this.T.lastCall}s</b> last call for everyone else`, 2600);
         sfx.whistle();
-        for (const o of this.players) if (o !== pl) this.ctx.setView(o.p, this.phoneView(o));
+        for (const o of this.players)
+          if (o !== pl) {
+            this.ctx.setView(o.p, this.phoneView(o));
+            if (!o.done) feel(o.p, 'Last call!', 'bad');
+          }
       } else this.lastCallSolves++;
     } else {
-      if (pl.rows.length >= this.T.maxRows) pl.done = true;
-      sfx.click();
+      if (pl.rows.length >= this.T.maxRows) {
+        pl.done = true;
+        feel(p, 'Out of tries!', 'out');
+      }
+      if (fresh.length) sfx.rattle();
+      else sfx.clunk();
+      if (score === pl.best && pl.bestAt === this.time) sfx.rev();
       float(car.position, pegs(m), '#fff');
     }
     this.ctx.setView(p, this.phoneView(pl));
@@ -446,6 +487,8 @@ class LiveryCode {
   hud(revealed = false) {
     const left = Math.max(0, this.deadline - this.time);
     const last = this.firstSolve != null && this.running;
+    const row = (inner, cls = '') => `<div class="lv-mini ${cls}">${inner}</div>`;
+    const dots = (on) => `<span class="pegs">${Array.from({ length: SLOTS }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</span>`;
     // (one line only: right below it hangs the sign over the mystery livery)
     this.ctx.hud.mg(`
       <div class="mg-timer ${last ? 'last-call' : ''}">${revealed ? 'REVEAL' : `${last ? 'LAST CALL ' : ''}${Math.ceil(left)}`}</div>
@@ -453,16 +496,25 @@ class LiveryCode {
         .map(
           (pl) => `<div class="lv-card ${pl.solved != null ? 'solved' : pl.done ? 'out' : ''}" style="--c:${pl.p.color}">
             <div class="lv-name">${esc(pl.p.name)}${pl.solved != null ? ` <b>✓ ${pl.rows.length}</b>` : ''}</div>
-            ${pl.rows.map((r) => `<div class="lv-mini">${pegs(r.m)}</div>`).join('')}
-            ${pl.done ? '' : `<div class="lv-mini typing"><span class="pegs">${'<i></i>'.repeat(SLOTS)}</span></div>`}
+            ${pl.rows.slice(pl.done ? -SHOWN : 1 - SHOWN).map((r) => row(pegs(r.m))).join('')}
+            ${pl.done ? '' : row(dots(pl.typing), 'typing')}
+            ${row(dots(0), 'none').repeat(Math.max(0, SHOWN - pl.rows.length - (pl.done ? 0 : 1)))}
           </div>`,
         )
         .join('')}</div>`);
   }
 
   animate(dt, t) {
-    for (const c of this.cars) c.userData.tick?.(dt, t);
-    if (this.blinds) for (const b of this.blinds) this.roll(b, dt);
+    this.cars.forEach((c, i) => {
+      // closer with every better guess
+      const pl = this.players[i];
+      const z = START + (FLAG - START) * (pl.solved != null ? 1 : (0.84 * pl.best) / (SLOTS * 2));
+      const go = Math.min(c.position.z - z, dt * 2.6);
+      if (go > 1e-4) c.position.z -= go;
+      c.userData.state.moving = go > 1e-4 ? 0.8 : 0;
+      c.userData.tick?.(dt, t);
+    });
+    if (this.blinds) for (const b of this.blinds) this.roll(b, dt, t);
     this.confetti.update(dt);
     this.fx.update(dt);
   }
@@ -498,10 +550,13 @@ function bot(game, p, skill, rng) {
   };
   rec([], IDS);
   let next = 1.5 + rng() * 2;
+  let draft = 0;
   return {
     step(dt, t, view, send) {
       const pl = game.players.find((x) => x.p === p);
       if (!game.running || pl.done) return;
+      const n = clamp(SLOTS - Math.ceil((next - t) / 0.8), 0, SLOTS);
+      if (n !== draft) send({ t: 'draft', n: (draft = n) });
       if (t < next) return;
       // thinking time per guess, slower for weaker players and later guesses
       next = t + 5 + (1 - skill) * 7 + rng() * 4 + pl.rows.length * 0.5;

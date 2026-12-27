@@ -30,7 +30,15 @@ const flags = {
       grid.querySelectorAll('.flag-btn').forEach((b) =>
         press(b, () => {
           const cur = c.view;
-          if (!cur?.open || st.taps.has(b.dataset.id) || st.taps.size >= 3) return;
+          if (!cur?.open) return;
+          if (cur.state === 'decoy') {
+            // (out of it: any flag, as often as you like)
+            grid.querySelectorAll('.picked').forEach((o) => o.classList.remove('picked'));
+            b.classList.add('picked');
+            vibrate(12);
+            return void c.send({ t: 'flag', flag: b.dataset.id, call: cur.call });
+          }
+          if (st.taps.has(b.dataset.id) || st.taps.size >= 3) return;
           st.taps.add(b.dataset.id);
           b.classList.add('picked');
           vibrate(18);
@@ -44,7 +52,7 @@ const flags = {
       grid.querySelectorAll('.picked').forEach((b) => b.classList.remove('picked'));
     }
     root.classList.toggle('closed', !v.open);
-    root.classList.toggle('out', v.state === 'out');
+    root.classList.toggle('decoy', v.state === 'decoy');
     setText(c, v);
   },
 };
@@ -139,6 +147,8 @@ const livery = {
         }),
       );
       sendBtn.disabled = d.some((x) => x == null);
+      const n = d.filter(Boolean).length;
+      if (n !== (c.pad.told || 0)) c.send({ t: 'draft', n: (c.pad.told = n) }); // the big screen shows how far you are
       // The secret never repeats a paint, so a paint already in the draft is pressed in.
       paintBtns.forEach((b) => b.classList.toggle('in-draft', d.includes(b.dataset.id)));
     };

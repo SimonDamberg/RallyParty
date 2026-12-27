@@ -344,6 +344,28 @@ export const sfx = {
   horn: () => {
     for (const d of [0, 0.17]) for (const f of [392, 494]) tone(f, d ? 0.42 : 0.11, { type: 'sawtooth', vol: 0.13, delay: d });
   },
+  /** Two toy cars knock into each other, k hard (0..1). */
+  bump: (k = 0.5) => {
+    tone(170 - k * 50, 0.13, { type: 'triangle', slide: -70, vol: 0.18 + k * 0.2 });
+    noise(0.07, { vol: 0.1 + k * 0.16, freq: 900 + k * 500, q: 0.7 });
+  },
+  /** Something cracks, k loud (0..1). */
+  crack: (k = 0.6) => {
+    noise(0.05, { vol: 0.26 * k, freq: 1900, q: 1.2 });
+    noise(0.1, { vol: 0.2 * k, freq: 760, q: 0.9, delay: 0.05 });
+    tone(210, 0.08, { type: 'triangle', slide: -90, vol: 0.16 * k, delay: 0.02 });
+  },
+  /** Something falls into the fire. */
+  sizzle: (k = 0.5) => noise(0.75, { vol: 0.24 * k, freq: 5200, q: 0.5, slide: -3400 }),
+  /** The volcano spits. */
+  spit: () => {
+    tone(86, 0.24, { type: 'sine', slide: 130, vol: 0.42 });
+    noise(0.28, { vol: 0.24, freq: 480, slide: 1000, q: 0.7 });
+  },
+  /** Coins that scatter over the ground. */
+  jingle: (n = 5) => {
+    for (let i = 0; i < n; i++) tone(1500 + Math.random() * 1500, 0.07, { type: 'triangle', vol: 0.1, delay: 0.03 + i * 0.055 + Math.random() * 0.03 });
+  },
   bubble: () => tone(420 + Math.random() * 500, 0.05, { type: 'triangle', slide: 500, vol: 0.13 }),
   count: (n) => tone([262, 330, 392][n % 3], 0.32, { type: 'triangle', vol: 0.3 }),
   gasp: () => {

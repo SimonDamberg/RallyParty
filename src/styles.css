@@ -1577,6 +1577,7 @@ body.idle-cursor * {
 .mg-score b {
   color: var(--gold-300);
   font-style: italic;
+  font-variant-numeric: tabular-nums;
 }
 .mg-score.out {
   opacity: 0.45;
@@ -2270,9 +2271,81 @@ body.pad-mode {
   justify-content: center;
   touch-action: none;
 }
-.mash-btn small {
-  font-size: 28px;
-  color: var(--gold-300);
+.mash-btn {
+  position: relative;
+  overflow: hidden;
+  min-height: 90px;
+}
+.mash-btn i {
+  position: absolute;
+  inset: 0;
+  background: rgba(21, 15, 17, 0.62);
+  transform: scaleX(0);
+  transform-origin: right;
+}
+.mash-btn.cooling i {
+  animation: rev-cool-down var(--cool, 1.6s) linear;
+}
+@keyframes rev-cool-down {
+  from {
+    transform: scaleX(1);
+  }
+}
+.rev {
+  flex: 0 1 34%;
+  min-height: 84px;
+  display: grid;
+  place-items: center;
+}
+.rev svg {
+  height: 100%;
+  max-width: 78vw;
+}
+.rev path {
+  fill: none;
+  stroke-width: 15;
+}
+.rev-cool {
+  stroke: var(--surface-2);
+}
+.rev-gold {
+  stroke: var(--gold-400);
+}
+.rev-hot {
+  stroke: #e5402f;
+}
+.rev .rev-needle path {
+  stroke: var(--ivory);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.rev circle {
+  fill: var(--ivory);
+}
+.mash-pad .rev svg {
+  transition: filter 0.15s;
+}
+.mash-pad[data-zone='gold'] .rev svg {
+  filter: drop-shadow(0 0 10px rgba(240, 190, 82, 0.55));
+}
+.mash-pad[data-zone='gold'] .mash-btn {
+  background: radial-gradient(circle at 50% 40%, var(--gold-300), var(--gold-500));
+  box-shadow: 0 12px 0 var(--gold-600);
+  color: var(--carbon-900);
+}
+.mash-pad[data-zone='hot'] .rev svg {
+  animation: rev-shake 0.09s linear infinite;
+}
+@keyframes rev-shake {
+  50% {
+    transform: translate(2px, -2px);
+  }
+}
+.mash-pad.done .mash-btn {
+  background: var(--surface-2);
+  box-shadow: 0 12px 0 var(--carbon-900);
+  color: var(--ivory);
+  font-size: 40px;
 }
 .mash-btn.bump {
   animation: bump 0.12s;
@@ -2471,9 +2544,14 @@ body.pad-mode {
 .flags-pad.closed .flag-btn:not(.picked) {
   opacity: 0.45;
 }
-.flags-pad.out .flag-grid {
-  filter: grayscale(1);
-  opacity: 0.3;
+/* out: the same flags, but only to fool the others */
+.flags-pad.decoy .flag-btn {
+  background: var(--carbon-950);
+  box-shadow: 0 8px 0 #000, inset 0 0 0 2px var(--carbon-700);
+  font-size: 15px;
+}
+.flags-pad.decoy .flag-swatch {
+  width: 46%;
 }
 
 /* pedals */
@@ -3731,6 +3809,14 @@ body.pad-mode {
   border: 1px dashed var(--carbon-500);
   animation: hint 0.8s infinite alternate;
 }
+.lv-mini.typing .pegs i.on {
+  background: var(--ivory);
+  border: 0;
+  animation: none;
+}
+.lv-mini.none {
+  visibility: hidden;
+}
 .pn-dots {
   display: inline-flex;
   gap: 3px;
@@ -3740,6 +3826,13 @@ body.pad-mode {
   height: 9px;
   border-radius: 50%;
   background: var(--carbon-600);
+}
+.pn-dots.many {
+  gap: 2px;
+}
+.pn-dots.many i {
+  width: 6px;
+  height: 6px;
 }
 .pn-dots i.on {
   background: var(--gold-400);

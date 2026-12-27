@@ -66,7 +66,7 @@ const GARAGE_TABS = [
 const vibrate = (p) => navigator.vibrate?.(p);
 
 /** How the phone buzzes for what happens to its driver (see feel()). */
-const FEEL = { good: 35, great: [35, 45, 70], bad: [70, 45, 70], out: [160, 70, 160], win: [45, 50, 45, 50, 45, 50, 220] };
+const FEEL = { tick: 12, good: 35, great: [35, 45, 70], bad: [70, 45, 70], out: [160, 70, 160], win: [45, 50, 45, 50, 45, 50, 220] };
 
 /** Minigame pads that need more height than a joystick or a big button. */
 const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate', 'lever', 'sling', 'sketch', 'pack'];
@@ -327,6 +327,7 @@ export class Controller {
   feel(word = '', tone = 'good') {
     tone = FEEL[tone] ? tone : 'good';
     vibrate(FEEL[tone]);
+    if (tone === 'tick') return; // (a little one, felt but not seen)
     this.root.querySelector('.pad-flash')?.remove();
     const el = document.createElement('div');
     el.className = `pad-flash ${tone}`;
@@ -361,6 +362,7 @@ export class Controller {
       if (view.buzz && view.buzz !== prev.buzz && view.controls !== 'pit') vibrate(view.bad ? [60, 40, 60] : 40);
       try {
         if (view.controls === 'lights') return this.updateLights(view);
+        if (view.controls === 'mash') return this.updateMash(view);
         if (view.controls === 'joystick' || view.controls === 'joystick-jump') return this.updateJoystick(view);
         pads[view.controls]?.update?.(this, view, prev);
       } catch (e) {
@@ -914,34 +916,78 @@ export class Controller {
     if (t && t.textContent !== (v.text || '')) t.textContent = v.text || '';
   }
 
+  /** Drag Race: a rev counter over one big button. The needle runs here, the same way as on the host. */
   mgMash(v) {
-    this.main.innerHTML = `
-      <div class="screen mg-pad">
-        <div class="mg-title">${esc(v.name)}</div>
-        <button class="mash-btn">THROTTLE<small class="mash-count">0</small></button>
-      </div>`;
-    const btn = this.main.querySelector('.mash-btn');
-    const countEl = this.main.querySelector('.mash-count');
-    let pending = 0;
-    let count = 0;
-    const flush = () => {
-      if (pending) this.send({ t: 'tap', n: pending });
-      pending = 0;
+    const { gold } = v.gauge;
+    const arc = (k0, k1) => {
+      const at = (k) => [100 - Math.cos(k * Math.PI) * 82, 96 - Math.sin(k * Math.PI) * 82].map((x) => x.toFixed(1)).join(' ');
+      return `M${at(k0)}A82 82 0 0 1 ${at(k1)}`;
     };
+    this.main.innerHTML = `
+      <div class="screen mg-pad mash-pad">
+        <div class="mg-title">${esc(v.name)}</div>
+        <div class="rev">
+          <svg viewBox="0 0 200 108" aria-hidden="true">
+            <path class="rev-cool" d="${arc(0, gold[0] - 0.008)}"/><path class="rev-gold" d="${arc(gold[0] + 0.008, gold[1] - 0.008)}"/><path class="rev-hot" d="${arc(gold[1] + 0.008, 1)}"/>
+            <g class="rev-needle"><path d="M100 96L22 96" /></g><circle cx="100" cy="96" r="9"/>
+          </svg>
+        </div>
+        <div class="pad-text"></div>
+        <button class="mash-btn"><span>TAP!</span><i></i></button>
+      </div>`;
+    const pad = this.main.querySelector('.mash-pad');
+    const btn = pad.querySelector('.mash-btn');
+    const needle = pad.querySelector('.rev-needle');
+    const st = (this.mash = { heat: 0, until: 0, stalls: v.stalls || 0 });
+    let pending = 0;
+    let last = performance.now();
     clearInterval(this.mashTimer);
     this.mashTimer = setInterval(() => {
       if (!document.body.contains(btn)) return clearInterval(this.mashTimer);
-      flush();
+      if (pending) this.send({ t: 'tap', n: pending });
+      pending = 0;
     }, 60);
+    const draw = (now) => {
+      if (!document.body.contains(btn)) return;
+      requestAnimationFrame(draw);
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const g = this.view?.gauge || v.gauge;
+      const cooling = now < st.until;
+      st.heat = cooling ? Math.max(0.2, st.heat - dt * 0.6) : st.heat * Math.exp(-g.cool * dt);
+      const shake = st.heat > g.gold[1] ? (Math.random() - 0.5) * 5 : 0;
+      needle.setAttribute('transform', `rotate(${(Math.min(1, st.heat) * 180 + shake).toFixed(1)} 100 96)`);
+      pad.dataset.zone = cooling ? 'stalled' : st.heat > g.gold[1] ? 'hot' : st.heat > g.gold[0] ? 'gold' : 'cool';
+    };
+    requestAnimationFrame(draw);
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      if (this.view?.done || performance.now() < st.until) return;
       pending++;
-      count++;
-      countEl.textContent = count;
+      st.heat = Math.min(1.06, st.heat + v.gauge.add);
       btn.classList.remove('bump');
       void btn.offsetWidth;
       btn.classList.add('bump');
     });
+    this.updateMash(v);
+  }
+
+  updateMash(v) {
+    const pad = this.main.querySelector('.mash-pad');
+    if (!pad) return;
+    pad.querySelector('.pad-text').textContent = v.text || '';
+    pad.classList.toggle('done', !!v.done);
+    pad.querySelector('.mash-btn span').textContent = v.done ? 'Finished!' : 'TAP!';
+    // the host says when it blows
+    if ((v.stalls || 0) > this.mash.stalls) {
+      this.mash.stalls = v.stalls;
+      this.mash.until = performance.now() + v.gauge.stall * 1000;
+      const btn = pad.querySelector('.mash-btn');
+      btn.style.setProperty('--cool', `${v.gauge.stall}s`);
+      btn.classList.remove('cooling');
+      void btn.offsetWidth;
+      btn.classList.add('cooling');
+    }
   }
 
   /** Lights Out: mirrors the five start lights; tap when they all go out. */
