@@ -370,6 +370,7 @@ const COMMON = /* glsl */ `
   uniform vec3 uFloodColor;
   uniform vec4 uPool; // the middle (x, z) and the reach (x, z) of a lamp over the whole model
   uniform vec4 uSee; // what is being filmed (xyz), and how far round it the view is kept clear (0: it isn't)
+  uniform float uGap; // what is no more than this in front of it stays
   varying vec3 vWP;
   varying vec3 vWN;
   varying vec4 vAux;
@@ -382,7 +383,7 @@ const COMMON = /* glsl */ `
     d /= far;
     vec3 q = p - cameraPosition;
     float t = dot(q, d);
-    if (t > far - 1.6) return false;
+    if (t > far - uGap) return false;
     float r = length(q - d * t) * far / (max(t, 0.1) * uSee.w);
     float gone = (1.0 - smoothstep(0.75, 1.15, r)) * smoothstep(0.5, 1.3, up);
     return gone > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -521,6 +522,7 @@ export function townUniforms(fields, detail, { lamp = 1, glow = 1.4, wrap = 0.35
     uFloodColor: { value: new THREE.Color(floodColor) },
     uPool: { value: new THREE.Vector4(-6, -8, 108, 82) },
     uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uGap: { value: 1.6 },
   };
 }
 

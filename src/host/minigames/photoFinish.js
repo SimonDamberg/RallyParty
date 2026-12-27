@@ -120,6 +120,23 @@ class PhotoFinish {
     this.camera.lookAt(...to);
   }
 
+  /** The winners drive onto the last set in cars of their own. */
+  victory(winners) {
+    const { set } = this.q;
+    for (const o of set.toys || []) o.visible = false;
+    this.updaters = [];
+    const [x, z, dir] = set.spot;
+    return winners.map((p, i) => {
+      const car = createCar(p, { label: false });
+      const side = (i - (winners.length - 1) / 2) * 2.6;
+      car.position.set(x + Math.cos(dir) * side, 0.05, z - Math.sin(dir) * side);
+      car.rotation.y = dir;
+      car.userData.enter = 14;
+      set.group.add(car);
+      return car;
+    });
+  }
+
   buildSet(q) {
     this.updaters = [];
     if (q.kind === 'speed') {
@@ -367,6 +384,7 @@ const SETS = {
     const car = game.heroCar(palette.brand[600], 'f1', 44);
     car.rotation.y = Math.PI / 2;
     q.set.group.add(car);
+    Object.assign(q.set, { toys: [car], spot: [0, 0, Math.PI / 2] });
     q.start = () => {
       const v = q.truth / 3.6;
       let t0 = 0;
@@ -431,6 +449,7 @@ const SETS = {
       K.paintPot(4, 0, -11.6, C.gold, { s: 1 });
       K.glue(-6.6, 0, -10.4, { ry: 0.3 });
     });
+    q.set.spot = [0, 7.4, Math.PI / 2];
     const n = q.truth;
     // coins of brass with a star on both sides
     const coins = S.many((g, k) => {
@@ -552,6 +571,7 @@ const SETS = {
       }
       K.forest([-31, 31, -18, 18], 90, { s: [0.7, 1.35], seed: deg, free: (x, z) => free(x, z, 1) });
     });
+    q.set.spot = [x0, 7, Math.PI];
     q.start = () => {};
   },
 
@@ -667,6 +687,7 @@ const SETS = {
       p2.at(0, 0, 0, { rx: Math.PI / 2 }, () => k.turned([[0.3, -0.03], [0.3, 0.1], [0.12, 0.17], [0, 0.18]], '#d9a441', { seg: 20, kind: KIND.metal, gloss: 0.8 }));
     }, { parent: watch });
     hand.position.z = 0.36;
+    q.set.spot = [0, 5, Math.PI / 2];
     q.start = () => {
       let t0 = 0;
       // the hand turns until you have to do it yourselves, and is gone while you do: no peeking
@@ -736,6 +757,7 @@ const SETS = {
     const gold = game.heroCar(palette.gold[400], 'f1', 1);
     const decoys = [game.heroCar('#1e5bff', 'f1', 2), game.heroCar('#00a86b', 'f1', 3)];
     q.set.group.add(gold, ...decoys);
+    Object.assign(q.set, { toys: [gold, ...decoys], spot: [0, 5, Math.PI / 2] });
     q.start = () => {
       const periods = [q.period, q.period * (0.74 + Math.random() * 0.1), q.period * (1.2 + Math.random() * 0.15)];
       const offsets = [0, Math.random(), Math.random()];

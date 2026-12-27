@@ -1303,6 +1303,19 @@ class PackTheBoot {
     });
   }
 
+  /** The van on the road, with Grandma dancing on its roof; or whoever packed the most, still at the garage. */
+  victory(winners) {
+    const best = this.racers.filter((r) => winners.includes(r.p));
+    const box = new THREE.Box3();
+    for (const r of best) {
+      const { W, roof } = sizeOf(r.show);
+      const away = r.act === 'road' || r.act === 'gone' || r.act === 'lap';
+      const [x, z, w, d] = away ? [r === this.winner ? r.x : r.cx, ROAD, LONG, W] : [r.x, TAIL - 0.5, W, 1];
+      box.expandByPoint(V.set(x - w / 2, 0, z - d / 2)).expandByPoint(V.set(x + w / 2, roof + (r.ride > 0 ? 1.5 : 0), z + d / 2));
+    }
+    return { cars: best.map((r) => r.car), box, spin: 0.35, gap: 3 };
+  }
+
   labState() {
     return { scores: Object.fromEntries(this.racers.map((r) => [r.p.id, r.done ? 10 - r.done / 100 : r.k + this.share(r)])), out: [] };
   }
@@ -1379,6 +1392,7 @@ function bot(game, p, skill, rand) {
 
 export default {
   id: 'pack-the-boot',
+  ownEnd: true, // (says itself how it ended)
   name: 'Pack the Boot',
   howTo: 'Grandma has packed for you, and she throws it all out of the window. Cram everything into the boot on your phone, then swipe down to slam the lid. The first to shut three boots is on holiday.',
   controlsText: 'Drag things into the boot, swipe the lid shut',

@@ -118,9 +118,11 @@ export class Stage {
       uFlood: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
       uFloodColor: { value: new THREE.Color('#ffc285') },
       uPool: { value: new THREE.Vector4(...(pool || [(x0 + x1) / 2, (z0 + z1) / 2, (x1 - x0) * 0.62, (z1 - z0) * 0.68])) },
+      uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uGap: { value: 1.6 },
     };
     this.material = this.surface({ map: atlas.texture() });
-    this.toys = this.surface({ map: toyAtlas().texture() }); // the vehicles have stickers of their own
+    this.toys = this.surface({ map: toyAtlas().texture() }, { solid: true }); // the vehicles have stickers of their own
     this.pen = new Pen();
     this.pen.white = atlas.white;
     this.kit = new FairKit({ pen: this.pen, atlas, plan: { Y: () => 0, river: { water: 0, w: 4, z: () => 0 } }, colors: C, stage: this });
@@ -181,11 +183,19 @@ export class Stage {
   }
 
   // ==================================================================== materials
-  /** The craft's material. aux: false for ordinary geometry (a flat sheet with a painting on it). */
-  surface(params = {}, { aux = true } = {}) {
+  /**
+   * The craft's material. aux: false for ordinary geometry (a flat sheet with a painting on it); solid: it
+   * never makes way for the camera (see seeThrough).
+   */
+  surface(params = {}, { aux = true, solid = false } = {}) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: aux, roughness: 0.9, ...params });
     m.userData.craft = true;
-    return townShader(m, this.uni, craftHooks({ local: true, more: true }), { aux, key: 'model|set' });
+    return townShader(m, this.uni, craftHooks({ local: true, more: true }), { aux, key: 'model|set', solid });
+  }
+  /** Keep the camera's view of something at `at` clear, `r` metres round it: what stands in the way dissolves (0: nothing does). */
+  seeThrough(at, r, gap = 1.6) {
+    this.uni.uSee.value.set(at.x, at.y, at.z, r);
+    this.uni.uGap.value = gap;
   }
   /** The same with a colour of its own on top, for things that change colour while you play. */
   tint(color = '#ffffff', params = {}) {
@@ -364,7 +374,7 @@ export class Stage {
       }
       if (!o.isMesh || Array.isArray(o.material) || o.material.isMeshBasicMaterial || o.material.isShaderMaterial) return;
       const m = o.material;
-      if (!made.has(m)) made.set(m, m.userData.toy ? this.toys : townShader(m.clone(), this.uni, { key: LAMPLIGHT }, { aux: false, key: 'model|car' }));
+      if (!made.has(m)) made.set(m, m.userData.toy ? this.toys : townShader(m.clone(), this.uni, { key: LAMPLIGHT }, { aux: false, key: 'model|car', solid: true }));
       o.material = made.get(m);
     });
     // the soft shade under a car (userData.ground: how high the ground is, for one that jumps; false: none)
@@ -557,10 +567,12 @@ export class Stage {
       this._scan = 0.2;
       this.dress();
     }
-    const cam = this.camera;
+    this.focusOn(this.camera, this.focus);
+  }
+  /** The lens of `cam` is sharp at the point f. */
+  focusOn(cam, f) {
     cam.updateMatrixWorld();
     const e = cam.matrixWorldInverse.elements;
-    const f = this.focus;
     const z = Math.max(1, -(e[2] * f.x + e[6] * f.y + e[10] * f.z + e[14]));
     this.scene.userData.focus = z;
     this.focusDepth.value = focusDepth(z, cam);

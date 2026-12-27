@@ -213,7 +213,13 @@ class TurntableTumble {
     this.suddenDeath = false;
     this.turntable = new THREE.Group();
     scene.add(this.turntable);
-    if (!ctx.sim) this.buildWorld();
+    if (!ctx.sim) {
+      this.buildWorld();
+      // (the first gull is folded before the game, and kept out of sight: the shader of its paper is ready when one flies)
+      const spare = foldGull(stage, '#ffffff');
+      spare.visible = false;
+      scene.add(spare);
+    }
 
     this.cars = ctx.players.map((p, i) => {
       const a = (i / n) * Math.PI * 2 + Math.PI / 2;

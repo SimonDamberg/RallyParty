@@ -202,13 +202,23 @@ export function makePops(scene) {
       const k = (192 / c.width) ** 0.35;
       t.userData.size = [(c.width / 101) * k, (c.height / 102) * k];
       made.set(key, t);
+      scene.userData.stage?.freed.push(t); // (put away with the set)
     }
     return made.get(key);
   };
+  const word = (text, color) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(text, color), depthTest: false, transparent: true }));
+    s.userData.tag = true;
+    scene.userData.stage?.adopt?.(s); // (sharp from the first frame, whatever the lens is focused on)
+    return s;
+  };
+  // (one that nobody sees: its shader is made with all the others, before the game starts)
+  const first = word('!', '#ffffff');
+  first.visible = false;
+  scene.add(first);
   return {
     pop(text, pos, color = '#ffd35c', size = 1) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture(text, color), depthTest: false, transparent: true }));
-      s.userData.tag = true;
+      const s = word(text, color);
       s.renderOrder = 12;
       s.position.set(pos.x, pos.y, pos.z);
       scene.add(s);

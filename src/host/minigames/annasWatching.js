@@ -570,6 +570,7 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'annas-watching',
+  ownEnd: true, // (says itself how it ended)
   name: "Anna's Watching",
   howTo: 'Creep up behind Boten Anna while she counts. Driving fast is loud, and noise makes her count faster. Still rolling when she turns round? Back you go!',
   controlsText: 'Push the lever: gently is quiet. Let go to stop',

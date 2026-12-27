@@ -691,9 +691,9 @@ export class TownWorld extends World {
     board.trophy = holder;
     board.updaters.push((dt, t) => {
       cup.rotation.y += dt * 1.4;
-      cup.position.y = 1.5 + Math.sin(t * 2.5) * 0.14;
+      cup.position.y = 1.5 + board.trophyUp * 1.8 + Math.sin(t * 2.5) * 0.14;
       top.rotation.y = t * 1.2;
-      top.position.y = 5 + Math.sin(t * 2.5 + 1) * 0.24;
+      top.position.y = 5 + board.trophyUp * 1.6 + Math.sin(t * 2.5 + 1) * 0.24;
       ring.scale.setScalar(1 + Math.sin(t * 3) * 0.04);
     });
   }

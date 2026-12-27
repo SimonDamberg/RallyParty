@@ -541,9 +541,9 @@ export function clayTrophy(board, T) {
   holder.visible = false;
   board.updaters.push((dt, t) => {
     g.rotation.y += dt * 1.5;
-    g.position.y = 1.6 + Math.sin(t * 2.5) * 0.15;
+    g.position.y = 1.6 + board.trophyUp * 1.7 + Math.sin(t * 2.5) * 0.15;
     starMesh.rotation.y = t * 1.2;
-    starMesh.position.y = 4.6 + Math.sin(t * 2.5 + 1) * 0.25;
+    starMesh.position.y = 4.6 + board.trophyUp * 1.6 + Math.sin(t * 2.5 + 1) * 0.25;
     ring.scale.setScalar(1 + Math.sin(t * 3) * 0.04);
   });
 }

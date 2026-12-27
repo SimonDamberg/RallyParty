@@ -572,6 +572,11 @@ class HillClimb {
     this.placeCamera(1 - Math.exp(-dt * 3), dt);
   }
 
+  /** On the plateau, seen from the side: along the lanes there would be humps in the way. */
+  victory(winners) {
+    return { cars: this.racers.filter((r) => winners.includes(r.p)).map((r) => r.mesh), turn: 0.1, tilt: 0.34, spin: 0.4 };
+  }
+
   labState() {
     return {
       scores: Object.fromEntries(this.racers.map((r) => [r.p.id, r.finish != null ? 1000 - r.finish : Math.max(0, r.car.x)])),

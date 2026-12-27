@@ -124,7 +124,7 @@ export async function simulate(def, { n = 4, seed = 1, skills, vehicles, tuning 
       views.set(p.id, v);
       screens.sent(p, v, mg);
     };
-    const ctx = { engine, hud: noop, sfx: noop, players, setView, float: () => {}, sim: true, tuning };
+    const ctx = { engine, hud: noop, sfx: noop, players, setView, float: () => {}, feel: () => {}, sim: true, tuning };
     mg = def.create(ctx);
     for (const p of players) setView(p, mg.view(p));
     const botRng = mulberry32(seed * 31 + 7);

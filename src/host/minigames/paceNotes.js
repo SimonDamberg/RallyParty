@@ -404,7 +404,7 @@ class PaceNotes {
 
   animate(dt, t) {
     const fx = this.carFx;
-    const sp = this.phase === 'watch' ? 9 : 5;
+    const sp = this.away != null ? 0 : this.phase === 'watch' ? 9 : 5;
     this.road.speed += (sp - this.road.speed) * Math.min(1, dt * 2);
     const v = this.road.speed * (1 - fx.brake * 0.6);
     this.road.scroll += v * dt;
@@ -431,11 +431,25 @@ class PaceNotes {
     c.rotation.x = -Math.sin(fx.jump * Math.PI * 2) * 0.12 * fx.jump + fx.brake * 0.06;
     c.position.x = -fx.yaw * 1.2 * Math.sin(Math.min(1, Math.abs(fx.yaw)) * Math.PI / 2);
     c.rotation.y = Math.PI + fx.yaw * 0.5 + (fx.brake > 0.3 ? Math.sin(t * 20) * 0.04 : 0);
-    if (c.userData.state) c.userData.state.moving = Math.min(1, v / 9);
+    if (this.away != null) c.position.z = -((this.away += dt) ** 2) * 15;
+    if (c.userData.state) c.userData.state.moving = this.away != null ? 1 : Math.min(1, v / 9);
     c.userData.tick?.(dt, t);
     if ((Math.abs(fx.yaw) > 0.3 || fx.brake > 0.3) && Math.random() < dt * 30) this.fx.emit({ pos: { x: c.position.x, y: 0.2, z: 1.2 }, vel: { x: 0, y: 1, z: 3 }, spread: 0.8, color: '#f3ede2', size: 0.6, grow: 2.4, life: 0.8 });
     this.confetti.update(dt);
     this.fx.update(dt);
+  }
+
+  /** The stage car drives on, and the winners come up the road in their own. */
+  victory(winners) {
+    this.away = 0;
+    return winners.map((p, i) => {
+      const car = createCar(p, { label: false });
+      car.position.set((i - (winners.length - 1) / 2) * 3, 0, -1 - (i % 2) * 1.6);
+      car.rotation.y = Math.PI;
+      car.userData.enter = 13;
+      this.scene.add(car);
+      return car;
+    });
   }
 
   labState() {

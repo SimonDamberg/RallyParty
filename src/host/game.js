@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { Engine, shuffle, disposeScene } from './engine.js';
 import { Board, DiceBlock } from './world/board.js';
 import { strikeMidnight } from './midnight.js';
+import { Curtain } from './curtain.js';
+import { showtime } from './showtime.js';
 import { BoardEffects } from './world/boardEffects.js';
 import { createCar, faceTowards } from './world/car.js';
 import { BOARD_CAR_SCALE, SPACE_STYLE } from './world/board.js';
@@ -21,6 +23,7 @@ import { WORLDS, loadWorld } from './world/worlds/index.js';
 import { Hud, esc, ordinal, plural } from './hud.js';
 import { sfx, initAudio, toggleMute, keepAudioAlive, audioState, isMuted } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
+import { makeConfetti } from './minigames/common.js';
 import { runStage } from './world/model/stage.js';
 import { hostRoom, randomRoomCode, netMode } from '../net/transport.js';
 import { palette } from '../shared/palette.js';
@@ -69,7 +72,9 @@ export class HostGame {
     this.engine = new Engine(root.querySelector('.stage'));
     this.hud = new Hud(root.querySelector('.hud'));
     this.hud.onWheelTick = () => sfx.click();
-    this.board = new Board(world);
+    this.hud.onLastSeconds = (s) => sfx.second(s);
+    this.curtain = new Curtain(root.querySelector('.hud'));
+    this.board = this.newBoard(world);
     this.fx = new BoardEffects(this.board.scene);
     this.dice = new DiceBlock();
     this.board.scene.add(this.dice.mesh);
@@ -179,6 +184,13 @@ export class HostGame {
 
   get paused() {
     return this.engine.paused;
+  }
+
+  /** A board for this world, which knows where the cars are (its trophy makes way for them). */
+  newBoard(world) {
+    const board = new Board(world);
+    board.cars = () => (board === this.board ? this.players.map((p) => p.mesh).filter(Boolean) : []);
+    return board;
   }
 
   /** A race can be paused, from the formation lights to the podium. */
@@ -560,7 +572,7 @@ export class HostGame {
   /** Re-send current views (e.g. after coin changes) so phones show fresh stats. */
   refreshPlayers(activeId = this._activeId) {
     this._activeId = activeId;
-    this.hud.renderPlayers(this.players, activeId, { hidden: this.phase === 'lobby' || this.phase === 'resume' });
+    this.hud.renderPlayers(this.players, activeId, { hidden: this.phase === 'lobby' || this.phase === 'resume' || this.engine.scene !== this.board.scene });
     for (const p of this.players) this.sendView(p, p.view);
   }
 
@@ -736,7 +748,7 @@ export class HostGame {
       const world = await loadWorld(id);
       if (this.phase !== 'lobby') return;
       const old = this.board;
-      this.board = new Board(world);
+      this.board = this.newBoard(world);
       this.fx = new BoardEffects(this.board.scene);
       this.board.scene.add(this.dice.mesh, this.anna);
       this.styleBoardPieces();
@@ -797,7 +809,18 @@ export class HostGame {
     }
   }
 
-  backToLobby() {
+  /** From the podium back to the lobby, behind the curtain. */
+  async backToLobby() {
+    if (this._leaving) return;
+    this._leaving = true;
+    try {
+      await this.behindCurtain({}, () => this.resetToLobby());
+    } finally {
+      this._leaving = false;
+    }
+  }
+
+  resetToLobby() {
     clearRace();
     if (this.podium) {
       this.podium.dispose();
@@ -823,6 +846,7 @@ export class HostGame {
     this.engine.setView(this.board.scene, this.board.camera);
     this.board.orbit = 0.25;
     this.board.gridView();
+    this.board.snapCamera();
     this.board.setStartLights(0);
     this.camFollow = null;
     this.hud.hideBanner();
@@ -980,11 +1004,13 @@ export class HostGame {
       if (!back) {
         const last = this.round === rounds;
         if (last && rounds > 1 && board.world.midnight) await strikeMidnight(this);
-        hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${rounds}`);
+        // (after a minigame the curtain has said which round this is: see playMinigame)
+        const signed = this.signed === this.round;
+        if (!signed) hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${rounds}`);
         if (last) this.say('finalLap', {}, { pose: 'cheer' });
         else if (this.round === 1 || Math.random() < 0.5) this.say('round', { round: this.round, total: rounds }, { pose: 'wave' });
         sfx.go();
-        await engine.wait(1.8);
+        await engine.wait(signed ? 0.9 : 1.8);
         hud.hideBanner();
         if (this.round === this.twistFrom) await this.finalLapTwist();
       }
@@ -1265,13 +1291,15 @@ export class HostGame {
   async trophyOffer(p, remaining) {
     const { engine, board, dice } = this;
     this.film(p, 'close');
+    // (from a step further back, and up a little: the trophy hops up over the car)
+    board.shot.lift += 1.1;
+    board.shot.z += 2.4;
     const diceWasVisible = dice.mesh.visible;
     dice.mesh.visible = false;
-    await engine.tween(0.4, (k) => (board.trophy.position.y = k * 1.7));
+    await engine.wait(0.4);
     try {
       await this._trophyOffer(p, remaining);
     } finally {
-      if (board.trophy.position.y > 0) await engine.tween(0.3, (k) => (board.trophy.position.y = (1 - k) * 1.7));
       dice.mesh.visible = diceWasVisible && remaining > 0;
     }
   }
@@ -1572,7 +1600,6 @@ export class HostGame {
     const b = this.nextMinigame(a);
     const { def, other } = await this.voteMinigame(a, b);
     this.mgQueue.push(other);
-    this.hud.hidePanel();
     return def;
   }
 
@@ -1603,20 +1630,34 @@ export class HostGame {
       setView: (p, view) => this.sendView(p, view),
       // floating text over a 3D point in the minigame scene
       float: (pos, html, color) => this.floatAt(pos, html, color),
+      // a buzz and a word on one driver's phone: something happened to them
+      feel: (p, word, tone) => this.feel(p, word, tone),
+    };
+    /** Build the real thing and put it on. */
+    const stage = () => {
+      const mg = def.create(ctx);
+      mg.party = makeConfetti(mg.scene); // for the winner (made now, so that its shader is ready)
+      const offStage = runStage(mg.scene, engine);
+      engine.setView(mg.scene, mg.camera);
+      return { mg, offStage };
     };
     // A minigame most of the drivers have never played gets a practice lap first (practice.js),
     // on a throwaway copy: the real one is built once the practice is over.
+    const novel = this.needsPractice(def);
     let practice = null;
-    if (this.needsPractice(def))
-      try {
-        practice = this.practiceCopy(def, ctx);
-      } catch (e) {
-        console.warn(`${def.id}: no practice`, e);
-      }
-    let mg = practice ? practice.mg : def.create(ctx);
-    let offStage = practice ? () => {} : runStage(mg.scene, engine);
-    engine.setView(mg.scene, mg.camera);
-    hud.renderPlayers(this.players, null, { hidden: true });
+    let { mg, offStage } = await this.behindCurtain({ title: def.name, sub: novel ? 'A practice lap first' : this.doublePrizes ? 'Double prizes!' : '', after: 0.75 }, () => {
+      hud.hidePanel();
+      hud.renderPlayers(this.players, null, { hidden: true });
+      if (novel)
+        try {
+          practice = this.practiceCopy(def, ctx);
+          engine.setView(practice.mg.scene, practice.mg.camera);
+          return { mg: practice.mg };
+        } catch (e) {
+          console.warn(`${def.id}: no practice`, e);
+        }
+      return stage();
+    });
 
     // Intro & ready-up
     this.phase = 'mgIntro';
@@ -1650,19 +1691,18 @@ export class HostGame {
     if (practice) {
       await this.practiceRun(def, practice);
       this.sendAll(() => ({ screen: 'wait', title: 'Now for real!', text: 'Coins on the line this time. Get ready…' }));
-      mg = def.create(ctx);
-      offStage = runStage(mg.scene, engine);
-      engine.setView(mg.scene, mg.camera);
-      disposeScene(practice.mg.scene, { materials: false });
-      hud.banner('Now for real!', this.doublePrizes ? 'Double prizes!' : 'Coins on the line');
-      sfx.fanfare();
-      await engine.wait(1.6);
-      hud.hideBanner();
+      const over = practice.mg.scene;
+      ({ mg, offStage } = await this.behindCurtain({ title: 'Now for real!', sub: this.doublePrizes ? 'Double prizes!' : 'Coins on the line', hold: 0.8 }, () => {
+        const real = stage();
+        disposeScene(over, { materials: false });
+        return real;
+      }));
     }
 
     // Countdown & play
     this.sendAll((p) => mg.view(p));
     const offBots = this.runBots(def, mg);
+    this.sayHello(mg.scene);
     // Standard 3-2-1-GO, unless the minigame runs its own start (e.g. Lights Out).
     if (!def.ownStart) {
       for (const [i, n] of ['3', '2', '1'].entries()) {
@@ -1684,15 +1724,16 @@ export class HostGame {
     mg.scene.userData.cheering = true; // the arena's crowds cheer the finish
     this.notePlayed(def);
 
-    // Prizes
-    hud.countdown('FINISH!');
-    sfx.fanfare();
-    await engine.wait(1.6);
+    // Finish! (Some minigames say themselves how they ended.) Then the winner's moment, and the prizes beside it.
+    if (!def.ownEnd) hud.countdown('FINISH!');
+    sfx.whistle();
+    await engine.wait(def.ownEnd ? 0.3 : 0.95);
     hud.countdown('');
     const rows = results
       .map((r) => ({ ...r, player: this.players.find((p) => p.id === r.id) }))
       .filter((r) => r.player)
       .sort((a, b) => a.place - b.place);
+    const moment = await this.winnerMoment(mg, rows);
     const mult = this.doublePrizes ? 2 : 1;
     for (const r of rows) {
       r.prize = (MINIGAME_PRIZES[r.place] ?? 0) * mult;
@@ -1706,18 +1747,37 @@ export class HostGame {
       });
     }
     this.noteMinigame(rows);
-    const top = rows.filter((r) => r.place === 0).map((r) => r.player.name);
-    hud.minigameResults(def.name + (mult > 1 ? ' · double prizes' : ''), rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: top.join(' & ') }));
-    await this.waitOrSkip(6);
-    hud.hidePanel();
-    hud.mg('');
-    mg.dispose?.();
-    offStage();
-    engine.setView(this.board.scene, this.board.camera);
-    // Free the arena's GPU memory, or fifteen rounds of dressed arenas pile up.
-    disposeScene(mg.scene, { materials: false });
-    music.mood('board');
-    this.refreshPlayers(null);
+    const top = rows.filter((r) => r.place === 0).map((r) => r.player);
+    hud.hideBanner();
+    const card = hud.minigameResults(def.name + (mult > 1 ? ' · double prizes' : ''), rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: top.map((p) => p.name).join(' & ') }));
+    // On a wide screen the card stands to one side, and the winner stays in the picture beside it.
+    const free = card.getBoundingClientRect().left;
+    if (free > innerWidth * 0.3) moment.aside((free / 2 - innerWidth / 2) / innerWidth);
+    rows.forEach((r, i) => r.prize && engine.wait(0.25 + i * 0.16).then(() => sfx.coin(i)));
+    await this.waitOrSkip(5.5);
+
+    // Back to the board. What comes next is on the curtain, so the round starts as it opens.
+    const rounds = this.settings.rounds;
+    const next = this.round + 1;
+    const last = next === rounds;
+    const sign = next > rounds || (last && !this.mode.rush && this.board.world.midnight) ? {} : { title: last ? 'Final lap!' : `Round ${next}`, sub: last ? 'Make it count!' : `of ${rounds}` };
+    this.signed = sign.title ? next : 0;
+    await this.behindCurtain({ ...sign, by: top.length === 1 ? top[0] : null }, () => {
+      moment.end();
+      hud.hidePanel();
+      hud.hideWinner();
+      hud.mg('');
+      mg.dispose?.();
+      offStage();
+      if (sign.title) hud.setRound(next, rounds, !this.mode.rush && this.twistFrom && next >= this.twistFrom);
+      this.board.overview();
+      this.board.snapCamera();
+      engine.setView(this.board.scene, this.board.camera);
+      // Free the arena's GPU memory, or fifteen rounds of dressed arenas pile up.
+      disposeScene(mg.scene, { materials: false });
+      music.mood('board');
+      this.refreshPlayers(null);
+    });
   }
 
   /**
@@ -1765,8 +1825,8 @@ export class HostGame {
     hud.setRound(0);
     board.world.onRound?.(this.settings.rounds + 1, this.settings.rounds);
     board.overview();
-    this.sendAll(() => ({ screen: 'wait', title: 'Game over!', text: 'And the winner is…' }));
-    hud.banner('Game over!', 'And the winner is…');
+    this.sendAll(() => ({ screen: 'wait', title: 'Chequered flag!', text: 'Most trophies wins. Coins break a tie.' }));
+    hud.banner('Chequered flag!', 'Most trophies wins. Coins break a tie.');
     this.say('gameOver', {}, { pose: 'think' });
     await engine.wait(3);
     hud.hush();
@@ -1783,10 +1843,13 @@ export class HostGame {
     const winners = rows.filter((r) => r.place === 0).map((r) => r.player);
 
     // Victory stage
-    music.mood('podium');
-    this.podium = createPodium(engine, rows, { anna: this.anna });
-    engine.setView(this.podium.scene, this.podium.camera);
-    hud.renderPlayers(this.players, null, { hidden: true });
+    await this.behindCurtain({ title: 'And the winner is…', hold: 1.3 }, () => {
+      hud.hidePanel();
+      music.mood('podium');
+      this.podium = createPodium(engine, rows, { anna: this.anna });
+      engine.setView(this.podium.scene, this.podium.camera);
+      hud.renderPlayers(this.players, null, { hidden: true });
+    });
     hud.banner(winners.map((p) => p.name).join(' & ') + (winners.length > 1 ? ' win!' : ' wins!'), 'Champion of the RallyParty Grand Prix');
     sfx.fanfare();
     await engine.wait(0.6);
@@ -1804,6 +1867,7 @@ export class HostGame {
     await engine.wait(Math.max(2.4, crown - 0.4));
     hud.hideBanner();
     hud.hush();
+    await engine.wait(0.25);
     this.phase = 'gameover';
     clearRace(); // the race is over: nothing to pick up after a reload
     const panel = hud.finalResults(rows, {
@@ -1838,8 +1902,8 @@ export class HostGame {
 }
 
 // The rule modules add their methods and getters to the game (see turnRules.js, crowd.js, raceStats.js,
-// resume.js and practice.js).
-for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
+// resume.js, practice.js and showtime.js).
+for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules, showtime]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
 
 function loadDemoSettings() {
   let saved = {};

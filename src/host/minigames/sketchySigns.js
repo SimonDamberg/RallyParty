@@ -516,8 +516,9 @@ class SketchySigns {
         this.step(dt);
         if (!this.ctx.sim) this.effects(dt, t);
         hud.mg(this.board());
-        const left = Math.ceil((this.phase === 'draw' ? this.draw : this.guess) - this.t);
-        if (left !== tick && left <= 5 && left > 0 && this.phase !== 'show') sfx.tick();
+        // (while they paint, the clock on the strip ticks by itself: see Hud.mg)
+        const left = Math.ceil(this.guess - this.t);
+        if (left !== tick && left <= 5 && left > 0 && this.phase === 'guess') sfx.tick();
         tick = left;
         if (this.phase !== 'over') return;
         this.running = false;

@@ -65,6 +65,9 @@ const GARAGE_TABS = [
 
 const vibrate = (p) => navigator.vibrate?.(p);
 
+/** How the phone buzzes for what happens to its driver (see feel()). */
+const FEEL = { good: 35, great: [35, 45, 70], bad: [70, 45, 70], out: [160, 70, 160], win: [45, 50, 45, 50, 45, 50, 220] };
+
 /** Minigame pads that need more height than a joystick or a big button. */
 const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate', 'lever', 'sling', 'sketch', 'pack'];
 
@@ -272,6 +275,8 @@ export class Controller {
       this.setPaused(m.on);
     } else if (m.t === 'played') {
       savePlayed(m.id);
+    } else if (m.t === 'feel') {
+      this.feel(m.word, m.tone);
     } else if (m.t === 'reject') {
       this.joined = false;
       this.ch?.close();
@@ -313,6 +318,21 @@ export class Controller {
       const sw = this.pad?.sw;
       if (sw && !sw.stopped && this.pausedAt) sw.t0 += now - this.pausedAt;
     }
+  }
+
+  /**
+   * Something happened to this driver on the big screen: the phone buzzes, its edge lights up and a
+   * word pops up over the pad (which stays as it is: a thumb may be on it). iPhones can't buzz.
+   */
+  feel(word = '', tone = 'good') {
+    tone = FEEL[tone] ? tone : 'good';
+    vibrate(FEEL[tone]);
+    this.root.querySelector('.pad-flash')?.remove();
+    const el = document.createElement('div');
+    el.className = `pad-flash ${tone}`;
+    if (word) el.innerHTML = `<b>${esc(String(word).slice(0, 24))}</b>`;
+    this.root.querySelector('.pad').append(el);
+    setTimeout(() => el.remove(), tone === 'win' ? 2300 : 1000);
   }
 
   renderHead() {

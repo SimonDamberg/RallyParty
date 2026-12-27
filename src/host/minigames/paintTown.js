@@ -1107,15 +1107,11 @@ class PaintTheTown {
     const { engine, hud, sfx } = this.ctx;
     this.running = true;
     for (const c of this.cars) this.sendView(c);
-    let tick = 0;
     return new Promise((resolve) => {
       this.off = engine.onUpdate((dt, t) => {
         let over = false;
         if (this.phase === 'play') {
           this.step(dt);
-          const left = Math.ceil(TIME - this.time);
-          if (left !== tick && left > 0 && left <= 5) sfx.tick();
-          tick = left;
           if (this.time >= TIME) {
             this.phase = 'count';
             this.t = 0;
@@ -1216,6 +1212,7 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'paint-the-town',
+  ownEnd: true, // (says itself how it ended)
   name: 'Paint the Town',
   howTo: 'Your car tows a paint roller through a perfectly white town. Paint as much of it as you can, over everybody else’s colour too. Paint all around a house and the house is yours. Paint balloons go off in your colour, and anyone standing close paints for you for a while.',
   controlsText: 'Steer',

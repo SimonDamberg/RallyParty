@@ -306,6 +306,40 @@ export class Engine {
     }
   }
 
+  /**
+   * Compile the shaders of everything in the scene now, also of what is still out of sight, so that
+   * nothing stutters the moment it first shows. (Behind the curtain: this can take a while.)
+   */
+  warm() {
+    const { renderer, composer } = this;
+    // for the picture's own buffer: a shader for the screen itself is another one
+    if (composer) renderer.setRenderTarget(composer.renderTarget1);
+    renderer.compile(this.scene, this.camera);
+    renderer.setRenderTarget(null);
+  }
+
+  /**
+   * Wait until a new scene runs smoothly: its first frames are slow ones (shaders, textures, shadows).
+   * At least `least` seconds, and never much more than `most`.
+   */
+  settle(least = 0, most = 2.5) {
+    return new Promise((resolve) => {
+      const t0 = this.liveMs();
+      const usual = Math.max(50, this._frameMs * 2);
+      let last = t0;
+      let good = 0;
+      const off = this.onUpdate(() => {
+        const now = this.liveMs();
+        good = now - last < usual ? good + 1 : 0;
+        last = now;
+        const s = ((now - t0) / 1000) * this.timeScale;
+        if (s < least || (good < 3 && s < most)) return;
+        off();
+        resolve();
+      });
+    });
+  }
+
   /** Freeze (or unfreeze) game time. */
   pause(on) {
     if (!!on === this.paused) return;

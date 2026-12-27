@@ -235,6 +235,18 @@ class RacingLine {
     if (!ctx.sim) this.buildPlans();
     this.layer = new THREE.Group(); // the cars and the lines of the corner on show
     scene.add(this.layer);
+    if (!ctx.sim) {
+      // (all of it hidden until the first lines are in, but ready: nothing has to be made just before the start)
+      for (const pl of this.players) {
+        pl.car = createCar(pl.p, { label: true, labelScale: 2.2 });
+        pl.car.scale.setScalar(1.6);
+        this.layer.add(pl.car);
+      }
+      const bit = [{ x: 0, z: 0 }, { x: 4, z: 0 }];
+      this.wool(bit, '#ffffff');
+      this.stitches(bit, '#ffffff', 2);
+      this.layer.visible = false;
+    }
     this.confetti = makeConfetti(scene);
     this.fx = makeParticles(scene, { max: 200 });
     this.ghosts = [];
@@ -277,6 +289,7 @@ class RacingLine {
 
   buildSet(corner) {
     this.layer.clear();
+    this.layer.visible = true;
     this.ghosts = [];
     this.ideal = null;
     this.stage.put(corner.set);
@@ -461,15 +474,31 @@ class RacingLine {
   spawnGhosts() {
     if (this.ctx.sim) return;
     this.ghosts = this.players.map((pl) => {
-      const car = createCar(pl.p, { label: true, labelScale: 2.2 });
-      car.scale.setScalar(1.6);
+      const { car } = pl;
       this.layer.add(car);
       car.visible = !pl.res.dnf;
       // each car unrolls its line in wool behind it; a line that never got there is only basted on
       const wool = pl.res.pts?.length ? this.wool(pl.res.pts, pl.p.color) : null;
       if (!wool && pl.line) this.stitches(pl.line, pl.p.color, 2).show(1e6);
-      return { pl, car, wool, done: false };
+      return { pl, car, wool, done: false, on: 0, bay: this.bay(pl.res.place) };
     });
+  }
+
+  /** Over the line everybody rolls on to a place of their own: the first one in the middle, in front. */
+  bay(place) {
+    const { centre } = this.corner;
+    const [b, a] = [centre.at(-1), centre.at(-2)];
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const [fx, fz] = [(b.x - a.x) / l, (b.z - a.z) / l];
+    const [side, on] = BAYS[place % BAYS.length];
+    return { x: b.x + fx * on - fz * side, z: b.z + fz * on + fx * side, dir: Math.atan2(fx, fz) - side * 0.05 };
+  }
+
+  /** (A car that never got to the last line comes over for the flowers.) */
+  victory(winners) {
+    const best = this.ghosts.filter((g) => winners.includes(g.pl.p));
+    for (const g of best) g.car.visible = true;
+    return best.map((g) => g.car);
   }
 
   showIdeal() {
@@ -515,7 +544,13 @@ class RacingLine {
     if (this.phase === 'watch' || this.phase === 'result') this.raceT = (this.raceT ?? 0) + dt;
     for (const g of this.ghosts) {
       const r = g.pl.res;
-      if (!r || r.dnf) continue;
+      if (!r) continue;
+      if (r.dnf) {
+        const { x, z, dir } = g.bay;
+        g.car.position.set(x, 0.05, z);
+        g.car.rotation.y = dir;
+        continue;
+      }
       const tt = Math.min(this.raceT, r.time);
       // find the sample at this time
       let lo = 0;
@@ -532,7 +567,15 @@ class RacingLine {
       g.wool?.userData.lay((lo + f) / (r.pts.length - 1));
       g.car.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
       const moving = tt < r.time;
-      if (g.car.userData.state) g.car.userData.state.moving = moving ? Math.min(1, (r.v?.[lo] ?? 20) / 25) : 0;
+      if (!moving && g.on < 1) g.on = Math.min(1, g.on + dt / 0.9);
+      if (g.on) {
+        const to = g.bay;
+        const k = 1 - (1 - g.on) ** 3;
+        g.car.position.x += (to.x - g.car.position.x) * k;
+        g.car.position.z += (to.z - g.car.position.z) * k;
+        g.car.rotation.y += Math.atan2(Math.sin(to.dir - g.car.rotation.y), Math.cos(to.dir - g.car.rotation.y)) * k;
+      }
+      if (g.car.userData.state) g.car.userData.state.moving = moving ? Math.min(1, (r.v?.[lo] ?? 20) / 25) : 1 - g.on;
       g.car.userData.tick?.(dt, t);
       if (moving && r.v && r.v[lo] < this.T.vGravel + 0.5 && Math.random() < dt * 20) this.fx.emit({ pos: { x: g.car.position.x, y: 0.3, z: g.car.position.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 1.4, color: '#dcbd8c', size: 0.9, grow: 2, life: 0.7 });
       if (!moving && !g.done) {
@@ -566,6 +609,8 @@ class RacingLine {
 }
 
 const TABLE = -3.4; // the table the board lies on
+// where they stop beyond the finish, by place: metres to the side, and on
+const BAYS = [[0, 5.4], [-3.3, 3.6], [3.3, 3.6], [-6.4, 1.8], [6.4, 1.8], [0, -1.4]];
 
 /** A corner of a circuit on the model maker's board: card, cork and painted kerbs in a snowy village. */
 function buildPlan(S, corner, near, colors) {

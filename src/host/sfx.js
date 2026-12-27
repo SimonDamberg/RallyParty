@@ -327,6 +327,19 @@ export const sfx = {
   clunk: () => tone(160, 0.09, { type: 'square', slide: -60, vol: 0.2 }),
   rev: () => tone(110, 0.5, { type: 'sawtooth', slide: 260, vol: 0.12 }),
   whoosh: () => noise(0.7, { vol: 0.3, freq: 300, slide: 2600, q: 0.7 }),
+  /** The last five seconds of a minigame: a clock that gets more nervous each time (s: seconds left). */
+  second: (s) => {
+    tone(700 + (5 - s) * 90, 0.06, { type: 'triangle', vol: 0.26 });
+    tone(1400 + (5 - s) * 180, 0.03, { type: 'square', vol: 0.05 });
+    if (s <= 3) tone(560 + (5 - s) * 90, 0.06, { type: 'triangle', vol: 0.2, delay: 0.16 });
+  },
+  /** The curtain comes: a small engine pulls away, felt drags along the floor, and its rings rattle. */
+  curtain: () => {
+    tone(74, 0.62, { type: 'sawtooth', vol: 0.11, slide: 86 });
+    tone(149, 0.62, { type: 'square', vol: 0.035, slide: 170 });
+    noise(0.66, { vol: 0.2, freq: 420, slide: 700, q: 0.6 });
+    for (let i = 0; i < 7; i++) tone(2100 + (i % 3) * 260, 0.03, { type: 'triangle', vol: 0.035, delay: 0.05 + i * 0.085 });
+  },
   pop: () => tone(700, 0.06, { type: 'triangle', slide: 400, vol: 0.18 }),
   horn: () => {
     for (const d of [0, 0.17]) for (const f of [392, 494]) tone(f, d ? 0.42 : 0.11, { type: 'sawtooth', vol: 0.13, delay: d });

@@ -1134,14 +1134,16 @@ class BoilingOver {
       this.skin.color.set('#f3ede0');
       this.skin.emissiveIntensity = 0;
     }
+    if (this.shoo != null) this.shoo += dt;
     for (const c of this.cars) {
       const w = c.wasp;
-      c.fly.visible = !!w;
+      c.fly.visible = !!w && !(this.shoo > 1.5);
       if (!w) continue;
       const up = smooth(0, 0.9, w.t);
       if (w.dive > 0) w.dive -= dt;
       const dip = w.dive > 0 ? Math.sin((w.dive / 0.4) * Math.PI) : 0;
       c.fly.position.set(w.x + Math.sin(t * 5 + c.i) * 0.18, 1.6 + 1.7 * up + Math.sin(t * 7 + c.i * 2) * 0.16 - dip * 1.2, w.z);
+      if (this.shoo) c.fly.position.y += this.shoo ** 2 * 14;
       c.fly.rotation.set(0.12 + dip * 0.6, w.a, Math.sin(t * 6 + c.i) * 0.12, 'YXZ');
       c.fly.scale.setScalar(1.05 * up + 0.001);
       c.wings.forEach((q, i) => (q.rotation.z = (i ? -1 : 1) * (0.35 + Math.sin(t * 71 + c.i) * 0.75)));
@@ -1230,6 +1232,12 @@ class BoilingOver {
         resolve(results);
       });
     });
+  }
+
+  /** The wasps have had their fun: off they go. */
+  victory(winners) {
+    this.shoo = 0;
+    return this.cars.filter((c) => winners.includes(c.p) && !c.out).map((c) => c.mesh);
   }
 
   labState() {
@@ -1334,6 +1342,7 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'boiling-over',
+  ownEnd: true, // (says itself how it ended)
   name: 'Boiling Over',
   howTo: 'Somebody has stuck a whistling kettle to a roof, with jam. If it’s on yours, bump into another car and it’s theirs. Whoever is wearing it when it blows ends up head first in the porridge, and comes back as a wasp. The last dry driver wins.',
   controlsText: 'Steer',

@@ -93,6 +93,8 @@ export class Board {
     this.nodes = [];
     this.updaters = [];
     this.trophyNode = null;
+    this.trophyUp = 0; // 0 on its space … 1 hovering over a car that is there
+    this.cars = () => []; // (the game tells which cars are on the board)
     // the camera: what to look at, and from where (a car being filmed has its own shot, see follow())
     this.camTarget = new THREE.Vector3(0, 0, 0);
     this.camOffset = new THREE.Vector3(0, 48, 44);
@@ -612,10 +614,20 @@ export class Board {
     holder.visible = false;
     this.updaters.push((dt, t) => {
       g.rotation.y += dt * 1.5;
-      g.position.y = 1.6 + Math.sin(t * 2.5) * 0.15;
+      g.position.y = 1.6 + this.trophyUp * 1.7 + Math.sin(t * 2.5) * 0.15;
       glow.material.opacity = 0.55 + Math.sin(t * 4) * 0.2;
       beam.material.opacity = 0.1 + Math.sin(t * 2) * 0.03;
     });
+  }
+
+  /** The trophy makes way: it hops up over a car that stands on its space or drives past. */
+  _liftTrophy(dt) {
+    if (!this.trophy?.visible) return;
+    const at = this.trophy.position;
+    const over = this.cars().some((m) => Math.hypot(m.position.x - at.x, m.position.z - at.z) < 2.7);
+    const h = Math.min(dt, 1 / 30);
+    this._up = ((this._up || 0) + ((over ? 1 : 0) - this.trophyUp) * 130 * h) * Math.exp(-13 * h);
+    this.trophyUp = Math.max(0, this.trophyUp + this._up * h);
   }
 
   placeTrophy(nodeId) {
@@ -847,6 +859,7 @@ export class Board {
   }
 
   update(dt, t) {
+    this._liftTrophy(dt);
     for (const u of this.updaters) u(dt, t);
     if (this.orbit) this._orbitAngle += dt * this.orbit;
     if (!this.rig.glide && !this.rig.cut) this._held += dt;

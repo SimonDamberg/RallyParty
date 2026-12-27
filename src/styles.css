@@ -519,6 +519,164 @@ body.host-mode {
   color: var(--gold-400);
 }
 
+/* ---------- the curtain between two scenes (host/curtain.js) ---------- */
+.curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.curtain[hidden] {
+  display: none;
+}
+.curtain-pull {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+/* felt in soft folds; its foot runs ahead, because that is where the rope pulls */
+.curtain-cloth {
+  position: absolute;
+  inset: -2vh -10vw;
+  transform: skewX(5deg);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 .5 0 0 -.38'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.32), transparent 22%, transparent 72%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(
+      90deg,
+      #6c0315 0,
+      #8d1029 2.1vw,
+      #a21d37 3.6vw,
+      #8a0c25 5vw,
+      #650213 6.7vw,
+      #7e0a20 7.6vw,
+      #97152f 9.3vw,
+      #7b0820 11vw,
+      #6c0315 12.4vw
+    );
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.55);
+}
+/* a gold hem with a fringe down both sides */
+.curtain-hem {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1.7vw;
+  width: 3.1vw;
+  background:
+    linear-gradient(90deg, transparent 54%, #f3d17f 54% 62%, #b9822f 62% 66%, #e4b14e 66% 88%, #a8742a 88%),
+    repeating-linear-gradient(180deg, #e8bb5c 0 0.42vh, #a5722a 0.42vh 0.62vh, #f4d58a 0.62vh 0.96vh, #8f5f20 0.96vh 1.2vh);
+  -webkit-mask: repeating-linear-gradient(180deg, #000 0 1.05vh, rgba(0, 0, 0, 0.35) 1.05vh 1.2vh);
+  mask: repeating-linear-gradient(180deg, #000 0 1.05vh, rgba(0, 0, 0, 0.35) 1.05vh 1.2vh);
+}
+.curtain-hem.front {
+  left: auto;
+  right: -1.7vw;
+  transform: scaleX(-1);
+}
+.curtain-rope {
+  position: absolute;
+  left: calc(110vw + 3vh);
+  bottom: 8.6vh;
+  width: 7vh;
+  height: 0.9vh;
+  border-radius: 1vh;
+  background: repeating-linear-gradient(115deg, #e8c27a 0 0.7vh, #9c6f2f 0.7vh 1vh);
+}
+.curtain-car {
+  position: absolute;
+  left: calc(110vw + 9vh);
+  bottom: 2.2vh;
+  width: 34vh;
+  filter: drop-shadow(0 0.8vh 0.8vh rgba(0, 0, 0, 0.35));
+  animation: curtain-hop 0.17s ease-in-out infinite alternate;
+}
+.curtain-car .car-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.curtain-anna {
+  position: absolute;
+  left: 44%;
+  bottom: 66%;
+}
+.curtain-anna svg {
+  display: block;
+  width: 10vh;
+  height: auto;
+}
+@keyframes curtain-hop {
+  to {
+    transform: translateY(-0.7vh) rotate(-1.2deg);
+  }
+}
+/* a cream patch sewn on in the middle: the game's name, and what comes next */
+.curtain-patch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7vh;
+  width: max-content;
+  min-width: 42vw;
+  max-width: 84vw;
+  margin: 0;
+  padding: 3.6vh 5vw 4vh;
+  translate: -50% -50%;
+  text-align: center;
+  color: #4a0a16;
+  background: #f4ead6;
+  border-radius: 3vh;
+  box-shadow:
+    inset 0 0 0 0.9vh #f4ead6,
+    inset 0 0 6vh rgba(156, 110, 50, 0.28),
+    0 0.6vh 0 rgba(60, 0, 10, 0.55),
+    0 1.6vh 3vh rgba(0, 0, 0, 0.4);
+}
+.curtain-patch::before {
+  content: '';
+  position: absolute;
+  inset: 1.3vh;
+  border: 0.42vh dashed #b98a3f;
+  border-radius: 2vh;
+}
+.curtain-patch .wordmark {
+  font-size: 3.5vh;
+  color: #4a0a16;
+}
+.curtain-patch .wordmark b {
+  color: var(--brand-600);
+}
+.curtain-patch strong {
+  font-size: clamp(30px, 9.4vh, 8vw);
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  text-transform: uppercase;
+  text-wrap: balance;
+  letter-spacing: 0.005em;
+}
+.curtain-patch strong.long {
+  font-size: clamp(26px, 7.6vh, 5.4vw);
+}
+.curtain-patch small {
+  font-size: clamp(15px, 3.1vh, 3vw);
+  font-weight: 700;
+  color: #7a5a3a;
+}
+.curtain-patch.plain {
+  min-width: 0;
+  padding: 4vh 5vh;
+}
+.curtain-patch.plain .wordmark {
+  font-size: clamp(30px, 8vh, 7vw);
+}
+
 /* ---------- red flag: the race is paused (host and phones) ---------- */
 /* Everything stands still: timer bars, pulsing badges, Anna's bubbles (the card itself moves). */
 body.game-paused *:not(.pause-veil, .pause-veil *),
@@ -552,8 +710,7 @@ body.game-paused .hud-top {
   gap: 24px;
   max-width: min(640px, 92vw);
   padding: 24px 32px 24px 22px;
-  background: var(--glass);
-  backdrop-filter: blur(10px);
+  background: rgba(23, 13, 17, 0.95);
   border: 1px solid var(--line);
   border-top: 4px solid var(--brand-600);
   border-radius: 18px;
@@ -659,6 +816,7 @@ body.idle-cursor * {
   border-radius: 8px 8px 0 0;
 }
 .trow {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -725,6 +883,7 @@ body.idle-cursor * {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: max-content;
   max-width: 88vw;
   filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.45));
 }
@@ -744,6 +903,8 @@ body.idle-cursor * {
   color: var(--ivory);
   background: var(--brand-600);
   padding: 6px 30px 8px;
+  text-align: center;
+  text-wrap: balance;
   border-bottom: 4px solid var(--gold-400);
   clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
 }
@@ -753,6 +914,7 @@ body.idle-cursor * {
   color: var(--ivory);
   background: var(--glass);
   padding: 5px 22px 6px;
+  text-align: center;
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
 .banner.long .banner-title {
@@ -779,7 +941,7 @@ body.idle-cursor * {
 }
 .countdown {
   position: absolute;
-  inset: 0;
+  inset: 0 0 22vh; /* over the cars, which often wait in the middle */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -827,6 +989,28 @@ body.idle-cursor * {
 }
 .panel[hidden] {
   display: none;
+}
+/* cards pop up, and leave (with a copy: see hidePanel) */
+.hud > .panel {
+  animation: panel-in 0.3s cubic-bezier(0.2, 1.25, 0.4, 1);
+}
+.hud > .panel.out {
+  pointer-events: none;
+  animation: panel-out 0.19s ease-in forwards;
+}
+@keyframes panel-in {
+  from {
+    scale: 0.9;
+    translate: 0 26px;
+    opacity: 0;
+  }
+}
+@keyframes panel-out {
+  to {
+    scale: 0.94;
+    translate: 0 14px;
+    opacity: 0;
+  }
 }
 .panel h2 {
   margin-top: 0;
@@ -1225,8 +1409,105 @@ body.idle-cursor * {
   min-width: 3em;
   text-align: right;
 }
-/* On a wide screen the final classification stands to the right, and the podium beside it. */
+/* the prizes of a minigame come in one by one, with a clink each (see playMinigame) */
+.prize-panel .res-row {
+  animation: row-in 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation-delay: calc(var(--i, 0) * 0.16s + 0.12s);
+}
+.prize-panel .prize {
+  animation: prize-in 0.4s cubic-bezier(0.2, 1.9, 0.4, 1) both;
+  animation-delay: calc(var(--i, 0) * 0.16s + 0.25s);
+}
+@keyframes row-in {
+  from {
+    translate: 60px 0;
+    opacity: 0;
+  }
+}
+@keyframes prize-in {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+}
+/* The winner's moment (showtime.js): their name over their car, and nothing else in the way. */
+.winner {
+  --c: var(--gold-400);
+  position: absolute;
+  top: 11%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+  max-width: 92vw;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.5));
+  animation: winner-in 0.55s cubic-bezier(0.2, 1.5, 0.35, 1) 0.15s both;
+  transition:
+    left 0.55s cubic-bezier(0.4, 0, 0.2, 1),
+    font-size 0.55s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.2s;
+}
+.winner b {
+  padding: 6px 44px 10px;
+  background: var(--brand-600);
+  border-bottom: 9px solid var(--c);
+  clip-path: polygon(20px 0, 100% 0, calc(100% - 20px) 100%, 0 100%);
+  color: var(--ivory);
+  font-size: 4.4em;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.winner.long b {
+  font-size: 2.9em;
+  white-space: normal;
+  text-align: center;
+}
+.winner span {
+  padding: 5px 26px 7px;
+  background: var(--glass);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  color: var(--ivory);
+  font-size: 1.35em;
+  font-weight: 700;
+}
+.winner.aside {
+  left: calc(var(--free) / 2);
+  font-size: 0.62em;
+  max-width: calc(var(--free) - 24px);
+}
+.winner.gone {
+  opacity: 0;
+}
+@keyframes winner-in {
+  from {
+    transform: translateX(-50%) scale(0.2) rotate(-5deg);
+    opacity: 0;
+  }
+}
+.mg-hud {
+  transition: opacity 0.25s;
+}
+.hud.celebrating .mg-hud,
+.hud.celebrating .toast {
+  opacity: 0;
+}
+/* On a wide screen the results stand to the right, and the winner or the podium beside them. */
 @media (min-width: 1100px) and (orientation: landscape) {
+  .panel.prize-panel {
+    left: auto;
+    right: 3vw;
+    top: calc(50% + 28px);
+    transform: translateY(-50%);
+    width: min(44vw, 620px);
+  }
+  .panel.prize-panel .results {
+    min-width: 0;
+  }
   .panel.final-panel {
     left: auto;
     right: 2.5vw;
@@ -1268,6 +1549,15 @@ body.idle-cursor * {
 .mg-timer.small {
   font-size: 1.4em;
 }
+/* the last five seconds, one by one */
+.mg-timer.beat {
+  animation: clock-beat 0.42s cubic-bezier(0.2, 1.8, 0.4, 1);
+}
+@keyframes clock-beat {
+  from {
+    scale: 1.7;
+  }
+}
 .mg-scores {
   display: flex;
   gap: 6px;
@@ -1290,6 +1580,16 @@ body.idle-cursor * {
 }
 .mg-score.out {
   opacity: 0.45;
+}
+/* a point for you: the chip jumps (see Hud.mg) */
+.mg-score.bump {
+  animation: score-bump 0.36s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+@keyframes score-bump {
+  40% {
+    transform: scale(1.22) translateY(-3px);
+    background: var(--c);
+  }
 }
 .mg-score.hot {
   background: #c8293c;
@@ -1429,6 +1729,70 @@ body.pad-mode {
   flex: 1;
   display: flex;
   min-height: 0;
+}
+/* Something happened to this driver on the big screen: the phone's edge lights up, with a word. */
+.pad-flash {
+  --f: var(--gold-400);
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: calc(env(safe-area-inset-top) + 74px);
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 5px var(--f),
+    inset 0 0 70px 6px var(--f);
+  animation: pad-flash 0.95s ease-out both;
+}
+.pad-flash b {
+  padding: 6px 22px 8px;
+  border-radius: 999px;
+  background: var(--f);
+  color: #1b0d10;
+  font-size: clamp(20px, 6.4vmin, 34px);
+  font-style: italic;
+  font-weight: 800;
+  line-height: 1.15;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: pad-word 0.95s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.pad-flash.great {
+  --f: #5fce7b;
+}
+.pad-flash.bad,
+.pad-flash.out {
+  --f: #ff5a4d;
+}
+.pad-flash.win {
+  --f: #ffcf4a;
+  animation-duration: 2.2s;
+}
+.pad-flash.win b {
+  font-size: clamp(28px, 10vmin, 54px);
+  animation-duration: 2.2s;
+}
+@keyframes pad-flash {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pad-word {
+  0% {
+    transform: scale(0.3);
+  }
+  28%,
+  100% {
+    transform: none;
+  }
 }
 .pad-status {
   position: fixed;
@@ -4500,14 +4864,26 @@ body.demo-pad .pad-head {
   opacity: 1;
   transform: none;
 }
-/* A narrow big screen (the demo): keep clear of the turn banner, bottom left. */
-@media (max-width: 1180px) {
+/* A narrower big screen: keep clear of the turn banner, bottom left. */
+@media (max-width: 1500px) {
   .pitwall {
     top: auto;
     right: auto;
+    bottom: 16px;
+    left: 20px;
+  }
+}
+@media (max-width: 1180px) {
+  .pitwall {
     bottom: 14px;
     left: 14px;
     font-size: 14px;
+  }
+}
+/* no room for both: the standings step aside while the bets are open */
+@media (max-width: 1180px) and (max-height: 590px) {
+  .hud:has(.pitwall.show) .tower {
+    opacity: 0;
   }
 }
 .pw-head {

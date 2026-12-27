@@ -67,6 +67,7 @@ export const practiceRules = {
       practice: true,
       setView: (p, view) => live && this.sendView(p, view && { ...view, practice: true }),
       float: (...args) => live && ctx.float(...args),
+      feel: (...args) => live && ctx.feel(...args),
     });
     const offStage = runStage(mg.scene, sb);
     return {
@@ -101,6 +102,7 @@ export const practiceRules = {
       return v && { ...v, practice: true };
     });
     const offBots = this.runBots(def, mg);
+    this.sayHello(mg.scene);
     let offClock = () => {};
     try {
       await sb.wait(1.5);
@@ -126,6 +128,7 @@ export const practiceRules = {
       });
       const played = mg.play().catch((e) => console.warn(`${def.id} practice stopped`, e));
       await Promise.race([played, this.waitOrSkip(seconds)]);
+      sfx.whistle();
     } finally {
       offClock();
       offBots();

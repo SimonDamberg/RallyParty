@@ -40,6 +40,19 @@ const annaSays = (quote, pose = 'cheer') =>
         </div>`
     : '';
 
+/** The scores on a minigame's strip, by name. */
+function scoresOn(strip) {
+  const scores = new Map();
+  for (const el of strip.querySelectorAll('.mg-score')) {
+    const name = el.querySelector('span')?.textContent;
+    const b = el.querySelector('b');
+    if (name && b) scores.set(name, { el, text: b.textContent });
+  }
+  return scores;
+}
+
+const HOP = 420; // ms: a number in the standings hops when it changes
+
 /** All the 2D overlay UI drawn on top of the host's 3D view. */
 export class Hud {
   constructor(root) {
@@ -264,14 +277,19 @@ export class Hud {
 
   /** Timing-tower standings on the left edge, sorted by trophies then coins. */
   renderPlayers(players, activeId = null, { hidden = false } = {}) {
-    this.el.tower.hidden = hidden || !players.length;
+    const { tower } = this.el;
+    const now = performance.now();
+    const old = (this._rows ||= new Map()); // id → { y: where its row is now, trophies, coins, t: when they changed last }
+    if (tower.hidden) old.clear();
+    else for (const r of tower.querySelectorAll('.trow')) if (old.has(r.dataset.id)) old.get(r.dataset.id).y = r.getBoundingClientRect().top;
+    tower.hidden = hidden || !players.length;
     const sorted = [...players].sort((a, b) => b.trophies - a.trophies || b.coins - a.coins);
-    this.el.tower.innerHTML = `
+    tower.innerHTML = `
       <div class="tower-head">${icons.flag}<span>STANDINGS</span></div>
       ${sorted
         .map(
           (p, i) => `
-        <div class="trow ${p.id === activeId ? 'active' : ''} ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
+        <div class="trow ${p.id === activeId ? 'active' : ''} ${p.connected ? '' : 'offline'}" data-id="${p.id}" style="--c:${p.color}">
           <span class="tpos">${i + 1}</span>
           <span class="tbar"></span>
           <span class="tname">${esc(p.name)}${p.connected ? '' : ' <small>offline</small>'}</span>
@@ -281,6 +299,30 @@ export class Hud {
         </div>`,
         )
         .join('')}`;
+    if (tower.hidden) return;
+    // Who gains a place slides up past the others, and a number that changes hops.
+    const rows = [...tower.querySelectorAll('.trow')];
+    const ys = rows.map((r) => r.getBoundingClientRect().top);
+    rows.forEach((r, i) => {
+      const p = sorted[i];
+      const was = old.get(p.id);
+      const next = { y: ys[i], trophies: p.trophies, coins: p.coins, t: was?.t || {} };
+      old.set(p.id, next);
+      if (!was) return;
+      const dy = was.y - ys[i];
+      if (Math.abs(dy) > 1) {
+        r.style.zIndex = dy > 0 ? 2 : 1;
+        r.animate({ translate: [`0 ${dy}px`, '0 0'] }, { duration: 560, easing: 'cubic-bezier(.35,1.25,.5,1)' });
+      }
+      for (const k of ['trophies', 'coins']) {
+        if (was[k] !== p[k]) next.t[k] = { at: now, up: p[k] > was[k] };
+        const age = now - (next.t[k]?.at ?? -1e9);
+        if (age > HOP) continue;
+        const tone = next.t[k].up ? '#ffe39a' : '#ff9a8c';
+        const hop = r.querySelector(k === 'coins' ? '.coin' : '.trophy').animate({ scale: [1, 1.32, 1], color: [tone, tone, 'var(--ivory)'] }, { duration: HOP, easing: 'ease-out' });
+        hop.currentTime = age; // (the list is written anew with every coin: the hop goes on where it was)
+      }
+    });
   }
 
   banner(title, sub = '') {
@@ -299,6 +341,25 @@ export class Hud {
   bannerSub(sub = '') {
     this.el.bannerSub.textContent = sub;
     this.el.bannerSub.hidden = !sub;
+  }
+
+  /** The winner's name in big letters, in their colour, with how they did it. */
+  winner(title, sub = '', color = palette.gold[400]) {
+    let el = this.el.winner;
+    if (!el) {
+      el = this.el.winner = document.createElement('div');
+      this.el.panel.before(el);
+    }
+    el.className = `winner${title.length > 16 ? ' long' : ''}`;
+    el.style.setProperty('--c', color);
+    el.innerHTML = `<b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`;
+    this.root.classList.add('celebrating');
+  }
+
+  hideWinner() {
+    this.el.winner?.remove();
+    this.el.winner = null;
+    this.root.classList.remove('celebrating');
   }
 
   hideBanner() {
@@ -321,24 +382,55 @@ export class Hud {
   showPanel(html, cls = '') {
     if (html.includes('anna-says')) this.hush(); // one Anna at a time
     this.root.querySelector('.pitwall.settled')?.classList.remove('show', 'settled'); // paid out, and in the way
-    this.el.panel.className = 'panel ' + cls;
+    const { panel } = this.el;
+    panel.className = 'panel ' + cls;
     this.root.classList.toggle('lobby-on', cls.includes('lobby-panel'));
-    this.el.panel.innerHTML = html;
-    this.el.panel.hidden = false;
-    return this.el.panel;
+    panel.innerHTML = html;
+    panel.hidden = false;
+    // every new card pops up, also when it takes the place of another
+    panel.style.animation = 'none';
+    void panel.offsetWidth;
+    panel.style.animation = '';
+    return panel;
   }
 
   hidePanel() {
     this.root.classList.remove('lobby-on');
-    this.el.panel.hidden = true;
-    this.el.panel.innerHTML = '';
+    const { panel } = this.el;
+    if (panel.hidden) return;
+    // What was on it leaves with a copy; the panel itself is free for the next card at once.
+    const gone = panel.cloneNode(true);
+    gone.inert = true;
+    gone.classList.add('out');
+    panel.after(gone);
+    setTimeout(() => gone.remove(), 200);
+    panel.hidden = true;
+    panel.innerHTML = '';
   }
 
+  /** The strip at the top of a minigame: its clock and everyone's score. */
   mg(html) {
     // Minigames redraw their strip every frame; only touch the DOM when it changed.
     if (html === this._mgHtml) return;
     this._mgHtml = html;
-    this.el.mg.innerHTML = html;
+    const { mg } = this.el;
+    const before = scoresOn(mg);
+    mg.innerHTML = html;
+    // A score that changed gives a little jump,
+    const now = scoresOn(mg);
+    for (const [name, { el, text }] of now) if (before.has(name) && before.get(name).text !== text) el.classList.add('bump');
+    // and the clock ticks down the last five seconds, whichever game it is.
+    const clock = mg.querySelector('.mg-timer');
+    const left = clock && /^\s*(?:LAST CALL\s*)?(\d+)\s*$/i.exec(clock.textContent);
+    const s = left ? Number(left[1]) : null;
+    if (s != null && s <= 5) {
+      clock.classList.add('last-call');
+      if (s !== this._mgLeft && s > 0 && this._mgLeft != null) {
+        clock.classList.add('beat');
+        this.onLastSeconds?.(s);
+      }
+    }
+    this._mgLeft = s;
   }
 
   countdown(text) {
@@ -488,16 +580,17 @@ export class Hud {
     );
   }
 
+  /** Who came where, and the coins. On a wide screen it stands to the right, beside the winner. Returns the card. */
   minigameResults(name, rows, quote = '') {
-    this.showPanel(
+    const card = this.showPanel(
       `
       <div class="results">
         <div class="kicker">${esc(name)} · Classification</div>
         ${annaSays(quote)}
         ${rows
           .map(
-            (r) => `
-          <div class="res-row place-${r.place}" style="--c:${r.player.color}">
+            (r, i) => `
+          <div class="res-row place-${r.place}" style="--c:${r.player.color};--i:${i}">
             <span class="place">${r.place + 1}</span>
             ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>
@@ -507,9 +600,18 @@ export class Hud {
           )
           .join('')}
       </div>`,
-      'results-panel',
+      'results-panel prize-panel',
     );
     this._talkFor(quote);
+    // The winner's name moves over their car in the part of the screen the card leaves free, or makes way.
+    const { winner } = this.el;
+    if (winner) {
+      const beside = card.getBoundingClientRect().left;
+      winner.classList.toggle('aside', beside > innerWidth * 0.3);
+      winner.classList.toggle('gone', beside <= innerWidth * 0.3);
+      winner.style.setProperty('--free', `${Math.round(beside)}px`);
+    }
+    return card;
   }
 
   finalResults(rows, { onAgain, quote = '', report = null }) {

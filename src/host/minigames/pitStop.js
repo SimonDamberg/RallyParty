@@ -731,6 +731,17 @@ class PitStop {
     return { x: crew.mesh.position.x + off[0], y: 0.35, z: off[1] * -1 };
   }
 
+  /** The car of the best crew comes round once more, into its box; the crew stand back and jump for joy. */
+  victory(winners) {
+    const best = this.crews.filter((c) => winners.includes(c.members[0]));
+    const box = new THREE.Box3();
+    for (const c of best) {
+      Object.assign(c, { phase: 'lap', won: true, lift: 0 });
+      box.expandByPoint(new THREE.Vector3(c.x0 - 2.1, 0, -1)).expandByPoint(new THREE.Vector3(c.x0 + 2.1, 1.5, 1));
+    }
+    return { cars: best.map((c) => c.mesh), box, tilt: 0.36, come: (k) => best.forEach((c) => (c.lapT = (1 - k) * ARRIVE * 0.8)) };
+  }
+
   placeLap(crew) {
     const m = crew.mesh;
     let x = crew.x0;
@@ -752,7 +763,7 @@ class PitStop {
     m.position.z = z;
     crew.raise = (crew.raise ?? 0) + (crew.lift - (crew.raise ?? 0)) * 0.3;
     m.position.y = crew.raise * 0.14;
-    if (m.userData.state) m.userData.state.moving = speed;
+    if (m.userData.state && !crew.won) m.userData.state.moving = speed;
     m.visible = Math.abs(x - crew.x0) < 45;
     if ((crew.phase === 'lap' || crew.phase === 'out') && m.userData.wheels) {
       for (const w of m.userData.wheels) w.spin.visible = true;
@@ -800,10 +811,10 @@ class PitStop {
     crew.jack.position.x += (crew.x0 + jx - crew.jack.position.x) * ease(10);
     crew.jack.position.z += ((here ? 0 : -1.5) - crew.jack.position.z) * ease(8);
     // the crew hop to their wheels, and out of the way when the car comes and goes
-    const won = crew.phase === 'out' && this.heatOrder[0] === crew;
+    const won = crew.won || (crew.phase === 'out' && this.heatOrder[0] === crew);
     crew.crewMen.forEach((man, k) => {
       const u = man.userData;
-      const back = u.near ? [crew.phase === 'lap' ? 1.7 + (k ? 0 : 0.9) : -1.4 - (k ? 0.9 : 0), 2.25] : [u.x - crew.x0, -2.05];
+      const back = crew.won ? [Math.sign(u.x - crew.x0) * (u.near ? 3.3 : 1.7), u.near ? -0.5 : -2.5] : u.near ? [crew.phase === 'lap' ? 1.7 + (k ? 0 : 0.9) : -1.4 - (k ? 0.9 : 0), 2.25] : [u.x - crew.x0, -2.05];
       const [tx, tz] = here ? [u.x, u.z] : [crew.x0 + back[0], back[1]];
       const [dx, dz] = [tx - man.position.x, tz - man.position.z];
       man.position.x += dx * ease(9);

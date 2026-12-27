@@ -43,6 +43,7 @@ export function createCar(player, { label = false, labelScale = 1 } = {}) {
   const body = new THREE.Group(); // bounces / tilts on the suspension
   root.add(body);
   const kit = (TOYS[player.car.type] || TOYS.f1)(player.car, body);
+  root.userData.driver = player.id; // whose car it is (showtime.js finds the winner's)
   return animateVehicle(root, body, kit, player, { label, labelScale });
 }
 

@@ -570,6 +570,14 @@ class Overpacked {
     });
   }
 
+  /** The car, and all that is still on it. */
+  victory(winners) {
+    const best = this.racers.filter((r) => winners.includes(r.p));
+    const box = new THREE.Box3();
+    for (const r of best) for (const o of [r.mesh.userData.body, r.frame, ...r.things.map((x) => x.mesh)]) box.expandByObject(o);
+    return { cars: best.map((r) => r.mesh), box, spin: 0.35 };
+  }
+
   labState() {
     return { scores: Object.fromEntries(this.racers.map((r) => [r.p.id, r.count + r.top / 20])), out: [] };
   }
