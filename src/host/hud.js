@@ -157,7 +157,7 @@ export class Hud {
   }
 
   /** The race is on hold: a card over the frozen picture, with a button to carry on (and one to skip a minigame). */
-  pauseCard(on, { onResume, onSkip = null, hint = 'or press P' } = {}) {
+  pauseCard(on, { onResume, onSkip = null, hint = 'or press P', title = 'Race paused', text = 'Every car, timer and minigame is frozen, and the phones wait too.' } = {}) {
     this.el.pause?.remove();
     this.el.pause = null;
     if (!on) return;
@@ -168,8 +168,8 @@ export class Hud {
         <div class="pause-fig">${annaSvg({ pose: 'wave', width: grown(110) })}</div>
         <div class="pause-text">
           <div class="kicker">Boten Anna called a red flag</div>
-          <h2>Race paused</h2>
-          <p>Every car, timer and minigame is frozen, and the phones wait too.</p>
+          <h2>${esc(title)}</h2>
+          <p class="pause-why">${esc(text)}</p>
           <button class="btn gold big pause-go">Carry on</button>
           ${hint ? `<small>${esc(hint)}</small>` : ''}
           ${onSkip ? '<button class="btn ghost pause-skip">Skip this minigame</button>' : ''}
@@ -179,6 +179,11 @@ export class Hud {
     if (onSkip) el.querySelector('.pause-skip').onclick = onSkip;
     this.root.append(el);
     this.el.pause = el;
+  }
+
+  pauseText(text) {
+    const p = this.el.pause?.querySelector('.pause-why');
+    if (p) p.textContent = text;
   }
 
   // --- Boten Anna, the race director ------------------------------------------

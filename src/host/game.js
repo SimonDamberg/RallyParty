@@ -19,6 +19,7 @@ import { loadRace, clearRace, resumeRules } from './resume.js';
 import { practiceRules, sanitizePlayed } from './practice.js';
 import { rescue } from './rescue.js';
 import { lateRules } from './late.js';
+import { company } from './company.js';
 import { distance, isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
@@ -179,6 +180,7 @@ export class HostGame {
       const show = () => this.hud.setAudio({ sound: !isMuted(), music: music.enabled, locked: audioState() !== 'running' });
       show();
       setInterval(show, 700);
+      setInterval(() => this.lookAround(), 1000);
     }
   }
 
@@ -227,7 +229,7 @@ export class HostGame {
    * every wait, tween, timer and minigame stays where it is; the phones show a paused card
    * and what they send meanwhile is held back until the race carries on.
    */
-  togglePause(on = !this.paused) {
+  togglePause(on = !this.paused, why = {}) {
     if (on === this.paused || (on && !this.canPause)) return;
     initAudio();
     this.engine.pause(on);
@@ -243,6 +245,7 @@ export class HostGame {
           }
         : null,
       hint: DEMO ? '' : 'or press P',
+      ...why,
     });
     for (const p of this.drivers()) if (p.connected && !p.bot) p.ch.send({ t: 'pause', on });
     this.showPausable();
@@ -321,6 +324,7 @@ export class HostGame {
 
   onMessage(ch, msg) {
     if (msg.t === 'join') return this.handleJoin(ch, msg);
+    this.touchedAt = this.engine.liveMs() / 1000;
     const p = this.players.find((x) => x.ch === ch);
     if (!p) {
       const late = msg.t === 'car' && this.late.find((x) => x.ch === ch);
@@ -2110,8 +2114,8 @@ export class HostGame {
 }
 
 // The rule modules add their methods and getters to the game (see turnRules.js, crowd.js, raceStats.js,
-// resume.js, practice.js, showtime.js, rescue.js and late.js).
-for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules, showtime, rescue, lateRules]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
+// resume.js, practice.js, showtime.js, rescue.js, late.js and company.js).
+for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules, showtime, rescue, lateRules, company]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
 
 function loadDemoSettings() {
   let saved = {};

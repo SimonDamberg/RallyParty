@@ -149,6 +149,10 @@ buzzes and the big screen says "Press Space to play on for them". When a phone i
 race waits 12 seconds for it, then plays that turn by itself; 8 seconds the next time, and 3 from then
 on, until the phone is back.
 
+**Breaks** (`host/company.js`): when every phone is away for five seconds, or nobody has touched one for
+two and a half minutes, the race doesn't drive itself to the podium: it pauses, and says who it is waiting
+for. Once everyone who had just left is back, it carries on by itself.
+
 **Late arrivals** (`host/late.js`): a phone that joins while the race is on builds its car in the
 garage and drives onto the grid at the start of the next round, with as many coins as the poorest
 driver has (10 at least). In the last round and at the podium it waits for the next race. A phone

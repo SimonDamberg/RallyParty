@@ -1,0 +1,56 @@
+// Is anybody there? A party has breaks: dinner, a toast, the fireworks at midnight. The race plays on for a
+// phone that is away, so with all of them in pockets it would drive itself to the podium. It pauses
+// instead, and waits. Mixed into HostGame (see game.js), so `this` is the game.
+
+/** Every phone has been gone for this long (seconds). A reload only takes one two or three. */
+const ALL_AWAY = 5;
+/** The phones are on, but nobody has touched one for this long (seconds). */
+const UNTOUCHED = 150;
+/** Whoever left within this long (seconds) is waited for. Not those who went home hours ago. */
+const JUST_LEFT = 300;
+/** Once everyone is back, the race carries on by itself after this long (seconds), as in resume.js. */
+const AUTO_GO = 4;
+/** When nobody needs a phone: before the race, and at the podium. */
+const AT_EASE = ['lobby', 'resume', 'intro', 'finale', 'gameover'];
+
+export const company = {
+  /** Once a second, on the big screen of a real race. */
+  lookAround() {
+    if (this.paused) return void (this.waits && this.seeWhoIsBack());
+    this.waits = null;
+    const now = this.engine.liveMs() / 1000;
+    if (AT_EASE.includes(this.phase)) this.touchedAt = now;
+    // (someone who is waiting for the next round is company as well)
+    if (AT_EASE.includes(this.phase) || this.drivers().some((p) => p.connected && !p.bot)) this.aloneAt = null;
+    else this.aloneAt ??= now;
+    if (this.aloneAt != null && now - this.aloneAt > ALL_AWAY) {
+      const who = this.players.filter((p) => !p.bot && now - (p.disconnectedAt || 0) / 1000 < JUST_LEFT);
+      this.waitFor({ title: 'Where is everybody?', text: `Every phone is away, so the race waits for ${names(who)}.`, who });
+    } else if (now - this.touchedAt > UNTOUCHED) {
+      this.waitFor({ title: 'Is anybody there?', text: 'Nobody has touched a phone for a while, so the race waits.', who: [] });
+    }
+  },
+
+  waitFor(why) {
+    this.togglePause(true, why);
+    this.waits = { who: why.who, left: AUTO_GO };
+    // (if the big screen carries on without them, that is that)
+    this.aloneAt = Infinity;
+    this.touchedAt = this.engine.liveMs() / 1000;
+  },
+
+  /** The race is waiting for its drivers: who is still missing? Once everyone is back, it carries on. */
+  seeWhoIsBack() {
+    const { who } = this.waits;
+    if (!who.length) return;
+    const missing = who.filter((p) => !p.connected && this.players.includes(p));
+    if (missing.length) {
+      this.waits.left = AUTO_GO;
+      if (missing.length < who.length) this.hud.pauseText(`Still waiting for ${names(missing)}.`);
+    } else if (this.waits.left <= 0) this.togglePause(false);
+    else this.hud.pauseText(`Everyone is back. Carrying on in ${this.waits.left--}…`);
+  },
+};
+
+/** "Ada", "Ada and Bo", "Ada, Bo and Cleo". */
+const names = (list) => list.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
