@@ -523,6 +523,19 @@ export class Hud {
     d.style.color = color;
     this.el.floaters.appendChild(d);
     setTimeout(() => d.remove(), 1600);
+    // Several at one spot within a moment (six wrong notes in Pace Notes): the newest is where it happened, and the
+    // earlier ones move up a line each. (After 0.6 s a note is on its way and out of the next one's.)
+    const now = performance.now();
+    const [w, h] = [d.offsetWidth, d.offsetHeight];
+    this.notes = (this.notes || []).filter((n) => now - n.at < 600);
+    let line = y - h;
+    for (const n of [...this.notes].reverse()) {
+      if (Math.abs(n.x - x) > (n.w + w) / 2 || n.y <= line || n.y >= y + h) continue;
+      n.y = Math.max(h, line);
+      n.d.style.top = n.y + 'px';
+      line = n.y - h;
+    }
+    this.notes.push({ d, x, y, w, at: now });
   }
 
   // --- Panels ---------------------------------------------------------------
