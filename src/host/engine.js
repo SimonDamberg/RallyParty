@@ -66,11 +66,13 @@ const GradeShader = {
 export const LOW_FX = params.get('fx') === 'low';
 /**
  * The 3D view is drawn at no more than about 1440p (a 4K TV or a big Retina screen gets a
- * slightly softer picture, scaled up; the 2D overlay stays sharp), and at a lower
- * resolution, a step at a time, while frames come too slowly. ?fixedres turns that off.
+ * slightly softer picture, scaled up; the 2D overlay stays sharp), and more simply, a step at
+ * a time, while frames come too slowly (see adapt()). ?fixedres turns that off.
  */
 const MAX_PIXELS = 2560 * 1440;
-const ADAPTIVE = !params.has('fixedres') && !navigator.webdriver;
+const ADAPTIVE = params.has('adapt') || (!params.has('fixedres') && !navigator.webdriver);
+/** The steps past fewer pixels: 1 no lens blur, 2 coarser edges and lazier shadows, 3 fewer pixels again. */
+const LIGHTEST = 3;
 
 export const ease = {
   linear: (t) => t,
@@ -94,10 +96,14 @@ export class Engine {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: LOW_FX, powerPreference: 'high-performance' });
     this.maxRatio = Math.min(window.devicePixelRatio || 1, LOW_FX ? 1.5 : 2);
-    this.quality = 1; // lowered while the frame rate is poor (see adapt())
+    this.quality = 1; // lowered while the frame rate is poor (see adapt()),
+    this.light = 0; // …and what is left out once that isn't enough (see setLight())
     this.shift = 0; // the picture's sideways shift, as a share of the screen width (see setShift())
-    this._frameMs = 16.7;
-    this._slowMs = this._fastMs = 0;
+    this._frameMs = this._screenMs = 16.7;
+    this._slowMs = this._fastMs = this._hitches = 0;
+    this._upAfterMs = 6000;
+    this._probe = null;
+    this._probedAt = -Infinity;
     this.renderer.setPixelRatio(this.maxRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -130,6 +136,9 @@ export class Engine {
     this._pmrem = pmrem;
 
     this.updaters = new Set();
+    // Something in a frame went wrong (see trouble()): the game may want to know.
+    this._fails = new WeakMap();
+    this.onTrouble = null;
     this.time = 0;
     this.timeScale = Number(params.get('speed')) || 1;
     this._last = performance.now();
@@ -162,7 +171,7 @@ export class Engine {
   /** Device pixels per CSS pixel for the 3D view: within the pixel budget, times the adaptive quality. */
   pixelRatio(w, h) {
     const budget = Math.min(this.maxRatio, Math.sqrt(MAX_PIXELS / Math.max(1, w * h)));
-    const floor = Math.min(budget, Math.min(1, this.maxRatio) * 0.8);
+    const floor = Math.min(budget, Math.min(1, this.maxRatio) * (this.light >= LIGHTEST ? 0.6 : 0.8));
     return Math.round(Math.max(floor, budget * this.quality) * 100) / 100;
   }
 
@@ -199,34 +208,76 @@ export class Engine {
     this.updateCamera();
   }
 
-  /** Watch the frame time: draw fewer pixels while it is slow, more again once it is smooth. */
+  /** Watch the frame time: draw less while it is slow, more again once it is smooth. */
   adapt(ms) {
-    if (ms > 250 || document.hidden) return; // a hitch (shaders compiling, a busy tab) says nothing
-    this._frameMs += (ms - this._frameMs) * 0.05;
-    const w = this.container.clientWidth || window.innerWidth;
-    const h = this.container.clientHeight || window.innerHeight;
-    if (this._frameMs > 24) {
-      // Under about 40 frames a second for a few seconds: a step down (unless at the floor).
+    if (document.hidden) return;
+    // a hitch (shaders compiling, a busy tab) says nothing; one after another do
+    this._hitches = ms > 250 ? this._hitches + 1 : 0;
+    if (this._hitches && this._hitches < 6) return;
+    if (this._probe) return this.probed(ms);
+    this._frameMs += (Math.min(ms, 400) - this._frameMs) * 0.05;
+    if (this._frameMs > Math.max(24, this._screenMs * 1.4)) {
+      // Under about 40 frames a second for a few seconds: a step down.
       if ((this._slowMs += ms) > 2500) {
         this._slowMs = 0;
-        const before = this.pixelRatio(w, h);
-        const was = this.quality;
-        this.quality = Math.max(0.3, was * 0.85);
-        if (this.pixelRatio(w, h) < before) {
-          this._frameMs = 18;
-          this._upAfterMs = Math.min(120000, (this._upAfterMs || 6000) * 2); // don't see-saw
-          this.resize();
-        } else this.quality = was;
+        if (performance.now() - this._probedAt > 60000) this._probe = [];
+        else this.stepDown();
       }
     } else this._slowMs = 0;
-    if (this._frameMs < 17.5 && this.quality < 1) {
-      // A steady 57+ frames a second for a while: a step back up.
-      if ((this._fastMs += ms) > (this._upAfterMs || 12000)) {
+    if (this._frameMs < Math.max(17.5, this._screenMs * 1.06) && (this.quality < 1 || this.light)) {
+      // As smooth as this screen can show it for a while: a step back up.
+      if ((this._fastMs += ms) > this._upAfterMs * 2) {
         this._fastMs = 0;
-        this.quality = Math.min(1, this.quality / 0.85);
+        if (this.light) this.setLight(this.light - 1);
+        else this.quality = Math.min(1, this.quality / 0.85);
         this.resize();
       }
     } else this._fastMs = 0;
+  }
+
+  /**
+   * Is it the computer that is slow, or the screen? Many a TV shows only 30 pictures a second, and so
+   * does a laptop that saves its battery: drawing less wouldn't make those any smoother. So, before
+   * anything is left out, nothing is drawn for a few frames, to see how fast they come then.
+   */
+  probed(ms) {
+    if (this._probe.push(ms) < 14) return;
+    const calm = this._probe.slice(5).sort((a, b) => a - b);
+    this._screenMs = Math.min(50, calm[calm.length >> 1]);
+    this._frameMs = this._screenMs;
+    this._probe = null;
+    this._probedAt = performance.now();
+  }
+
+  /** Draw less: fewer pixels first, then (at as few as we like to show) without one nicety after the other. */
+  stepDown() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    const before = this.pixelRatio(w, h);
+    const was = this.quality;
+    this.quality = Math.max(0.3, was * 0.85);
+    if (this.pixelRatio(w, h) >= before) {
+      this.quality = was;
+      if (this.light >= LIGHTEST) return;
+      this.setLight(this.light + 1);
+    }
+    this._frameMs = this._screenMs;
+    this._upAfterMs = Math.min(300000, this._upAfterMs * 2); // don't see-saw
+    this.resize();
+  }
+
+  /** Leave out what a slow computer can do without (see LIGHTEST). */
+  setLight(n) {
+    this.light = n;
+    const samples = n >= 2 ? 2 : 4;
+    for (const rt of this.composer ? [this.composer.renderTarget1, this.composer.renderTarget2] : []) {
+      if (rt.samples === samples) continue;
+      rt.samples = samples;
+      rt.dispose();
+    }
+    this.renderer.shadowMap.autoUpdate = n < 2;
+    this.renderer.shadowMap.needsUpdate = true;
+    this._postVersion = -1;
   }
 
   setView(scene, camera) {
@@ -235,6 +286,7 @@ export class Engine {
     this.shift = 0;
     this._slowMs = this._fastMs = 0;
     this._postVersion = -1;
+    this.renderer.shadowMap.needsUpdate = true;
     this.applyPost();
     if (!scene.environment && !scene.userData.envScene) {
       scene.environment = this.envMap;
@@ -276,9 +328,10 @@ export class Engine {
       u.paper.value = post.paper;
     }
     if (this.lens) {
-      this.lens.enabled = !!post.dof;
-      if (post.dof) this.lens.set(post.dof);
-      this.needDepth(!!post.dof);
+      const lens = !!post.dof && !this.light;
+      this.lens.enabled = lens;
+      if (lens) this.lens.set(post.dof);
+      this.needDepth(lens);
     }
     const env = scene.userData.envScene;
     if (env && scene.userData._envBaked !== scene.userData.envVersion) {
@@ -376,19 +429,56 @@ export class Engine {
       const dt = Math.min(0.05, ms / 1000) * this.timeScale;
       if (ADAPTIVE) this.adapt(ms);
       this.time += dt;
-      for (const fn of [...this.updaters]) fn(dt, this.time);
+      for (const fn of [...this.updaters]) {
+        try {
+          fn(dt, this.time);
+        } catch (e) {
+          this.trouble(fn, e);
+        }
+      }
     }
+    if (this._probe && !this.paused) return;
     this._drawnAt = now;
     this._redraw = false;
-    if ((this.scene.userData.post?.version ?? 0) !== this._postVersion) this.applyPost();
-    if (this.composer) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    if (this.light >= 2 && (this._lazy = !this._lazy)) this.renderer.shadowMap.needsUpdate = true;
+    try {
+      if ((this.scene.userData.post?.version ?? 0) !== this._postVersion) this.applyPost();
+      if (this.composer) this.composer.render();
+      else this.renderer.render(this.scene, this.camera);
+    } catch (e) {
+      this.trouble(this.renderer, e);
+    }
   }
 
-  /** Animate over `duration` seconds of game time; resolves when finished. */
-  tween(duration, update, easing = ease.inOut) {
+  /**
+   * One thing in a frame failed (an updater, or the drawing): everything else goes on, so a slip in an
+   * effect never freezes the picture. The console hears about it a few times, and onTrouble(error, count)
+   * every time: something that fails frame after frame may be what the race is waiting for.
+   */
+  trouble(what, e) {
+    const n = (this._fails.get(what) || 0) + 1;
+    this._fails.set(what, n);
+    if (n <= 3) console.error('Trouble in a frame', e);
+    this.onTrouble?.(e, n);
+  }
+
+  /**
+   * Animate over `duration` seconds of game time; resolves when finished. What it draws may fail (and
+   * is left out from then on): whoever waits for it still gets on in time.
+   */
+  tween(duration, draw, easing = ease.inOut) {
     return new Promise((resolve) => {
       let t = 0;
+      let broken = false;
+      const update = (k) => {
+        if (broken) return;
+        try {
+          draw(k);
+        } catch (e) {
+          broken = true;
+          this.trouble(draw, e);
+        }
+      };
       update(0);
       const off = this.onUpdate((dt) => {
         t += dt;

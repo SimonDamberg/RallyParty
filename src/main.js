@@ -1,5 +1,6 @@
+import './shared/polyfills.js';
 import './styles.css';
-import { netMode } from './net/transport.js';
+import { keepNet } from './net/transport.js';
 import { annaSvg } from './shared/annaSvg.js';
 import { carSvg } from './shared/carSvg.js';
 import { defaultCar } from './shared/constants.js';
@@ -7,12 +8,26 @@ import { BRAND } from './shared/palette.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
-const keepNet = netMode() === 'local' ? '&net=local' : '';
 
 /** The game paints words on signs and cars: wait for the typeface, but not for long. */
 function lettersReady() {
   const fonts = ['800 40px Saira', 'italic 800 40px Saira', '700 20px Saira'].map((f) => document.fonts.load(f));
   return Promise.race([Promise.allSettled(fonts), new Promise((done) => setTimeout(done, 2500))]);
+}
+
+/** The game itself couldn't load, or start: say what may help, instead of leaving a page that waits forever. */
+function couldNotStart(e, what) {
+  console.error(e);
+  const no3d = /webgl/i.test(e?.message || '');
+  app.innerHTML = `
+    <div class="demo-loading">
+      <div class="demo-loading-card">
+        ${annaSvg({ pose: 'wave', width: 120 })}
+        <h2>${no3d ? 'This browser can’t draw in 3D' : `Couldn’t load ${what}`}</h2>
+        <p>${no3d ? 'Switch on “graphics acceleration” in its settings (under System), restart it, or try another browser.' : 'Is this device on the internet?'}</p>
+        <button class="btn gold big" onclick="location.reload()">Try again</button>
+      </div>
+    </div>`;
 }
 
 async function startHost() {
@@ -87,8 +102,17 @@ async function startController(code = '') {
   const demo = params.has('demo');
   document.body.className = demo ? 'pad-mode demo-pad' : 'pad-mode';
   keepUnzoomed();
-  const { Controller } = await import('./controller/controller.js');
-  new Controller(app, code, { demo });
+  let pad = null;
+  for (let tries = 1; !pad; tries++) {
+    try {
+      pad = await import('./controller/controller.js');
+    } catch (e) {
+      // (a phone just out of a pocket may need a moment to find the Wi-Fi)
+      if (tries >= 3) return couldNotStart(e, 'the controller');
+      await new Promise((r) => setTimeout(r, 1200 * tries));
+    }
+  }
+  new pad.Controller(app, code, { demo });
 }
 
 async function startDemoPage() {
@@ -106,10 +130,10 @@ function landing() {
       <div class="landing-hero">${carSvg(hero, { width: Math.min(420, innerWidth - 48) })}</div>
       <p class="tagline">The Grand Prix party board game. One big screen, everyone drives from their phone.</p>
       <div class="landing-buttons ${touch ? 'touch' : ''}">
-        <a class="btn ${touch ? 'ghost' : 'gold'} big host-btn" href="?host${keepNet}">
+        <a class="btn ${touch ? 'ghost' : 'gold'} big host-btn" href="?host${keepNet()}">
           Host a race <small>on a laptop or TV</small>
         </a>
-        <a class="btn ${touch ? 'gold' : ''} big join-btn" href="?join${keepNet}">
+        <a class="btn ${touch ? 'gold' : ''} big join-btn" href="?join${keepNet()}">
           Join a race <small>on your phone</small>
         </a>
       </div>
@@ -150,6 +174,6 @@ else if (params.has('funlab')) startFunLab();
 else if (params.has('anna')) startAnna();
 else if (params.has('room')) startController(params.get('room'));
 else if (params.has('join')) startController('');
-else if (params.has('host')) startHost();
+else if (params.has('host')) startHost().catch((e) => couldNotStart(e, 'the race'));
 else if (params.has('demo')) startDemoPage();
 else landing();

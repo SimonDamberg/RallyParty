@@ -1,6 +1,8 @@
 import { palette } from './palette.js';
 
 export const MAX_PLAYERS = 6;
+/** What every driver starts a race with. */
+export const START_COINS = 10;
 
 /** Car paint options. Each driver's main paint color must be unique in a room. */
 export const CAR_COLORS = [

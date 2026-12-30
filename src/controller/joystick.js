@@ -48,6 +48,14 @@ export function createJoystick(el, onChange) {
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
+  // A call comes in, or the phone goes into a pocket, with a thumb still on the stick: let go of it.
+  const away = () => {
+    if (!el.isConnected) return document.removeEventListener('visibilitychange', away);
+    if (!document.hidden || active === null) return;
+    active = null;
+    set(0, 0);
+  };
+  document.addEventListener('visibilitychange', away);
 }
 
 /** Wrap a sender so it fires at most every `ms`, always delivering the latest value. */

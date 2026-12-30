@@ -155,8 +155,8 @@ export class Hud {
     btn.setAttribute('aria-label', paused ? 'Carry on' : 'Pause');
   }
 
-  /** The race is on hold: a card over the frozen picture, with a button to carry on. */
-  pauseCard(on, { onResume, hint = 'or press P' } = {}) {
+  /** The race is on hold: a card over the frozen picture, with a button to carry on (and one to skip a minigame). */
+  pauseCard(on, { onResume, onSkip = null, hint = 'or press P' } = {}) {
     this.el.pause?.remove();
     this.el.pause = null;
     if (!on) return;
@@ -171,9 +171,11 @@ export class Hud {
           <p>Every car, timer and minigame is frozen, and the phones wait too.</p>
           <button class="btn gold big pause-go">Carry on</button>
           ${hint ? `<small>${esc(hint)}</small>` : ''}
+          ${onSkip ? '<button class="btn ghost pause-skip">Skip this minigame</button>' : ''}
         </div>
       </div>`;
     el.querySelector('.pause-go').onclick = onResume;
+    if (onSkip) el.querySelector('.pause-skip').onclick = onSkip;
     this.root.append(el);
     this.el.pause = el;
   }

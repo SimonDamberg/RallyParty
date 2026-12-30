@@ -17,6 +17,8 @@ import { crowd } from './crowd.js';
 import { raceStats } from './raceStats.js';
 import { loadRace, clearRace, resumeRules } from './resume.js';
 import { practiceRules, sanitizePlayed } from './practice.js';
+import { rescue } from './rescue.js';
+import { lateRules } from './late.js';
 import { distance, isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
@@ -24,13 +26,14 @@ import { Hud, esc, ordinal, plural } from './hud.js';
 import { sfx, initAudio, toggleMute, keepAudioAlive, audioState, isMuted } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
 import { makeConfetti } from './minigames/common.js';
-import { runStage } from './world/model/stage.js';
-import { hostRoom, randomRoomCode, netMode } from '../net/transport.js';
+import { hostRoom, randomRoomCode, netMode, keepNet } from '../net/transport.js';
 import { WAYS, palette } from '../shared/palette.js';
 import { icons } from '../shared/carSvg.js';
+import { device, tab } from '../shared/store.js';
 import {
   CAR_COLORS,
   MAX_PLAYERS,
+  START_COINS,
   TROPHY_COST,
   MINIGAME_PRIZES,
   MODES,
@@ -45,10 +48,11 @@ import {
 } from '../shared/constants.js';
 
 const params = new URLSearchParams(location.search);
-const START_COINS = 10;
 // Single-device demo (?demo, inside the demo page's frame): one human on the controller
 // next to the screen, against bot drivers the host plays itself.
 const DEMO = params.has('demo');
+/** Seconds a driver may take before the big screen can play on for them. */
+const PATIENCE = 10;
 const IN_FRAME = window.parent !== window;
 const ANNA_SCALE = 0.9;
 // A driver whose phone left the lobby keeps their place on the grid this long (ms).
@@ -86,6 +90,7 @@ export class HostGame {
     this.engine.setView(this.board.scene, this.board.camera);
 
     this.players = [];
+    this.late = []; // drivers who came while the race was on (see late.js)
     this.styleBoardPieces();
     this.phase = 'lobby';
     this.demo = DEMO ? loadDemoSettings() : null;
@@ -104,15 +109,20 @@ export class HostGame {
     this.board.orbit = 0.25;
     this.board.gridView(this.demo);
     this.board.snapCamera();
-    this.engine.onUpdate((dt, t) => {
-      if (this.engine.scene !== this.board.scene) return;
-      if (this.camFollow) this.board.camTarget.copy(this.camFollow.position);
-      this.board.update(dt, t);
-      this.fx.update(dt, t, this.board.camera);
-      this.dice.update(dt, t);
-      this.anna.userData.tick(dt, t);
-      for (const p of this.players) p.mesh?.userData.tick(dt, t);
-    });
+    // (each on its own: when one of them fails, the others go on)
+    for (const step of [
+      (dt, t) => {
+        if (this.camFollow) this.board.camTarget.copy(this.camFollow.position);
+        this.board.update(dt, t);
+      },
+      (dt, t) => this.fx.update(dt, t, this.board.camera),
+      (dt, t) => this.dice.update(dt, t),
+      (dt, t) => this.anna.userData.tick(dt, t),
+      (dt, t) => this.players.forEach((p) => p.mesh?.userData.tick(dt, t)),
+    ])
+      this.engine.onUpdate((dt, t) => this.engine.scene === this.board.scene && step(dt, t));
+    this.engine.onTrouble = () => this.noteTrouble();
+    this.guardPicture();
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Space' && this.skipWait && !this.paused) {
@@ -210,8 +220,17 @@ export class HostGame {
     document.body.classList.toggle('game-paused', on);
     music.duck(on);
     sfx.click();
-    this.hud.pauseCard(on, { onResume: () => this.togglePause(false), hint: DEMO ? '' : 'or press P' });
-    for (const p of this.players) if (p.connected && !p.bot) p.ch.send({ t: 'pause', on });
+    this.hud.pauseCard(on, {
+      onResume: () => this.togglePause(false),
+      onSkip: this.canSkipMinigame
+        ? () => {
+            this.togglePause(false);
+            this.abandon();
+          }
+        : null,
+      hint: DEMO ? '' : 'or press P',
+    });
+    for (const p of this.drivers()) if (p.connected && !p.bot) p.ch.send({ t: 'pause', on });
     this.showPausable();
     if (on) return;
     // Carry on with what the phones sent while the race stood still, then with anyone who left.
@@ -236,28 +255,27 @@ export class HostGame {
     // An unfinished race saved in this browser (see resume.js): its world is already loaded.
     const race = loadRace({ code: asked, demo: DEMO });
     // A reloaded big screen opens the same room again, so the phones find their own way back.
-    let saved = null;
-    try {
-      saved = !asked && (race?.code || sessionStorage.getItem('rallyparty-room'));
-    } catch {}
-    for (let attempt = 0; attempt < 6 && !this.server; attempt++) {
-      const code = asked || (saved && attempt < 3 ? saved : randomRoomCode());
+    const saved = !asked && (race?.code || tab.get('rallyparty-room'));
+    const key = tab.get('rallyparty-key') || Math.random().toString(36).slice(2);
+    tab.set('rallyparty-key', key);
+    for (let taken = 0, failed = 0; !this.server; ) {
+      const code = asked || (saved && taken < 3 ? saved : randomRoomCode());
       try {
-        this.server = await hostRoom(code);
+        this.server = await hostRoom(code, { key, patience: code === saved && !failed ? 4000 : undefined });
         this.code = code;
       } catch (e) {
-        if (e.message !== 'taken') return this.roomFailed(e.message);
-        // Just after a reload the old page can hold on to its room for a moment.
-        if (code === saved) await new Promise((r) => setTimeout(r, 1500));
+        if (e.message === 'taken') taken++;
+        else this.noRoomYet(++failed, e.message);
+        // Just after a reload the old page can hold on to its room for a moment; and with the internet
+        // (or the pairing server) away for a while, there is nothing for it but to try again.
+        if (e.message !== 'taken' || code === saved || asked) await new Promise((r) => setTimeout(r, Math.min(1500 * (failed || 1), 6000)));
       }
     }
-    if (!this.server) return this.roomFailed('every room code we tried was taken');
-    try {
-      if (!asked) sessionStorage.setItem('rallyparty-room', this.code);
-    } catch {}
-    const base = location.origin + location.pathname;
-    const extra = netMode() === 'local' ? '&net=local' : '';
-    this.joinUrl = `${base}?room=${this.code}${extra}`;
+    this.hud.hidePanel();
+    if (!asked) tab.set('rallyparty-room', this.code);
+    // (served by this very computer, the phones need another address than "localhost": see tools/party.mjs)
+    const base = document.querySelector('meta[name=party-address]')?.content || location.origin + location.pathname;
+    this.joinUrl = `${base}?room=${this.code}${keepNet()}`;
     if (!this.demo) this.hud.setRoomCode(this.code, base);
     this.server.onConnection((ch) => {
       ch.on('data', (msg) => this.onMessage(ch, msg));
@@ -270,16 +288,23 @@ export class HostGame {
     if (IN_FRAME) window.parent.postMessage({ rally: 'host-ready', code: this.code }, location.origin);
   }
 
-  roomFailed(why) {
+  /** No answer from the pairing server, which hands the phones their way here: say so, and keep trying. */
+  noRoomYet(tries, why) {
     this.hud.showPanel(
-      `<h2>Could not open a room</h2><p>${esc(why)}</p><p>Check your internet connection and reload the page.</p>`,
+      `<h2>${why === 'browser-incompatible' ? 'This browser can’t host a race' : 'Opening a room…'}</h2>
+      <p>${why === 'browser-incompatible' ? 'Please use Chrome, Edge, Safari or Firefox.' : 'The pairing server doesn’t answer yet. Is this computer on the internet?'}</p>
+      <p class="hint">Trying again by itself · attempt ${tries + 1}</p>`,
+      'room-panel',
     );
   }
 
   onMessage(ch, msg) {
     if (msg.t === 'join') return this.handleJoin(ch, msg);
     const p = this.players.find((x) => x.ch === ch);
-    if (!p) return;
+    if (!p) {
+      const late = msg.t === 'car' && this.late.find((x) => x.ch === ch);
+      return void (late && this.updateLateCar(late, msg.car));
+    }
     // A paused race takes no moves: they wait until it carries on (reactions still fly).
     if (this.paused && msg.t !== 'emote') return void (this._held ||= []).push([ch, msg]);
     switch (msg.t) {
@@ -350,7 +375,12 @@ export class HostGame {
         }
         break;
       default:
-        if ((this.phase === 'minigame' || this.phase === 'practice') && this.minigame) this.minigame.input(p, msg);
+        if ((this.phase === 'minigame' || this.phase === 'practice') && this.minigame)
+          try {
+            this.minigame.input(p, msg);
+          } catch (e) {
+            console.error('A minigame did not understand', msg, e);
+          }
     }
   }
 
@@ -369,6 +399,7 @@ export class HostGame {
       clearTimeout(p.dropTimer);
       p.ch = ch;
       p.connected = true;
+      p.noShow = false;
       p.played = sanitizePlayed([...(p.played || []), ...(msg.played || [])]);
       if (old && old !== ch) old.close();
       ch.send({ t: 'welcome', pid: p.id, code: this.code });
@@ -380,21 +411,36 @@ export class HostGame {
       this.hud.toast(`${esc(p.name)} is back!`);
       return;
     }
-    if (this.phase !== 'lobby') {
-      ch.send({ t: 'reject', reason: 'The game has already started. Wait for the next one!' });
-      return setTimeout(() => ch.close(), 500);
-    }
+    if (this.phase !== 'lobby') return this.joinLate(ch, msg, asked);
     if (this.players.length >= MAX_PLAYERS) {
       ch.send({ t: 'reject', reason: `The room is full (${MAX_PLAYERS} players max).` });
       return setTimeout(() => ch.close(), 500);
     }
+    p = this.newDriver(ch, msg, asked);
+    const { name } = p;
+    this.players.push(p);
+    this.makeMesh(p);
+    this.arrangeOnNode(p.node, true);
+    ch.send({ t: 'welcome', pid: p.id, code: this.code });
+    sfx.join();
+    p.mesh.userData.cheer(1);
+    this.anna.userData.look(p.mesh.position);
+    setTimeout(() => this.anna.userData.look(null), 2500);
+    if (this.demo) this.syncBots(true);
+    else this.say('join', { name }, { pinned: true, pose: 'wave' });
+    this.refreshLobby();
+  }
+
+  /** A driver for a phone that has just joined. */
+  newDriver(ch, msg, asked) {
     // Two drivers called Ada? The second one races as "Ada 2".
-    const name = this.uniqueName(asked || `Player ${this.players.length + 1}`);
-    const used = this.players.map((x) => x.car.primary);
+    const others = this.drivers();
+    const name = this.uniqueName(asked || `Player ${others.length + 1}`);
+    const used = others.map((x) => x.car.primary);
     const free = CAR_COLORS.filter((c) => !used.includes(c.hex));
     // The phone brings the car its driver built last time, if that paint is still free.
-    const car = sanitizeCar(msg.car, defaultCar(free[0].hex, this.players.length), used);
-    p = {
+    const car = sanitizeCar(msg.car, defaultCar(free[0].hex, others.length), used);
+    return {
       id: 'p' + Math.random().toString(36).slice(2, 10),
       name,
       asked,
@@ -409,22 +455,11 @@ export class HostGame {
       pending: null,
       played: sanitizePlayed(msg.played), // the minigames this phone has played before (practice.js)
     };
-    this.players.push(p);
-    this.makeMesh(p);
-    this.arrangeOnNode(p.node, true);
-    ch.send({ t: 'welcome', pid: p.id, code: this.code });
-    sfx.join();
-    p.mesh.userData.cheer(1);
-    this.anna.userData.look(p.mesh.position);
-    setTimeout(() => this.anna.userData.look(null), 2500);
-    if (this.demo) this.syncBots(true);
-    else this.say('join', { name }, { pinned: true, pose: 'wave' });
-    this.refreshLobby();
   }
 
   /** `name`, or "name 2", "name 3"… when another driver already has it. */
   uniqueName(base) {
-    const taken = (n) => this.players.some((x) => x.name.toLowerCase() === n.toLowerCase());
+    const taken = (n) => this.drivers().some((x) => x.name.toLowerCase() === n.toLowerCase());
     let name = base;
     for (let k = 2; taken(name) && k < 100; k++) name = `${base.slice(0, 12 - String(k).length - 1).trim()} ${k}`;
     return name;
@@ -489,7 +524,11 @@ export class HostGame {
 
   onDisconnect(ch) {
     const p = this.players.find((x) => x.ch === ch);
-    if (!p) return;
+    if (!p) {
+      const late = this.late.find((x) => x.ch === ch);
+      if (late) late.connected = false; // (their place is kept, should they come back)
+      return;
+    }
     p.connected = false;
     p.disconnectedAt = this.engine.liveMs();
     if (this.phase === 'minigame' || this.phase === 'practice') this.minigame?.input(p, { t: 'joy', x: 0, y: 0 });
@@ -578,23 +617,38 @@ export class HostGame {
 
   /**
    * Ask player p for an action from their phone. Resolves with the action
-   * message, or with `auto` if they time out or stay disconnected.
+   * message, or with `auto` if they time out or stay disconnected, or when the big screen has waited
+   * long enough and plays on for them (Space). The banner's second line (`said`, while all is well)
+   * says what we are waiting for.
    */
-  ask(p, view, { kinds, timeout = 45, auto = {}, bot = null, think = 0.7 }) {
+  ask(p, view, { kinds, timeout = 45, auto = {}, bot = null, think = 0.7, said = this.hud.el.bannerSub.textContent }) {
     return new Promise((resolve) => {
       // Real time, but not while paused (see Engine.liveMs).
       const clock = () => this.engine.liveMs();
       const started = clock();
+      let hint = '';
+      const tell = (text) => {
+        if (text !== hint) this.hud.bannerSub((hint = text) || said);
+      };
+      const playOn = () => {
+        cancel();
+        resolve({ ...auto, auto: true });
+      };
       const timer = setInterval(() => {
         const waited = (clock() - started) / 1000;
-        const offlineFor = p.connected ? 0 : (clock() - Math.max(p.disconnectedAt || 0, started)) / 1000;
-        if (waited > timeout || offlineFor > 6) {
-          cancel();
-          resolve({ ...auto, auto: true });
+        const away = p.connected ? 0 : (clock() - Math.max(p.disconnectedAt || 0, started)) / 1000;
+        if (away > this.graceFor(p)) p.noShow = true;
+        if (waited > timeout || p.noShow) return playOn();
+        const slow = p.connected && waited > PATIENCE && !this.demo && !p.bot;
+        if (slow && !this.skipWait) {
+          this.skipWait = playOn;
+          this.feel(p, 'Your turn!', 'great');
         }
+        tell(!p.connected ? this.awayHint(p) : slow ? `Press Space to play on for ${p.name}` : '');
       }, 250);
       const cancel = () => {
         clearInterval(timer);
+        if (this.skipWait === playOn) this.skipWait = null;
         p.pending = null;
       };
       p.pending = { kinds, resolve, cancel };
@@ -607,6 +661,19 @@ export class HostGame {
           resolve({ t: 'act', kind: kinds[0], ...(bot ? bot() : auto) });
         });
     });
+  }
+
+  /**
+   * Seconds the race waits for a phone that is away: time enough to find it in a pocket and wake it up. A
+   * driver who didn't turn up for their last turn gets less, and once they have missed something in
+   * this turn, it plays on without them.
+   */
+  graceFor(p) {
+    return p.noShow ? 1 : [12, 8, 3][Math.min(p.awayTurns || 0, 2)];
+  }
+
+  awayHint(p) {
+    return p.noShow || p.awayTurns > 1 ? `${p.name} is away: the race plays on` : `Pick up your phone, ${p.name}!`;
   }
 
   // =========================================================================
@@ -766,9 +833,7 @@ export class HostGame {
       this.board.gridView(this.demo);
       this.board.snapCamera();
       disposeScene(old.scene);
-      try {
-        localStorage.setItem('rallyparty-map', id);
-      } catch {}
+      device.set('rallyparty-map', id);
     } catch (e) {
       console.error('Could not load world', id, e);
       this.hud.toast(`Couldn't load that world`, 2500);
@@ -840,6 +905,12 @@ export class HostGame {
       if (!p.connected) this.board.scene.remove(p.mesh);
       return p.connected;
     });
+    // …and let in those who have been waiting for the next one.
+    for (const p of this.late.filter((x) => x.connected).slice(0, MAX_PLAYERS - this.players.length)) {
+      this.players.push(p);
+      this.makeMesh(p);
+    }
+    this.late = [];
     this.arrangeOnNode(this.board.startNode, true);
     this.board.scene.add(this.anna);
     this.anna.scale.setScalar(ANNA_SCALE);
@@ -865,7 +936,12 @@ export class HostGame {
       this.syncBots(); // (a quick start in the demo: the bots that were still on their way to the grid)
       const active = this.players.filter((p) => p.connected);
       if (!active.length) return;
-      for (const p of this.players) if (!p.connected) this.board.scene.remove(p.mesh);
+      // A phone that is away just now (it reloads, or fell asleep) is let in at the next round: see late.js.
+      this.late = this.players.filter((p) => !p.connected);
+      for (const p of this.late) {
+        clearTimeout(p.dropTimer);
+        this.board.scene.remove(p.mesh);
+      }
       this.players = active;
     }
     this.phase = 'intro';
@@ -878,7 +954,11 @@ export class HostGame {
       await this.runGame(resume);
     } catch (e) {
       console.error(e);
-      this.hud.showPanel(`<h2>Oops, something broke</h2><pre>${esc(e.stack || e)}</pre>`);
+      this.hud.showPanel(
+        `<h2>Oops, something broke</h2><p>The race is saved: carry on, and it picks up where it was.</p>
+        <button class="btn gold big" onclick="location.reload()">Carry on</button><pre>${esc(e.stack || e)}</pre>`,
+        'broke-panel',
+      );
     }
   }
 
@@ -915,6 +995,7 @@ export class HostGame {
       for (this.round = resume?.round ?? 1; this.round <= rounds; this.round++) {
         hud.setRound(this.round, rounds);
         board.world.onRound?.(this.round, rounds);
+        await this.letIn();
         this.checkpoint(this.round, 0);
         await this.playMinigame();
         this.noteStandings();
@@ -1005,8 +1086,9 @@ export class HostGame {
       board.world.onRound?.(this.round, rounds);
       board.overview();
       if (!back) {
+        await this.letIn();
         const last = this.round === rounds;
-        if (last && rounds > 1 && board.world.midnight) await strikeMidnight(this);
+        if (last && rounds > 1 && board.world.midnight) await strikeMidnight(this).catch((e) => console.error('Midnight broke off', e));
         // (after a minigame the curtain has said which round this is: see playMinigame)
         const signed = this.signed === this.round;
         if (!signed) hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${rounds}`);
@@ -1015,11 +1097,11 @@ export class HostGame {
         sfx.go();
         await engine.wait(signed ? 0.9 : 1.8);
         hud.hideBanner();
-        if (this.round === this.twistFrom) await this.finalLapTwist();
+        if (this.round === this.twistFrom) await this.finalLapTwist().catch((e) => console.error('The twist broke off', e));
       }
       for (let i = back ? resume.turn : 0; i < this.order.length; i++) {
         this.checkpoint(this.round, i);
-        await this.takeTurn(this.order[i]);
+        await this.turnOf(this.order[i]);
       }
       this._activeId = null;
       this.checkpoint(this.round, this.order.length);
@@ -1049,10 +1131,23 @@ export class HostGame {
   }
 
   // --- a single player's turn ------------------------------------------------
+
+  /** p's turn. Should it break, it is over, and the next driver is up. */
+  async turnOf(p) {
+    try {
+      await this.takeTurn(p);
+    } catch (e) {
+      this.turnOff(p, e);
+      await this.engine.wait(0.6);
+    }
+  }
+
   async takeTurn(p) {
     const { engine, board, hud, dice } = this;
     this.phase = 'turn';
     this.turnPlayer = p;
+    p.awayTurns = p.connected || !p.noShow ? 0 : (p.awayTurns || 0) + 1; // (in a row)
+    p.noShow = false;
     this.refreshPlayers(p.id);
     // Everyone else bets on the roll from the pit wall (C2) before the driver may roll.
     const guess = this.openPrediction(p, `Will ${p.name} roll high or low?`, [
@@ -1062,8 +1157,9 @@ export class HostGame {
     if (!guess) this.sendSpectators();
 
     this.film(p, 'roll');
-    const rollHint = p.bot ? 'Bot driver' : !p.connected ? '(offline · rolling automatically)' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone';
-    hud.banner(`${p.name}'s turn`, guess ? 'Place your bets on the pit wall!' : rollHint);
+    const howTo = p.bot ? 'Bot driver' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone';
+    const rollHint = () => (p.connected ? howTo : this.awayHint(p));
+    hud.banner(`${p.name}'s turn`, !guess ? rollHint() : p.connected ? 'Place your bets on the pit wall!' : `${this.awayHint(p)} · Place your bets, everyone`);
     if (Math.random() < 0.45) this.say('roll', { name: p.name }, { pose: 'point' });
 
     dice.start(10);
@@ -1071,12 +1167,12 @@ export class HostGame {
     const tag = p.mesh.userData.label;
     const up = tag ? (tag.position.y + tag.scale.y / 2) * p.mesh.scale.y + 0.12 : 2.2;
     const head = () => dice.mesh.position.copy(p.mesh.position).setY(p.mesh.position.y + up + 0.72 * dice.mesh.scale.x);
-    const offDice = engine.onUpdate(head);
+    const offDice = (this._offDice = engine.onUpdate(head));
     head();
     if (guess) {
       this.sendView(p, { screen: 'wait', title: 'Your turn!', text: 'The pit wall is betting on your roll. Get ready…', color: p.color, timer: this.betLeft(guess) });
       await this.betWindow(guess);
-      hud.bannerSub(rollHint);
+      hud.bannerSub(rollHint());
     }
     // A team radio card can be played before rolling (B2).
     let res = await this.ask(
@@ -1085,6 +1181,7 @@ export class HostGame {
       {
         kinds: p.item ? ['roll', 'item'] : ['roll'],
         timeout: 40,
+        said: howTo,
         bot: () => (p.item && botUsesItem(board, this.players, p) ? { kind: 'item' } : {}),
       },
     );
@@ -1093,7 +1190,8 @@ export class HostGame {
       await this.useItem(p);
       this.film(p, 'roll');
       dice.mesh.visible = true;
-      res = await this.ask(p, { screen: 'roll', item: null }, { kinds: ['roll'], timeout: 40 });
+      hud.banner(`${p.name}'s turn`, rollHint());
+      res = await this.ask(p, { screen: 'roll', item: null }, { kinds: ['roll'], timeout: 40, said: howTo });
     }
     const n = dice.stop();
     sfx.dice();
@@ -1621,7 +1719,17 @@ export class HostGame {
     return !this.mode.rush && this.round === this.settings.rounds && this.twistOn;
   }
 
+  /** A minigame, from the vote to the board again. One that breaks, or is skipped, ends without prizes. */
   async playMinigame() {
+    this._off = null;
+    try {
+      await this.runMinigame();
+    } catch (e) {
+      await this.minigameOff(e);
+    }
+  }
+
+  async runMinigame() {
     const { engine, hud } = this;
     this.phase = 'mgVote';
     this.camFollow = null;
@@ -1646,31 +1754,30 @@ export class HostGame {
       // a buzz and a word on one driver's phone: something happened to them
       feel: (p, word, tone) => this.feel(p, word, tone),
     };
-    /** Build the real thing and put it on. */
-    const stage = () => {
-      const mg = def.create(ctx);
-      mg.party = makeConfetti(mg.scene); // for the winner (made now, so that its shader is ready)
-      const offStage = runStage(mg.scene, engine);
+    /** Build it, on a clock of its own (see rescue.js), and put it on. */
+    const stage = (practice = false) => {
+      const box = this.sandbox(ctx, { practice });
+      // (confetti for the winner: made now, so that its shader is ready)
+      const mg = box.build(def, (m) => !practice && (m.party = makeConfetti(m.scene)));
       engine.setView(mg.scene, mg.camera);
-      return { mg, offStage };
+      return box;
     };
     // A minigame most of the drivers have never played gets a practice lap first (practice.js),
     // on a throwaway copy: the real one is built once the practice is over.
     const novel = this.needsPractice(def);
     let practice = null;
-    let { mg, offStage } = await this.behindCurtain({ title: def.name, sub: novel ? 'A practice lap first' : this.doublePrizes ? 'Double prizes!' : '', after: 0.75 }, () => {
+    let box = await this.behindCurtain({ title: def.name, sub: novel ? 'A practice lap first' : this.doublePrizes ? 'Double prizes!' : '', after: 0.75 }, () => {
       hud.hidePanel();
       hud.renderPlayers(this.players, null, { hidden: true });
       if (novel)
         try {
-          practice = this.practiceCopy(def, ctx);
-          engine.setView(practice.mg.scene, practice.mg.camera);
-          return { mg: practice.mg };
+          return (practice = stage(true));
         } catch (e) {
           console.warn(`${def.id}: no practice`, e);
         }
       return stage();
     });
+    let { mg } = box;
 
     // Intro & ready-up
     this.phase = 'mgIntro';
@@ -1701,15 +1808,17 @@ export class HostGame {
     });
     hud.hidePanel();
 
+    if (this._off) throw new Error(this._off); // (skipped before it began)
     if (practice) {
       await this.practiceRun(def, practice);
+      if (this._off) throw new Error(this._off);
       this.sendAll(() => ({ screen: 'wait', title: 'Now for real!', text: 'Coins on the line this time. Get ready…' }));
-      const over = practice.mg.scene;
-      ({ mg, offStage } = await this.behindCurtain({ title: 'Now for real!', sub: this.doublePrizes ? 'Double prizes!' : 'Coins on the line', hold: 0.8 }, () => {
+      box = await this.behindCurtain({ title: 'Now for real!', sub: this.doublePrizes ? 'Double prizes!' : 'Coins on the line', hold: 0.8 }, () => {
         const real = stage();
-        disposeScene(over, { materials: false });
+        practice.end(true);
         return real;
-      }));
+      });
+      ({ mg } = box);
     }
 
     // Countdown & play
@@ -1731,7 +1840,7 @@ export class HostGame {
     }
     this.phase = 'minigame';
     this.minigame = mg;
-    const results = await mg.play().finally(offBots);
+    const results = await this.playOut(box).finally(offBots);
     this.minigame = null;
     this.phase = 'mgResults';
     mg.scene.userData.cheering = true; // the arena's crowds cheer the finish
@@ -1746,7 +1855,10 @@ export class HostGame {
       .map((r) => ({ ...r, player: this.players.find((p) => p.id === r.id) }))
       .filter((r) => r.player)
       .sort((a, b) => a.place - b.place);
-    const moment = await this.winnerMoment(mg, rows);
+    const moment = await this.winnerMoment(mg, rows).catch((e) => {
+      console.error('No winner’s moment', e);
+      return { aside() {}, end() {} };
+    });
     const mult = this.doublePrizes ? 2 : 1;
     for (const r of rows) {
       r.prize = (MINIGAME_PRIZES[r.place] ?? 0) * mult;
@@ -1770,27 +1882,37 @@ export class HostGame {
     await this.waitOrSkip(5.5);
 
     // Back to the board. What comes next is on the curtain, so the round starts as it opens.
-    const rounds = this.settings.rounds;
-    const next = this.round + 1;
-    const last = next === rounds;
-    const sign = next > rounds || (last && !this.mode.rush && this.board.world.midnight) ? {} : { title: last ? 'Final lap!' : `Round ${next}`, sub: last ? 'Make it count!' : `of ${rounds}` };
-    this.signed = sign.title ? next : 0;
-    await this.behindCurtain({ ...sign, by: top.length === 1 ? top[0] : null }, () => {
+    await this.behindCurtain({ ...this.nextSign(), by: top.length === 1 ? top[0] : null }, () => {
       moment.end();
       hud.hidePanel();
       hud.hideWinner();
       hud.mg('');
-      mg.dispose?.();
-      offStage();
-      if (sign.title) hud.setRound(next, rounds, !this.mode.rush && this.twistFrom && next >= this.twistFrom);
-      this.board.overview();
-      this.board.snapCamera();
-      engine.setView(this.board.scene, this.board.camera);
+      box.end();
+      this.backOnBoard();
       // Free the arena's GPU memory, or fifteen rounds of dressed arenas pile up.
-      disposeScene(mg.scene, { materials: false });
-      music.mood('board');
-      this.refreshPlayers(null);
+      box.end(true);
     });
+  }
+
+  /** What comes after the minigame, for the curtain: the round it names starts as it opens (`signed`). */
+  nextSign() {
+    const { rounds } = this.settings;
+    const next = this.round + 1;
+    const last = next === rounds;
+    const quiet = next > rounds || (last && !this.mode.rush && this.board.world.midnight);
+    this.signed = quiet ? 0 : next;
+    return quiet ? {} : { title: last ? 'Final lap!' : `Round ${next}`, sub: last ? 'Make it count!' : `of ${rounds}` };
+  }
+
+  /** The board in the picture again, after a minigame. */
+  backOnBoard() {
+    const { engine, board, hud, signed } = this;
+    if (signed) hud.setRound(signed, this.settings.rounds, !this.mode.rush && this.twistFrom && signed >= this.twistFrom);
+    board.overview();
+    board.snapCamera();
+    engine.setView(board.scene, board.camera);
+    music.mood('board');
+    this.refreshPlayers(null);
   }
 
   /**
@@ -1915,13 +2037,13 @@ export class HostGame {
 }
 
 // The rule modules add their methods and getters to the game (see turnRules.js, crowd.js, raceStats.js,
-// resume.js, practice.js and showtime.js).
-for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules, showtime]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
+// resume.js, practice.js, showtime.js, rescue.js and late.js).
+for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules, showtime, rescue, lateRules]) Object.defineProperties(HostGame.prototype, Object.getOwnPropertyDescriptors(part));
 
 function loadDemoSettings() {
   let saved = {};
   try {
-    saved = JSON.parse(localStorage.getItem('rallyparty-demo') || '{}');
+    saved = JSON.parse(device.get('rallyparty-demo') || '{}');
   } catch {}
   const bots = Math.round(Number(params.get('bots')) || saved.bots || 3);
   return {
@@ -1933,9 +2055,7 @@ function loadDemoSettings() {
 }
 
 function saveDemoSettings({ bots, level, mode }) {
-  try {
-    localStorage.setItem('rallyparty-demo', JSON.stringify({ bots, level, mode }));
-  } catch {}
+  device.set('rallyparty-demo', JSON.stringify({ bots, level, mode }));
 }
 
 /** The big screen goes full screen (F, or the button by the sound tools) and back. */

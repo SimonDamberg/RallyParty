@@ -119,15 +119,19 @@ podium), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is
 off, <kbd>F</kbd> goes full screen. The pause, speaker, note and full-screen buttons in the top
 corner do the same. While paused, Anna holds up a "Race paused" card on the big screen and on
 every phone, the game clock and every timer stop, and the music dips; the race also pauses by
-itself when the big screen's tab is hidden. Browsers hold sound back until you click the page: if
+itself when the big screen's tab is hidden. During a minigame the card also has a **Skip this
+minigame** button: no prizes, and on with the race. Browsers hold sound back until you click the page: if
 they do (or pause it later, e.g. after the laptop sleeps or the audio output changes), a
 **Click for sound** button shows until a click brings it back, and the host keeps waking the
 audio up while the tab is visible.
 
 Made for a laptop on the TV: the host keeps the screen awake while the tab is open (where the
-browser supports it), hides the mouse pointer after a few seconds without movement, and lowers
-the render resolution for a while when the frame rate drops (`&fixedres` turns that off). If
-the host page reloads, it opens the same room code again, so the phones find it and rejoin.
+browser supports it) and hides the mouse pointer after a few seconds without movement. When the frame rate
+drops, it draws less, a step at a time: fewer pixels first, then no lens blur, then coarser edges
+and shadows; and more again once it has been smooth for a while (`&fixedres` turns that off). A TV
+that only shows 30 pictures a second isn't mistaken for a slow computer: before the first step, the
+host leaves a few frames empty to see how fast they come then. If the host page reloads, it opens
+the same room code again, so the phones find it and rejoin.
 
 **Race resume:** the big screen saves the race in its browser before every turn and every
 minigame (`host/resume.js`). If it reloads or crashes mid-race, it comes back to a **Back on
@@ -137,6 +141,17 @@ or at once with **Carry on racing** (<kbd>Enter</kbd>); **New race** drops it. C
 cards, places, the trophy, the twist and the minigame queue all come back, and the race picks
 up at the turn, minigame or round it was on. A save is kept for 6 hours and cleared at the
 podium.
+
+**Late arrivals** (`host/late.js`): a phone that joins while the race is on builds its car in the
+garage and drives onto the grid at the start of the next round, with as many coins as the poorest
+driver has (10 at least). In the last round and at the podium it waits for the next race. A phone
+that was away when the race started gets in the same way. When all six seats are taken, a
+newcomer can take over for a driver who has left, by joining with that driver's name.
+
+**When something breaks** (`host/rescue.js`), the evening goes on. Every minigame runs on a clock of
+its own: one that fails, or hasn't ended after five and a half minutes, is taken off without prizes.
+A turn that fails is over, and the next driver is up. If the graphics card gives up, the page reloads
+by itself and the race picks up where it was.
 
 ### Party rules
 
@@ -296,6 +311,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `?room=ABCD` | Open the phone controller for room ABCD |
 | `?demo` | The single-device demo against bots (see [Demo](#demo)); `&bots=1-5`, `&level=easy\|normal\|hard` |
 | `&net=local` | Use a **local** transport (BroadcastChannel) instead of PeerJS: host and "phones" are tabs of the same browser. Great for testing without devices. |
+| `&net=lan` | Talk by way of the computer that serves the page (see [Plan B](#plan-b-without-the-internet)); `npm run party` sets it by itself |
 | `&mode=gp` | Game mode: `quick`, `gp`, `endurance` or `rush` (host) |
 | `&rounds=N` | Number of rounds, overriding the mode's (host) |
 | `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line`, `slot-cars`, `annas-watching`, `overpacked`, `incognito`, `sketchy-signs`, `twang`, `paint-the-town`, `boiling-over`, `pack-the-boot` |
@@ -309,7 +325,8 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `?funlab` | Load the minigame fun lab (`window.__funlab`), used by `tools/funlab` |
 | `?anna` | Boten Anna viewer: the 3D model on a turntable with pose buttons, and her 2D poses |
 | `&fx=low` | Low graphics: no bloom/post-processing, smaller shadow maps, fewer trees and a coarser terrain (for weak laptops) |
-| `&fixedres` | Keep the render resolution fixed (the host otherwise lowers it while the frame rate is low) |
+| `&fixedres` | Keep the picture's quality fixed (the host otherwise draws less while the frame rate is low) |
+| `&adapt` | Let it adapt in an automated browser too, where it is off |
 
 Example: open `http://localhost:5173/?host&net=local&code=TEST` in one tab and
 `http://localhost:5173/?room=TEST&net=local` in a few others.
@@ -321,11 +338,13 @@ src/
   main.js                 routing: landing / host / controller / demo
   demo/demo.js            the single-device demo page: host and controller frames side by side
   styles.css              all UI styles + CSS palette tokens
-  net/transport.js        PeerJS + local transports, heartbeats, room codes
+  net/transport.js        PeerJS, local and Wi-Fi-only transports, heartbeats, room codes
   shared/
     palette.js            brand colour tokens
     constants.js          car paints, liveries, tyres, prizes, limits, car validation
     carSvg.js             2D side-view car (avatars, garage preview) + UI icons
+    store.js              what the browser remembers, also where it isn't allowed to
+    polyfills.js          the few things that older phones don't know
     annaSvg.js            Boten Anna as SVG: every pose, or head only
     doodle.js             the paints and brush strokes of Sketchy Signs, for the phone and the billboard
     luggage.js            the pieces of Pack the Boot, for the phone and the big screen
@@ -342,6 +361,12 @@ src/
     resume.js             race resume: saves the race before every turn and minigame, the
                           Back on track? card, restores it after a reload (mixed in)
     practice.js           practice laps for minigames most drivers haven't played (mixed in)
+    late.js               drivers who join while the race is on (mixed in)
+    rescue.js             the safety net: every minigame on a clock of its own, and what happens when
+                          a minigame, a turn or the picture breaks (mixed in)
+    showtime.js, curtain.js  scene changes behind the curtain, and the winner's moment
+    midnight.js           New Year strikes on the last lap of the New Year's Eve map
+    lens.js               the shallow focus of a close-up lens
     poll.js               a question everyone answers at once, phones and bots
     quiz.js               Anna's quiz questions
     route.js              distances and routes on the space graph
@@ -434,6 +459,7 @@ src/
     padKit.js             what the pads are built from: presses, sharp canvases, sending while you move
     joystick.js           touch joystick
 tools/
+  party.mjs               plan B: serves the game from this computer, without the internet
   worldlab/hillclimb.mjs  world lab runner: review, compare, hill-climb a world's look
   funlab/funlab.mjs       fun lab runner: simulate minigames with bots, score them, tune them
   boardlab/boardlab.mjs   board lab: simulate whole board games with bots, test rule ideas
@@ -454,8 +480,9 @@ tools/
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
   Drivers who stay offline get their turns played automatically, and votes, bets, the quiz and
   the minigame ready-up stop waiting for them. In the lobby, a phone that stays offline for 30
-  seconds leaves the grid. A reloaded host reopens the same room code (kept for the tab), and a
-  phone keeps trying to reach it for 45 seconds before it asks for a new code.
+  seconds leaves the grid. A reloaded host reopens the same room code (kept for the tab, with a
+  key of its own, so that nobody else can take the room meanwhile), and a phone keeps trying to
+  reach it for 45 seconds before it asks for a new code.
 - **Names and cars:** two drivers can't share a name: the second "Ada" joins as "Ada 2". A phone
   remembers the car it built (localStorage) and brings it to the next race; if its paint is
   taken there, it gets a free colour.
@@ -736,8 +763,27 @@ Networking notes:
   casual play but has no uptime guarantee. For reliability, run your own
   [PeerServer](https://github.com/peers/peerjs-server) and set the `VITE_PEER_*` variables
   (see `.env.example`).
-- WebRTC usually connects directly. Phones on mobile data or strict corporate/school networks
-  may need a TURN relay; set the `VITE_TURN_*` variables.
+- While that server doesn't answer, the big screen says **Opening a room…** and keeps trying. During
+  a race it isn't needed: everyone who is in stays in, and the host signs up again by itself so that
+  others can still join. The host also checks now and then that phones can find it.
+- WebRTC usually connects directly. Where it can't (mobile data, a guest network that keeps its
+  phones apart), PeerJS's free relay carries the messages. Set the `VITE_TURN_*` variables to use
+  a relay of your own instead.
+
+### Plan B: without the internet
+
+If the pairing server is down, or the party has no internet at all, the laptop can serve the game
+itself (Node 20.19 or newer):
+
+```bash
+npm install
+npm run party
+```
+
+It builds the game and prints the address for the big screen. The phones scan the code there as
+usual, on the same Wi-Fi as the laptop, and their messages go by way of the laptop
+(`tools/party.mjs`, `?net=lan`) instead of WebRTC. One difference: a page without https may not keep
+a phone's screen on, so set a longer auto-lock.
 
 ## Roadmap ideas
 

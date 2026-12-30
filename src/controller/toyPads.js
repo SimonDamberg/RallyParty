@@ -375,7 +375,8 @@ function sketchDraw(c, v) {
   });
   cv.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id || !now) return;
-    for (const q of e.getCoalescedEvents?.() || [e]) add(at(q));
+    const all = e.getCoalescedEvents?.(); // (the points in between; some browsers know none)
+    for (const q of all?.length ? all : [e]) add(at(q));
     pad.paint();
   });
   const end = (e) => {

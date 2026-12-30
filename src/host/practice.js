@@ -3,7 +3,6 @@
 // minigame with its own sandboxed clock, so whatever it started stops when the practice
 // ends; the real one is built fresh afterwards. Mixed into HostGame (see game.js).
 import { MINIGAMES } from './minigames/index.js';
-import { runStage } from './world/model/stage.js';
 import { sfx } from './sfx.js';
 
 /** Seconds of practice, in game time (a minigame can ask for another length with `practice`). */
@@ -57,37 +56,10 @@ export const practiceRules = {
     }
   },
 
-  /** A throwaway copy of `def` for a practice lap, on its own clock. end() stops and frees all of it. */
-  practiceCopy(def, ctx) {
-    const sb = sandboxEngine(this.engine);
-    let live = true;
-    const mg = def.create({
-      ...ctx,
-      engine: sb,
-      practice: true,
-      setView: (p, view) => live && this.sendView(p, view && { ...view, practice: true }),
-      float: (...args) => live && ctx.float(...args),
-      feel: (...args) => live && ctx.feel(...args),
-    });
-    const offStage = runStage(mg.scene, sb);
-    return {
-      mg,
-      sb,
-      end() {
-        if (!live) return;
-        live = false;
-        sb.kill();
-        try {
-          mg.dispose?.();
-        } catch {}
-        offStage();
-      },
-    };
-  },
-
   /**
    * The practice lap: the minigame's own start, then up to PRACTICE_SECONDS of play where
-   * nothing counts. It ends early if the minigame does, or on Space. Cleans up after itself.
+   * nothing counts. `practice` is a throwaway copy of the minigame on its own clock (see rescue.js). It
+   * ends early if the minigame does, or on Space. Cleans up after itself.
    */
   async practiceRun(def, practice) {
     const { engine, hud } = this;
@@ -120,6 +92,7 @@ export const practiceRules = {
         mg.onCountdown?.(4);
         sb.wait(0.7).then(() => hud.countdown(''));
       }
+      if (this._off) return; // (skipped)
       this.minigame = mg;
       let left = seconds;
       offClock = engine.onUpdate((dt) => {

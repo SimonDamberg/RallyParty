@@ -6,6 +6,7 @@ import { CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, REACTIONS, REACT_
 import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { saveRaceReport } from '../shared/raceReport.js';
+import { device, tab } from '../shared/store.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -18,22 +19,16 @@ const LOST_AFTER_MS = 45000;
 /** The car this phone built last time (its driver brings it to the next race). */
 function loadCar() {
   try {
-    return JSON.parse(localStorage.getItem('rallyparty-car') || 'null');
+    return JSON.parse(device.get('rallyparty-car') || 'null');
   } catch {
     return null;
   }
 }
 
-function saveCar(car) {
-  try {
-    localStorage.setItem('rallyparty-car', JSON.stringify(car));
-  } catch {}
-}
-
 /** The minigames this phone has played (the big screen skips their practice laps). */
 function loadPlayed() {
   try {
-    const list = JSON.parse(localStorage.getItem('rallyparty-played') || '[]');
+    const list = JSON.parse(device.get('rallyparty-played') || '[]');
     return Array.isArray(list) ? list.filter((x) => typeof x === 'string').slice(0, 64) : [];
   } catch {
     return [];
@@ -41,10 +36,22 @@ function loadPlayed() {
 }
 
 function savePlayed(id) {
-  try {
-    const list = loadPlayed();
-    if (!list.includes(id)) localStorage.setItem('rallyparty-played', JSON.stringify([...list, id]));
-  } catch {}
+  const list = loadPlayed();
+  if (!list.includes(id)) device.set('rallyparty-played', JSON.stringify([...list, id]));
+}
+
+/** Why the phone could not join room `code`, and what to do about it. */
+function whyNot(error, code) {
+  switch (error) {
+    case 'no-room':
+      return `Couldn't find room ${code}. Check the code on the big screen.`;
+    case 'no-route':
+      return `Room ${code} is there, but this phone can't reach it. Put the phone on the same Wi-Fi as the big screen, and try again.`;
+    case 'browser-incompatible':
+      return "This browser can't join the race. Open the link in Safari or Chrome.";
+    default:
+      return "Couldn't get through. Check this phone's internet connection, and try again.";
+  }
 }
 
 /** Boten Anna, the race director, saying `text` from the phone screen. */
@@ -95,7 +102,7 @@ export class Controller {
     this.me = null;
     this.view = null;
     this.viewKey = '';
-    this.name = localStorage.getItem('rallyparty-name') || '';
+    this.name = device.get('rallyparty-name') || '';
     this.draft = null; // car being edited in the garage
     this.savedCar = loadCar(); // the car this phone built last time: it comes along to the next race
     this.pendingUntil = 0;
@@ -116,7 +123,7 @@ export class Controller {
       this.unlockAudio();
       this.requestWakeLock();
       this.connect();
-    } else if (this.code && this.name && sessionStorage.getItem(this.pidKey())) {
+    } else if (this.code && this.name && tab.get(this.pidKey())) {
       // We were already in this room (page reload / phone woke up): rejoin straight away.
       this.joined = true;
       this.requestWakeLock();
@@ -127,8 +134,30 @@ export class Controller {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         this.requestWakeLock();
-        if (this.joined && (!this.ch || this.ch.closed)) this.connect();
+        this.ch?.check();
+        if (this.joined) this.connect();
       }
+    });
+    if (!demo) this.holdBack();
+  }
+
+  /**
+   * A thumb that slides in from the edge of the screen means "back" to a phone, and the race would be gone.
+   * So the first one only says so; another one right after it does leave.
+   */
+  holdBack() {
+    const arm = () => {
+      if (this.joined && !history.state?.racing) history.pushState({ racing: true }, '');
+    };
+    // (browsers only count a page's history entries once it has been touched)
+    for (const e of ['pointerup', 'touchend', 'click']) addEventListener(e, arm, true);
+    addEventListener('popstate', () => {
+      if (!this.joined || history.state?.racing) return;
+      this.setStatus('Go back once more to leave the race');
+      clearTimeout(this.backTimer);
+      this.backTimer = setTimeout(() => {
+        if (this.ch) this.setStatus('');
+      }, 2500);
     });
   }
 
@@ -166,15 +195,23 @@ export class Controller {
   // device count as separate players; localStorage is a fallback for when a phone
   // browser throws away the tab and reopens it.
   loadPid() {
-    return sessionStorage.getItem(this.pidKey()) || (netMode() === 'local' ? null : localStorage.getItem(this.pidKey()));
+    return this.pids?.[this.code] || tab.get(this.pidKey()) || (netMode() === 'local' ? null : device.get(this.pidKey()));
   }
 
   savePid(pid) {
-    sessionStorage.setItem(this.pidKey(), pid);
-    if (netMode() !== 'local') localStorage.setItem(this.pidKey(), pid);
+    (this.pids ||= {})[this.code] = pid;
+    tab.set(this.pidKey(), pid);
+    if (netMode() !== 'local') device.set(this.pidKey(), pid);
+  }
+
+  /** Something else than the race's own screens is on the phone: the next one from the big screen starts afresh. */
+  forgetView() {
+    this.view = null;
+    this.viewKey = '';
   }
 
   showJoinForm(error = '') {
+    this.forgetView();
     this.head.hidden = true;
     this.main.innerHTML = `
       <form class="join-form">
@@ -198,10 +235,10 @@ export class Controller {
       this.code = normalizeRoomCode(form.code.value);
       this.name = form.name.value.trim().slice(0, 12);
       if (this.code.length !== 4 || !this.name) return;
-      localStorage.setItem('rallyparty-name', this.name);
+      device.set('rallyparty-name', this.name);
       const url = new URL(location.href);
       url.searchParams.set('room', this.code);
-      history.replaceState(null, '', url);
+      history.replaceState(history.state, '', url);
       this.joined = true;
       this.requestWakeLock();
       this.connect();
@@ -209,10 +246,13 @@ export class Controller {
   }
 
   async connect() {
-    if (this.connecting) return;
+    if (this.connecting || (this.ch && !this.ch.closed)) return;
     this.connecting = true;
     this.setStatus(this.me ? 'Reconnecting…' : 'Connecting…');
-    if (!this.me) this.main.innerHTML = '<div class="screen center"><div class="spinner"></div><p>Connecting to room ' + esc(this.code) + '…</p></div>';
+    if (!this.me) {
+      this.forgetView();
+      this.main.innerHTML = `<div class="screen center"><div class="spinner"></div><p>Connecting to room ${esc(this.code)}…</p></div>`;
+    }
     let attempts = 0;
     const since = Date.now();
     while (this.joined) {
@@ -237,13 +277,7 @@ export class Controller {
           this.joined = false;
           this.me = null;
           this.setStatus('');
-          this.showJoinForm(
-            wasIn
-              ? `Lost the big screen. Is room ${this.code} still open? Join again, or type the new code.`
-              : e.message === 'no-room' || e.message === 'timeout'
-                ? `Couldn't find room ${this.code}. Check the code on the big screen.`
-                : `Connection problem (${e.message}). Try again.`,
-          );
+          this.showJoinForm(wasIn ? `Lost the big screen. Is room ${this.code} still open? Join again, or type the new code.` : whyNot(e.message, this.code));
           break;
         }
         this.setStatus('Reconnecting…');
@@ -272,6 +306,7 @@ export class Controller {
     if (m.t === 'welcome') {
       this.savePid(m.pid);
       this.setPaused(false); // the big screen says so again if the race is still paused
+      this.viewKey = ''; // (and what this phone last tapped may never have got there: its buttons work again)
     } else if (m.t === 'pause') {
       this.setPaused(m.on);
     } else if (m.t === 'played') {
@@ -449,6 +484,11 @@ export class Controller {
       };
       return;
     }
+    if (v.late) {
+      // The race is on already: they join it when the next round starts (or the next race).
+      foot.innerHTML = `<p class="late-note"><b>You're in!</b> Build your car: you join at the start of the next ${v.late === 'race' ? 'race' : 'round'}.</p>`;
+      return;
+    }
     // The big screen picks the world and the race and starts it: the phones just get ready.
     foot.innerHTML = `<p class="muted small">You're on the grid · ${n} driver${n === 1 ? '' : 's'}<br>The race starts from the big screen</p>`;
   }
@@ -548,7 +588,7 @@ export class Controller {
       const value = name.value.trim().slice(0, 12);
       if (!value || value === this.me?.name) return;
       this.name = value;
-      localStorage.setItem('rallyparty-name', value);
+      device.set('rallyparty-name', value);
       this.send({ t: 'name', value });
     };
     name.onchange = rename;
@@ -562,7 +602,7 @@ export class Controller {
 
   editCar(change) {
     this.draft = { ...this.draft, ...change };
-    saveCar(this.draft);
+    device.set('rallyparty-car', JSON.stringify(this.draft));
     vibrate(10);
     this.renderGaragePreview();
     this.renderGarageTabs();

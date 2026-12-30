@@ -468,3 +468,19 @@ export const sfx = {
   },
   reveal: () => [392, 523, 659].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.2, delay: i * 0.06 })),
 };
+
+/**
+ * A sound that can't play (the TV it went to is off, the browser has had enough) is left out: it never
+ * stops a turn or a minigame.
+ */
+const safely = (name, play) => (...args) => {
+  try {
+    const made = play(...args);
+    // (an engine or a kettle goes on, and has handles of its own)
+    return made && typeof made === 'object' && !Array.isArray(made) ? Object.fromEntries(Object.entries(made).map(([k, fn]) => [k, safely(name, fn)])) : made;
+  } catch (e) {
+    console.warn('No sound for', name, e);
+    return { rev() {}, heat() {}, stop() {} };
+  }
+};
+for (const [name, play] of Object.entries(sfx)) sfx[name] = safely(name, play);

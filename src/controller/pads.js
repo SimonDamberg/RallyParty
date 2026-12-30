@@ -434,7 +434,7 @@ const tug = {
         st.last = s;
         st.pending++;
         st.count++;
-        countEl.textContent = `${st.count} heaves`;
+        countEl.textContent = `${st.count} ${st.count === 1 ? 'heave' : 'heaves'}`;
       }),
     );
     clearInterval(c.tugTimer);
