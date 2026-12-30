@@ -3,7 +3,7 @@ import { TROPHY_COST, QUIZ_PRIZE } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { inkOn, palette } from '../shared/palette.js';
 import { annaSvg } from '../shared/annaSvg.js';
-import { saveRaceReport } from '../shared/raceReport.js';
+import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
 import { grown } from './scale.js';
 
 export function esc(s) {
@@ -710,7 +710,7 @@ export class Hud {
       save.onclick = async () => {
         save.disabled = true;
         save.textContent = 'Drawing…';
-        const how = await saveRaceReport(report).catch(() => 'failed');
+        const how = await raceReportFile(report).then(saveRaceReport).catch(() => 'failed');
         save.textContent = { failed: 'Could not save', shared: 'Shared!', downloaded: 'Saved!' }[how] || 'Save race report';
         setTimeout(() => {
           save.disabled = false;

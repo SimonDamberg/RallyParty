@@ -57,7 +57,8 @@ function roundRect(g, x, y, w, h, r) {
 
 /** Draw the report; resolves to a canvas. */
 export async function drawRaceReport(report) {
-  await Promise.all(['800 40px Saira', 'italic 800 40px Saira', '600 30px Saira'].map((f) => document.fonts?.load(f).catch(() => {}) ?? null));
+  const fonts = Promise.all(['800 40px Saira', 'italic 800 40px Saira', '600 30px Saira'].map((f) => document.fonts?.load(f).catch(() => {}) ?? null));
+  await Promise.race([fonts, new Promise((r) => setTimeout(r, 1500))]); // (a font that is slow to come can be done without)
   const rows = report.rows.slice(0, 6);
   const [cars, anna, trophy, coin] = await Promise.all([
     Promise.all(rows.map((r) => svgImage(carSvg(r.car, { width: 220 })))),
@@ -183,16 +184,19 @@ export async function drawRaceReport(report) {
   return c;
 }
 
-/**
- * Save the report: the share sheet where the browser can share files (phones), else a
- * download. Resolves to 'shared', 'downloaded' or 'cancelled'.
- */
-export async function saveRaceReport(report) {
+/** The report as a picture file. */
+export async function raceReportFile(report) {
   const canvas = await drawRaceReport(report);
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
   if (!blob) throw new Error('no image');
-  const name = `rallyparty-${new Date().toISOString().slice(0, 10)}.png`;
-  const file = new File([blob], name, { type: 'image/png' });
+  return new File([blob], `rallyparty-${new Date().toISOString().slice(0, 10)}.png`, { type: 'image/png' });
+}
+
+/**
+ * Save the report (see raceReportFile): the share sheet where the browser can share files (phones),
+ * else a download. Resolves to 'shared', 'downloaded' or 'cancelled'.
+ */
+export async function saveRaceReport(file) {
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], title: 'RallyParty race report' });
@@ -201,10 +205,10 @@ export async function saveRaceReport(report) {
       if (e?.name === 'AbortError') return 'cancelled';
     }
   }
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
-  a.download = name;
+  a.download = file.name;
   document.body.appendChild(a);
   a.click();
   a.remove();

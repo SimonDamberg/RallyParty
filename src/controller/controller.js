@@ -5,7 +5,7 @@ import { inkOn, onDark } from '../shared/palette.js';
 import { CAR_COLORS, ACCENT_COLORS, LIVERIES, TYRES, VEHICLES, REACTIONS, REACT_COOLDOWN, vehicleOf } from '../shared/constants.js';
 import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
-import { saveRaceReport } from '../shared/raceReport.js';
+import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
 import { device, tab } from '../shared/store.js';
 
 const esc = (s) =>
@@ -1118,11 +1118,17 @@ export class Controller {
     const again = this.main.querySelector('.again');
     if (again) again.onclick = () => this.send({ t: 'start' });
     const save = this.main.querySelector('.save-report');
-    if (save)
+    if (save) {
+      // It is drawn ahead: some phones open their share sheet only right after a tap.
+      const key = JSON.stringify(v.report);
+      if (this.report?.key !== key) this.report = { key, file: null };
+      const { report } = this;
+      const draw = () => (report.file ||= raceReportFile(v.report).catch(() => (report.file = null)));
+      setTimeout(draw, 2500);
       save.onclick = async () => {
         save.disabled = true;
         save.textContent = 'Drawing…';
-        const how = await saveRaceReport(v.report).catch(() => 'failed');
+        const how = await draw().then(saveRaceReport).catch(() => 'failed');
         save.textContent = { failed: 'Could not save', shared: 'Shared!', downloaded: 'Saved!' }[how] || 'Save race report';
         setTimeout(() => {
           if (!save.isConnected) return;
@@ -1130,6 +1136,7 @@ export class Controller {
           save.textContent = 'Save race report';
         }, 2500);
       };
+    }
   }
 }
 
