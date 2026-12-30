@@ -380,6 +380,7 @@ src/
                           Back on track? card, restores it after a reload (mixed in)
     practice.js           practice laps for minigames most drivers haven't played (mixed in)
     late.js               drivers who join while the race is on (mixed in)
+    company.js            is anybody there? The race waits when every phone is away (mixed in)
     rescue.js             the safety net: every minigame on a clock of its own, and what happens when
                           a minigame, a turn or the picture breaks (mixed in)
     showtime.js, curtain.js  scene changes behind the curtain, and the winner's moment
