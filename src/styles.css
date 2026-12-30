@@ -71,6 +71,7 @@ body {
   color: var(--text);
   background: var(--bg);
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none; /* (a thumb that slides down must not reload the page) */
 }
 /* No double-tap zoom anywhere: on a phone it's easy to do by accident, and the controller
    can't be pinched back out (it takes every touch for the game). */
