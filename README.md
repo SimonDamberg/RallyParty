@@ -130,8 +130,9 @@ browser supports it) and hides the mouse pointer after a few seconds without mov
 drops, it draws less, a step at a time: fewer pixels first, then no lens blur, then coarser edges
 and shadows; and more again once it has been smooth for a while (`&fixedres` turns that off). A TV
 that only shows 30 pictures a second isn't mistaken for a slow computer: before the first step, the
-host leaves a few frames empty to see how fast they come then. If the host page reloads, it opens
-the same room code again, so the phones find it and rejoin.
+host leaves a few frames empty to see how fast they come then. In a window larger than 1536×864 the
+text and the cards grow with it (`host/scale.js`), so they are as readable from the sofa as they are at
+a desk. If the host page reloads, it opens the same room code again, so the phones find it and rejoin.
 
 **Race resume:** the big screen saves the race in its browser before every turn and every
 minigame (`host/resume.js`). If it reloads or crashes mid-race, it comes back to a **Back on
@@ -141,6 +142,11 @@ or at once with **Carry on racing** (<kbd>Enter</kbd>); **New race** drops it. C
 cards, places, the trophy, the twist and the minigame queue all come back, and the race picks
 up at the turn, minigame or round it was on. A save is kept for 6 hours and cleared at the
 podium.
+
+**Nobody holds up the race:** when a driver takes more than 10 seconds over their turn, their phone
+buzzes and the big screen says "Press Space to play on for them". When a phone is locked or gone, the
+race waits 12 seconds for it, then plays that turn by itself; 8 seconds the next time, and 3 from then
+on, until the phone is back.
 
 **Late arrivals** (`host/late.js`): a phone that joins while the race is on builds its car in the
 garage and drives onto the grid at the start of the next round, with as many coins as the poorest
@@ -353,6 +359,7 @@ src/
     game.js               the authoritative game state machine (lobby → turns → minigames → finale)
     engine.js             renderer, post-processing, sky, frame loop, game-time tweens/waits
     hud.js                2D overlay UI (lobby, timing tower, banners, results, Anna's speech bubble)
+    scale.js              makes the overlay's text and cards larger in a TV-sized window
     turnRules.js          board rules: Slipstream, the trophy tow, DRS, team radio cards, the pit-lane
                           shop, the final-lap twist (mixed into the game)
     crowd.js              everyone's moments: reactions, pit-wall bets, Anna's quiz, the
