@@ -65,6 +65,17 @@ const ANNA_SPOTS = {
   race: { at: [-7, -5.2], cam: [-3, 14] }, // on the infield again: never between the camera and the cars
 };
 
+/** Was the game updated after this page was opened? Then the files it still has to load are gone. */
+async function outdated() {
+  const mine = document.querySelector('script[type=module][src]')?.getAttribute('src');
+  try {
+    const page = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    return !!mine && page.includes('<script') && !page.includes(mine);
+  } catch {
+    return false; // (no internet: that is what's wrong, then)
+  }
+}
+
 /**
  * The host is authoritative: it owns all game state, renders the 3D world,
  * and tells each phone which screen ("view") to show.
@@ -284,8 +295,15 @@ export class HostGame {
       ch.on('close', () => this.onDisconnect(ch));
     });
     window.__rally = this; // handy for debugging from the console
-    if (race && race.world === this.board.world.info.id) this.offerResume(race);
-    else this.showLobby();
+    if (race && race.world === this.board.world.info.id) {
+      try {
+        this.offerResume(race);
+      } catch (e) {
+        console.error('Could not put the saved race back', e);
+        clearRace(); // (or every reload would end up here again)
+        return location.reload();
+      }
+    } else this.showLobby();
     // The demo page waits for the room before it connects the controller.
     if (IN_FRAME) window.parent.postMessage({ rally: 'host-ready', code: this.code }, location.origin);
   }
@@ -841,6 +859,10 @@ export class HostGame {
       device.set('rallyparty-map', id);
     } catch (e) {
       console.error('Could not load world', id, e);
+      if (await outdated()) {
+        device.set('rallyparty-map', id);
+        return location.reload(); // (same room, and in the world that was picked)
+      }
       this.hud.toast(`Couldn't load that world`, 2500);
     } finally {
       this.loadingWorld = null;

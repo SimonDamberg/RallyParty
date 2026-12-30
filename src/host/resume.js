@@ -25,13 +25,28 @@ export function loadRace({ code = null, demo = false } = {}) {
   try {
     snap = JSON.parse(localStorage.getItem(KEY) || 'null');
   } catch {}
-  if (!snap || snap.v !== VERSION || !Array.isArray(snap.players)) return null;
-  if (!(Date.now() - snap.at < MAX_AGE_MS)) {
+  if (!snap) return null;
+  if (!whole(snap) || !(Date.now() - snap.at < MAX_AGE_MS)) {
     clearRace();
     return null;
   }
   if (!!snap.demo !== !!demo || (code && snap.code !== code)) return null;
   return snap;
+}
+
+/** Does the saved race have everything it takes to put it back? (An older version of the game may have saved less.) */
+function whole(snap) {
+  const { players, order, mgQueue, awardsInPlay, settings, round, turn, world } = snap;
+  return (
+    snap.v === VERSION &&
+    [players, order, mgQueue, awardsInPlay].every(Array.isArray) &&
+    players.length > 0 &&
+    players.every((p) => p?.id && typeof p.name === 'string' && p.car?.primary && Number.isFinite(p.coins) && Number.isFinite(p.trophies)) &&
+    Number.isFinite(settings?.rounds) &&
+    Number.isFinite(round) &&
+    Number.isFinite(turn) &&
+    WORLDS.some((w) => w.id === world)
+  );
 }
 
 export function clearRace() {
