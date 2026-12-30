@@ -7,6 +7,7 @@ import { AWARDS } from '../shared/constants.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { esc, avatar } from './hud.js';
 import { music } from './music.js';
+import { grown } from './scale.js';
 
 const KEY = 'rallyparty-race';
 const VERSION = 1;
@@ -142,7 +143,7 @@ export const resumeRules = {
     const panel = this.hud.showPanel(
       `
       <div class="resume">
-        <div class="anna-says-fig">${annaSvg({ pose: 'wave', width: 120, talking: true })}</div>
+        <div class="anna-says-fig">${annaSvg({ pose: 'wave', width: grown(120), talking: true })}</div>
         <div class="resume-main">
           <div class="kicker">Unfinished race</div>
           <h2>Back on track?</h2>

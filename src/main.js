@@ -42,6 +42,8 @@ async function startHost() {
         <div class="demo-dots"><i></i><i></i><i></i></div>
       </div>
     </div>`;
+  // On a TV everything grows with the window. (The race doesn't wait long for it, nor stop if it fails.)
+  const grow = import('./host/scale.js').then((m) => m.growWithWindow()).catch(() => {});
   const [{ HostGame }, { loadWorld }, { loadRace }] = await Promise.all([
     import('./host/game.js'),
     import('./host/world/worlds/index.js'),
@@ -53,7 +55,7 @@ async function startHost() {
   } catch {}
   // An unfinished race picks up in the world it was raced in.
   const race = loadRace({ code: params.get('code'), demo: params.has('demo') });
-  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || saved), lettersReady()]);
+  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || saved), lettersReady(), Promise.race([grow, new Promise((done) => setTimeout(done, 2000))])]);
   const game = new HostGame(app, world);
   await game.open();
   if (params.has('lab')) {

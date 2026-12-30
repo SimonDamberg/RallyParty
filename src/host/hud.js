@@ -4,6 +4,7 @@ import { carSvg, icons } from '../shared/carSvg.js';
 import { inkOn, palette } from '../shared/palette.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { saveRaceReport } from '../shared/raceReport.js';
+import { grown } from './scale.js';
 
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -11,7 +12,7 @@ export function esc(s) {
 
 /** Small side-view car used as a player's avatar. */
 export function avatar(p, width = 64) {
-  return `<span class="avatar-car">${carSvg(p.car, { width })}</span>`;
+  return `<span class="avatar-car">${carSvg(p.car, { width: grown(width) })}</span>`;
 }
 
 /** "1 coin", "3 coins". */
@@ -35,7 +36,7 @@ const FULLSCREEN_ICON = `<svg viewBox="0 0 24 24"><path class="enter" d="M4 9V4h
 const annaSays = (quote, pose = 'cheer') =>
   quote
     ? `<div class="anna-says compact">
-          <div class="anna-says-fig">${annaSvg({ pose, width: 92, talking: true })}</div>
+          <div class="anna-says-fig">${annaSvg({ pose, width: grown(92), talking: true })}</div>
           <p class="anna-says-text">${esc(quote)}</p>
         </div>`
     : '';
@@ -164,7 +165,7 @@ export class Hud {
     el.className = 'pause-veil';
     el.innerHTML = `
       <div class="pause-card">
-        <div class="pause-fig">${annaSvg({ pose: 'wave', width: 110 })}</div>
+        <div class="pause-fig">${annaSvg({ pose: 'wave', width: grown(110) })}</div>
         <div class="pause-text">
           <div class="kicker">Boten Anna called a red flag</div>
           <h2>Race paused</h2>
@@ -199,7 +200,7 @@ export class Hud {
     el.classList.remove('out', 'pop');
     el.classList.toggle('anchored', !!at);
     if (!at && this._annaPose !== pose) {
-      this.el.annaFig.innerHTML = annaSvg({ pose, width: 150 });
+      this.el.annaFig.innerHTML = annaSvg({ pose, width: grown(150) });
       this._annaPose = pose;
     }
     void el.offsetWidth;
@@ -234,7 +235,7 @@ export class Hud {
           // keep the whole bubble on screen; the tail still points at her
           const half = el.offsetWidth / 2 + 12;
           el.style.left = Math.min(Math.max(pt.x, half), innerWidth - half) + 'px';
-          el.style.top = Math.max(pt.y, el.offsetHeight + 30) + 'px';
+          el.style.top = Math.max(pt.y, el.offsetHeight + grown(30)) + 'px';
         }
         this._annaRaf = requestAnimationFrame(follow);
       };
@@ -410,7 +411,7 @@ export class Hud {
     const { panel } = this.el;
     if (panel.hidden) return false;
     const b = panel.getBoundingClientRect();
-    return x + 95 > b.left && x - 95 < b.right && y > b.top && y - 110 < b.bottom;
+    return x + grown(95) > b.left && x - grown(95) < b.right && y > b.top && y - grown(110) < b.bottom;
   }
 
   /**
@@ -432,10 +433,10 @@ export class Hud {
       }
       if (!banner.hidden && !leaving) {
         const w = banner.offsetWidth;
-        const beside = a.right + 24; // (the row of whoever's turn it is stands out a little)
-        const below = a.bottom + 12;
+        const beside = a.right + grown(24); // (the row of whoever's turn it is stands out a little)
+        const below = a.bottom + grown(12);
         if ((innerWidth - w) / 2 < beside) {
-          if (beside + w + 14 < innerWidth) banner.style.left = `${beside + w / 2}px`;
+          if (beside + w + grown(14) < innerWidth) banner.style.left = `${beside + w / 2}px`;
           else if (below + banner.offsetHeight < innerHeight * 0.6) banner.style.top = `${below}px`;
           else under = true;
         }
@@ -560,11 +561,11 @@ export class Hud {
       </div>`,
       'lobby-panel',
     );
-    QRCode.toCanvas(panel.querySelector('.qr'), joinUrl, {
-      width: 168,
-      margin: 1,
-      color: { dark: palette.carbon[900], light: palette.ivory },
-    }).catch(() => {});
+    // Drawn larger than it's shown: sharp on any screen, and from across the room.
+    const qr = panel.querySelector('.qr');
+    QRCode.toCanvas(qr, joinUrl, { width: 504, margin: 1, color: { dark: palette.carbon[900], light: palette.ivory } })
+      .then(() => (qr.style.width = qr.style.height = `${grown(168)}px`))
+      .catch(() => {});
     panel.querySelector('.start').onclick = onStart;
     panel.querySelector('.mode').onchange = (e) => onMode?.(e.target.value);
     panel.querySelectorAll('.world-chip').forEach((b) => (b.onclick = () => onWorld?.(b.dataset.world)));
@@ -611,7 +612,7 @@ export class Hud {
         <div class="kicker">Minigame${practice ? ' · <b class="practice-first">practice lap first</b>' : ''}</div>
         <h1>${esc(def.name)}</h1>
         <div class="anna-says">
-          <div class="anna-says-fig">${annaSvg({ pose: 'present', width: 130, talking: true })}</div>
+          <div class="anna-says-fig">${annaSvg({ pose: 'present', width: grown(130), talking: true })}</div>
           <p class="mg-how anna-says-text">${esc(def.howTo)}</p>
         </div>
         <div class="mg-controls">${esc(def.controlsText)}</div>
@@ -730,9 +731,9 @@ export class Hud {
     this._reactSide = -(this._reactSide || 1);
     const x = pt ? pt.x + this._reactSide * innerWidth * (0.075 + Math.random() * 0.06) : innerWidth * (0.25 + Math.random() * 0.5);
     // below the banner, and clear of the top bar
-    const y = pt ? Math.max(pt.y, innerHeight * 0.45) : innerHeight - 140;
-    d.style.left = Math.min(innerWidth - 60, Math.max(60, x)) + 'px';
-    d.style.top = Math.max(90, y) + 'px';
+    const y = pt ? Math.max(pt.y, innerHeight * 0.45) : innerHeight - grown(140);
+    d.style.left = Math.min(innerWidth - grown(60), Math.max(grown(60), x)) + 'px';
+    d.style.top = Math.max(grown(90), y) + 'px';
     d.innerHTML = `<b>${emoji}</b><span>${esc(name)}</span>`;
     this.el.floaters.appendChild(d);
     setTimeout(() => d.remove(), 2400);
@@ -749,7 +750,7 @@ export class Hud {
       d.style.left = x0 + 'px';
       d.style.top = y0 + 'px';
       const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2;
-      const r = 120 + Math.random() * 160;
+      const r = grown(120 + Math.random() * 160);
       d.style.setProperty('--dx', Math.cos(a) * r + 'px');
       d.style.setProperty('--dy', Math.sin(a) * r + 'px');
       d.style.animationDelay = Math.random() * 0.25 + 's';
@@ -825,7 +826,7 @@ export class Hud {
       `
       <div class="quiz">
         <div class="quiz-head">
-          <div class="anna-says-fig">${annaSvg({ pose: 'present', width: 84, talking: true })}</div>
+          <div class="anna-says-fig">${annaSvg({ pose: 'present', width: grown(84), talking: true })}</div>
           <div>
             <div class="kicker">Anna's quiz · ${esc(q.cat)} · fastest right answer wins ${QUIZ_PRIZE} ${icons.coin}</div>
             <h1>${esc(q.text)}</h1>
@@ -879,7 +880,7 @@ export class Hud {
             <div class="vletter">${'AB'[i]}</div>
             <h2>${esc(o.name)}</h2>
             <div class="anna-says compact">
-              <div class="anna-says-fig">${annaSvg({ pose: i ? 'point' : 'present', width: 60, head: true })}</div>
+              <div class="anna-says-fig">${annaSvg({ pose: i ? 'point' : 'present', width: grown(60), head: true })}</div>
               <p class="anna-says-text">${esc(o.tease)}</p>
             </div>
             <div class="vwho"></div>

@@ -6162,6 +6162,20 @@ body.demo-pad .pad-head {
   }
 }
 
+/* The results of six drivers fit in a low laptop window: nobody scrolls the big screen. */
+@media (min-width: 761px) and (min-height: 601px) and (max-height: 720px) {
+  .prize-panel .res-row {
+    padding: 3px 14px 3px 0;
+    margin-top: 5px;
+  }
+  .prize-panel .res-row .avatar-car svg {
+    width: 52px;
+    height: auto;
+  }
+  .prize-panel .res-row .prize {
+    font-size: 1.65em;
+  }
+}
 /*
  * The big screen's cards in a small window. On a phone the demo draws the big screen 640 wide and
  * then makes it smaller still: that takes bigger words, and less around them.
