@@ -10,6 +10,10 @@ const LINES = {
     'I have checked the tyres twice. Who is racing today?',
     'Pick a world on the left. I like them all equally. Mostly.',
   ],
+  newYear: [
+    'Almost New Year! Pick the world Uppsala NYE, and I will count down to midnight.',
+    'Today I would race in Uppsala NYE. It has a clock. And fireworks. Beep!',
+  ],
   demoIdle: [
     'Hej! I am Boten Anna. Build your car on the controller, then press Start race.',
     'This is the demo: you against my robot friends. Do not let them win!',

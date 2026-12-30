@@ -745,14 +745,17 @@ export class HostGame {
     // Anna welcomes the room, then chats every so often while it's quiet.
     clearInterval(this._chat);
     const idle = this.demo ? 'demoIdle' : 'lobbyIdle';
-    setTimeout(() => this.phase === 'lobby' && !this.players.length && this.say(idle, {}, { pinned: true, pose: 'wave' }), 900);
+    // (in the last days of the year she knows where she would race)
+    const today = new Date();
+    const newYear = () => today.getMonth() === 11 && today.getDate() >= 29 && this.settings.world !== 'nye';
+    setTimeout(() => this.phase === 'lobby' && !this.players.length && this.say(newYear() ? 'newYear' : idle, {}, { pinned: true, pose: 'wave' }), 900);
     this._chat = setInterval(() => {
       if (this.phase !== 'lobby') return clearInterval(this._chat);
       if (performance.now() - (this._saidAt || 0) < 9000) return;
       const count = this.players.filter((p) => p.connected).length;
       const pick = this.modeList().find((m) => m.pick);
       const r = Math.random();
-      const key = count && r < 0.3 && !this.demo ? 'ready' : count > 1 && r < 0.55 ? 'modePick' : idle;
+      const key = count && r < 0.3 && !this.demo ? 'ready' : count > 1 && r < 0.55 ? 'modePick' : r > 0.8 && newYear() ? 'newYear' : idle;
       this.say(key, { count, mode: pick.name, min: pick.minutes }, { pinned: true, pose: Math.random() < 0.5 ? 'wave' : 'present' });
     }, 2500);
     this.hud.setRound(0);
