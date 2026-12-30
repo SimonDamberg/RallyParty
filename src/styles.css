@@ -235,10 +235,15 @@ kbd {
   overflow: visible;
 }
 select {
+  /* with our own arrow: Safari's own box is white, and so are the letters */
+  -webkit-appearance: none;
+  appearance: none;
   border-radius: 8px;
-  padding: 6px 10px;
+  padding: 6px 30px 6px 12px;
   border: 1px solid var(--carbon-500);
-  background: var(--surface-2);
+  background: var(--surface-2)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%23f6f1ec' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat right 11px center / 12px 8px;
   font-weight: 700;
   margin-left: 8px;
 }
@@ -4833,8 +4838,9 @@ body.demo-pad .pad-head {
 .race-settings select {
   width: 100%;
   margin-left: 0;
-  padding: 9px 10px;
+  padding: 9px 30px 9px 10px;
   border-radius: 10px;
+  color: var(--text);
   font-size: 17px;
   text-transform: none;
   letter-spacing: 0;
@@ -4898,7 +4904,9 @@ body.demo-pad .pad-head {
   body.pad-mode .race-settings input,
   body.pad-mode .race-settings select {
     font-size: 15px;
-    padding: 6px 8px;
+    padding: 6px 18px 6px 8px;
+    background-position: right 6px center;
+    background-size: 9px 6px;
   }
 }
 @media (max-height: 480px) and (max-width: 330px) {
@@ -4907,7 +4915,8 @@ body.demo-pad .pad-head {
   }
   body.pad-mode .race-settings select {
     font-size: 14px;
-    padding: 6px 2px 6px 6px;
+    padding: 6px 16px 6px 6px;
+    background-position: right 4px center;
   }
 }
 @media (max-height: 400px) {
