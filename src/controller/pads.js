@@ -123,11 +123,12 @@ const livery = {
         else if (m === 'near' && status[id] !== 'hit') status[id] = 'near';
         else if (!status[id]) status[id] = 'miss';
       });
-    const rows = v.rows.map((r) => `<div class="lv-row">${r.g.map((id, i) => chip(id, r.m[i])).join('')}</div>`).join('');
+    // (from the bottom up, see .lv-board: what one is working on is always in sight, however many tries there are)
+    const rows = v.rows.map((r) => `<div class="lv-row">${r.g.map((id, i) => chip(id, r.m[i])).join('')}</div>`).reverse().join('');
     const left = Math.max(0, v.max - v.rows.length);
     c.main.innerHTML = frame(
       v,
-      `<div class="lv-board">${rows}${v.done ? '' : `<div class="lv-row draft"></div>`}</div>
+      `<div class="lv-board">${v.done ? '' : `<div class="lv-row draft"></div>`}${rows}</div>
        ${v.done ? '' : `<div class="lv-left muted">${left} ${left === 1 ? 'try' : 'tries'} left</div>
        <div class="lv-paints">${v.paints
          .map((p) => `<button class="lv-paint ${status[p.id] || ''}" data-id="${p.id}" style="--c:${p.hex};--ink:${inkOn(p.hex)}"><b>${p.letter}</b><small>${esc(p.name)}</small></button>`)
@@ -484,7 +485,7 @@ const draw = {
     let dpr = 1;
     const fit = () => {
       const r = wrap.getBoundingClientRect();
-      S = Math.max(120, Math.min(r.width, r.height));
+      S = Math.max(120, Math.min(r.width - 20, r.height)); // (its margins, see .draw-wrap)
       dpr = Math.min(3, window.devicePixelRatio || 1);
       cv.width = S * dpr;
       cv.height = S * dpr;

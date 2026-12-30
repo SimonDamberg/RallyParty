@@ -2707,22 +2707,32 @@ body.pad-mode {
 .livery-pad {
   gap: 10px;
 }
+/* The tries, the first one on top. They get lower as they get more; what still doesn't fit scrolls out at
+   the top, never the row one is filling in (hence the order: from the bottom up). */
 .lv-board {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   overflow-y: auto;
   min-height: 0;
   flex: 1;
+  padding: 6px 0 4px;
+}
+.lv-board > :first-child {
+  margin-bottom: auto;
 }
 .lv-row {
   display: flex;
   gap: 8px;
+  flex: 0 1 44px;
+  min-height: 24px;
+}
+.lv-row.draft {
+  flex: none;
 }
 .lv-chip {
   width: 44px;
-  height: 44px;
   border-radius: 10px;
   background: var(--c);
   display: flex;
@@ -2747,10 +2757,10 @@ body.pad-mode {
   position: absolute;
   right: -5px;
   top: -5px;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -2758,7 +2768,7 @@ body.pad-mode {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 .lv-chip.hit {
-  outline: 4px solid var(--flag-green);
+  outline: 3px solid var(--flag-green);
 }
 .lv-chip.hit::after {
   content: '✓';
@@ -2766,7 +2776,7 @@ body.pad-mode {
   color: #fff;
 }
 .lv-chip.near {
-  outline: 4px dashed var(--flag-yellow);
+  outline: 3px dashed var(--flag-yellow);
 }
 .lv-chip.near::after {
   content: '↔';
@@ -2844,8 +2854,26 @@ body.pad-mode {
   gap: 10px;
   padding: 0 14px calc(env(safe-area-inset-bottom) + 12px);
 }
-.livery-pad.solved .lv-board {
-  justify-content: center;
+.livery-pad.solved .lv-board > :last-child {
+  margin-top: auto;
+}
+/* On most phones there is only room for all of them without the title (it is on the big screen). */
+@media (max-height: 720px) {
+  .livery-pad > .mg-title {
+    display: none;
+  }
+}
+@media (max-height: 600px) {
+  .livery-pad {
+    gap: 8px;
+  }
+  .lv-row.draft .lv-chip {
+    width: 46px;
+    height: 46px;
+  }
+  .lv-paint {
+    height: 54px;
+  }
 }
 
 /* pit stop */
@@ -4950,6 +4978,132 @@ body.demo-pad .pad-head {
 @media (max-height: 400px) {
   body.pad-mode .race-settings + .hint {
     display: none;
+  }
+}
+/* A phone on its side is wide and low: what stands below each other on an upright one goes side by side. */
+@media (max-height: 420px) and (min-width: 560px) {
+  /* the garage: the car on the left, what there is to choose from on the right */
+  body.pad-mode .garage {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 0.7fr) minmax(0, 1fr);
+    gap: 8px 18px;
+  }
+  body.pad-mode .garage-stage {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: center;
+  }
+  body.pad-mode .garage-foot {
+    grid-area: 2 / 1;
+    align-self: end;
+  }
+  body.pad-mode .garage-tabs {
+    grid-area: 1 / 2;
+  }
+  body.pad-mode .garage-body {
+    grid-area: 2 / 2;
+    min-height: 0;
+  }
+  body.pad-mode .flag-grid,
+  body.pad-mode .pit-grid,
+  body.pad-mode .pit-grid.n2 {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    padding: 6px 14px calc(env(safe-area-inset-bottom) + 18px);
+  }
+  body.pad-mode .flag-btn:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  body.pad-mode .flag-btn .flag-swatch,
+  body.pad-mode .flag-btn:last-child:nth-child(odd) .flag-swatch {
+    width: 64%;
+  }
+  body.pad-mode .lolly {
+    margin-top: 2px;
+  }
+  body.pad-mode .lolly-head {
+    width: 130px;
+    font-size: 34px;
+  }
+  /* Photo Finish */
+  body.pad-mode .sw-face {
+    margin-top: 0;
+  }
+  body.pad-mode .sw-time {
+    font-size: 50px;
+  }
+  body.pad-mode .sw-btn {
+    margin: 2px 16px calc(env(safe-area-inset-bottom) + 18px);
+    border-radius: 22px;
+    font-size: 38px;
+  }
+  body.pad-mode .est-val {
+    font-size: 40px;
+  }
+  body.pad-mode .est-readout small {
+    display: inline;
+    margin-left: 6px;
+  }
+  body.pad-mode .est-range {
+    height: 34px;
+    margin: 0 20px;
+  }
+  body.pad-mode .est-scale {
+    margin-top: -6px;
+    font-size: 14px;
+  }
+  /* a board or a canvas on the left, as high as the screen, and what belongs to it on the right */
+  body.pad-mode :is(.livery-pad:has(> .lv-paints), .draw-pad, .sketch-pad.drawing) {
+    display: grid;
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 0.8fr);
+    gap: 6px 18px;
+    padding: 8px calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 14px);
+  }
+  :where(.livery-pad, .draw-pad, .sketch-pad.drawing) > * {
+    grid-column: 2;
+  }
+  body.pad-mode :is(.lv-board, .draw-wrap, .sk-wrap) {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    padding: 0;
+  }
+  body.pad-mode :is(.lv-paints, .lv-actions, .draw-actions, .sk-foot) {
+    padding: 0;
+  }
+  body.pad-mode .lv-actions .btn {
+    padding: 10px 12px;
+    font-size: 17px;
+  }
+  body.pad-mode .livery-pad:has(> .lv-paints) {
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 0.8fr) minmax(0, 1fr);
+  }
+  body.pad-mode .lv-board {
+    padding: 6px 0 4px;
+  }
+  body.pad-mode .lv-paints {
+    align-content: center;
+  }
+  body.pad-mode .draw-pad > .mg-title,
+  body.pad-mode .sketch-pad.drawing > .mg-title {
+    display: none;
+  }
+  body.pad-mode .draw-pad > .pad-text {
+    align-self: end;
+    grid-row: 1 / 3;
+  }
+  body.pad-mode .draw-actions {
+    align-self: end;
+    grid-row: 3 / 5;
+    grid-template-columns: 1fr;
+  }
+  body.pad-mode .sk-row {
+    display: contents;
+  }
+  body.pad-mode .sk-tools {
+    grid-column: 2;
+    grid-template-columns: repeat(5, auto);
+    justify-content: center;
+    gap: 10px 12px;
   }
 }
 
