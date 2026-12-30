@@ -229,7 +229,9 @@ Every minigame opens and closes behind the same curtain, pulled by a car, so nob
 built. The last five seconds tick, and it ends with the winner's moment (`src/host/showtime.js`): the
 camera glides in on the winner's own car as a paper crown drops onto its roof, and the prizes come in
 beside it. On the phones, whatever happens to you on the big screen also buzzes and flashes a word
-("+3!", "Caught!", "Get inside!"), so you know which one you are without looking for your car.
+("+3!", "Caught!", "Get inside!"), so you know which one you are without looking for your car. Phones
+are best held upright; on its side a phone puts the drawing or the board on the left and its buttons
+on the right.
 
 ![All 22 minigames and the podium](docs/minigames.jpg)
 
