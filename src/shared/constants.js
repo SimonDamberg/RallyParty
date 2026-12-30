@@ -95,6 +95,9 @@ export function sanitizeCar(car, prev, takenPrimaries = []) {
   return out;
 }
 
+/** Do two drivers go by the same name? */
+export const sameName = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
 export function tyreHex(id) {
   return (TYRES.find((t) => t.id === id) || TYRES[0]).hex;
 }

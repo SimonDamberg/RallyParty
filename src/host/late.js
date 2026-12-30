@@ -1,7 +1,7 @@
 // Late arrivals: a phone that joins while the race is on doesn't have to wait for the next one. Its driver
 // builds their car in the garage meanwhile, and drives onto the grid when the next round starts.
 // Mixed into HostGame (see game.js), so `this` is the game.
-import { MAX_PLAYERS, START_COINS, sanitizeCar } from '../shared/constants.js';
+import { MAX_PLAYERS, START_COINS, sanitizeCar, sameName } from '../shared/constants.js';
 import { freshStats } from './raceStats.js';
 import { sfx } from './sfx.js';
 
@@ -15,17 +15,20 @@ export const lateRules = {
       p.ch = ch;
       p.connected = true;
     } else {
+      // (the same driver in another browser: the first page is gone)
+      const gone = this.late.find((x) => !x.connected && sameName(x.asked, asked));
+      if (gone) this.late = this.late.filter((x) => x !== gone);
       // after the podium, the drivers who have left make room
       const racing = this.phase === 'gameover' ? this.players.filter((x) => x.connected) : this.players;
       const full = () => racing.length + this.late.length >= MAX_PLAYERS;
       if (full()) this.late = this.late.filter((x) => x.connected);
       if (this.demo || full()) {
-        const gone = this.players.find((x) => !x.bot && !x.connected);
-        const swap = gone ? ` To take over for ${gone.asked || gone.name}, join with that name.` : '';
+        const free = this.players.find((x) => !x.bot && !x.connected);
+        const swap = free ? ` To take over for ${free.asked || free.name}, join with that name.` : '';
         ch.send({ t: 'reject', reason: this.demo ? 'This race is taken.' : `The race is full: ${MAX_PLAYERS} drivers.${swap}` });
         return setTimeout(() => ch.close(), 500);
       }
-      p = this.newDriver(ch, msg, asked);
+      p = this.newDriver(ch, { ...msg, car: msg.car || gone?.car }, asked);
       this.late.push(p);
       sfx.join();
       this.hud.toast(`${esc(p.name)} joins ${this.lateFor === 'round' ? 'at the next round' : 'the next race'}!`, 3500);

@@ -45,6 +45,7 @@ import {
   recommendedMode,
   defaultCar,
   sanitizeCar,
+  sameName,
 } from '../shared/constants.js';
 
 const params = new URLSearchParams(location.search);
@@ -64,8 +65,6 @@ const ANNA_SPOTS = {
   lights: { at: [5.5, 5], cam: [-12.6, 3.6] }, // just past the gantry, outside the track
   race: { at: [-7, -5.2], cam: [-3, 14] }, // on the infield again: never between the camera and the cars
 };
-
-const sameName = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /** Was the game updated after this page was opened? Then the files it still has to load are gone. */
 async function outdated() {
@@ -413,7 +412,7 @@ export class HostGame {
     // A phone that lost its player id mid-race (a new tab, or the big screen came back in a new
     // room) gets its car back by name, if that driver is away.
     if (!p && this.phase !== 'lobby' && asked)
-      p = this.players.find((x) => !x.bot && !x.connected && (x.asked || x.name).toLowerCase() === asked.toLowerCase()) || null;
+      p = this.players.find((x) => !x.bot && !x.connected && sameName(x.asked || x.name, asked)) || null;
     if (p) {
       // Reconnecting phone (refresh, wake from sleep...)
       const old = p.ch;
@@ -475,6 +474,11 @@ export class HostGame {
     p.name = this.uniqueName(p.asked);
     this.makeMesh(p);
     this.arrangeOnNode(p.node, true);
+  }
+
+  /** "Ada 2" was the same Ada in another browser? Once the first one is gone, she can have her name back. */
+  tidyNames() {
+    for (const p of this.players) if (p.asked && p.name !== p.asked && this.uniqueName(p.asked) === p.asked) this.rename(p);
   }
 
   /** A driver for a phone that has just joined. */
@@ -611,8 +615,7 @@ export class HostGame {
     if (p.connected || this.phase !== 'lobby' || !this.players.includes(p)) return;
     this.board.scene.remove(p.mesh);
     this.players.splice(this.players.indexOf(p), 1);
-    // ("Ada 2" was the same Ada in another browser? Then she can have her name back.)
-    for (const x of this.players) if (x.asked && x.name !== x.asked && this.uniqueName(x.asked) === x.asked) this.rename(x);
+    this.tidyNames();
     this.arrangeOnNode(this.board.startNode, true);
     this.refreshLobby();
   }
@@ -978,6 +981,7 @@ export class HostGame {
       this.makeMesh(p);
     }
     this.late = [];
+    this.tidyNames();
     this.arrangeOnNode(this.board.startNode, true);
     this.board.scene.add(this.anna);
     this.anna.scale.setScalar(ANNA_SCALE);
