@@ -231,6 +231,7 @@ export class HostGame {
    */
   togglePause(on = !this.paused, why = {}) {
     if (on === this.paused || (on && !this.canPause)) return;
+    this.waits = null; // (see company.js)
     initAudio();
     this.engine.pause(on);
     document.body.classList.toggle('game-paused', on);

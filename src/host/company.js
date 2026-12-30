@@ -17,7 +17,6 @@ export const company = {
   /** Once a second, on the big screen of a real race. */
   lookAround() {
     if (this.paused) return void (this.waits && this.seeWhoIsBack());
-    this.waits = null;
     const now = this.engine.liveMs() / 1000;
     if (AT_EASE.includes(this.phase)) this.touchedAt = now;
     // (someone who is waiting for the next round is company as well)
@@ -47,7 +46,8 @@ export const company = {
     if (missing.length) {
       this.waits.left = AUTO_GO;
       if (missing.length < who.length) this.hud.pauseText(`Still waiting for ${names(missing)}.`);
-    } else if (this.waits.left <= 0) this.togglePause(false);
+    } else if (document.hidden) this.waits.left = AUTO_GO; // (somebody is choosing the music in front of it)
+    else if (this.waits.left <= 0) this.togglePause(false);
     else this.hud.pauseText(`Everyone is back. Carrying on in ${this.waits.left--}…`);
   },
 };
