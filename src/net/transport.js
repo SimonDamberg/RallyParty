@@ -281,8 +281,13 @@ function hostBus(code) {
  * room, 'no-route' if there is, but no way to reach it from here, or another reason if the pairing server
  * can't be reached.
  */
-export function joinRoom(code) {
-  return netMode() === 'peer' ? joinPeer(code) : joinBus(code);
+export async function joinRoom(code) {
+  const ch = await (netMode() === 'peer' ? joinPeer(code) : joinBus(code));
+  // Whoever closes the page hangs up, so the big screen knows at once and not only when it hears nothing more.
+  const bye = () => ch.close();
+  addEventListener('pagehide', bye);
+  ch.on('close', () => removeEventListener('pagehide', bye));
+  return ch;
 }
 
 function joinPeer(code) {
@@ -347,7 +352,6 @@ function joinBus(code) {
       } else if (m.type === 'data') ch?._receive(m.payload);
       else if (m.type === 'bye') ch?._closed();
     };
-    window.addEventListener('pagehide', () => ch?.close());
     bc.postMessage({ to: 'host', from: id, type: 'hello' });
   });
 }

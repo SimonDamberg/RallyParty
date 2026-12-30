@@ -135,7 +135,8 @@ export class Controller {
       if (document.visibilityState === 'visible') {
         this.requestWakeLock();
         this.ch?.check();
-        if (this.joined) this.connect();
+        if (this.aside) this.driveHere();
+        else if (this.joined) this.connect();
       }
     });
     if (!demo) this.holdBack();
@@ -313,6 +314,8 @@ export class Controller {
       savePlayed(m.id);
     } else if (m.t === 'feel') {
       this.feel(m.word, m.tone);
+    } else if (m.t === 'moved') {
+      this.standAside();
     } else if (m.t === 'reject') {
       this.joined = false;
       this.ch?.close();
@@ -324,6 +327,32 @@ export class Controller {
       this.renderHead();
       this.render(m.view);
     }
+  }
+
+  /**
+   * This driver turned up somewhere else: the code was scanned twice, say, and there are two tabs now. They
+   * would take the car from each other for ever, so this one waits until somebody looks at it again.
+   */
+  standAside() {
+    this.joined = false;
+    this.aside = true;
+    this.ch?.close();
+    this.setPaused(false);
+    this.forgetView();
+    this.head.hidden = true;
+    this.main.innerHTML = `
+      <div class="screen center">
+        ${annaSays('Your car is out on the track with another page. It cannot be in two places. I checked.', { pose: 'shrug', width: 84 })}
+        <button class="btn gold big drive-here">Drive it from here</button>
+      </div>`;
+    this.main.querySelector('.drive-here').onclick = () => this.driveHere();
+  }
+
+  driveHere() {
+    if (!this.aside) return;
+    this.aside = false;
+    this.joined = true;
+    this.connect();
   }
 
   /** The big screen paused the race: everything waits under a card until it carries on. */

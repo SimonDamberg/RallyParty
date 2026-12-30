@@ -1126,6 +1126,7 @@ body.idle-cursor * {
   min-height: 52px;
 }
 .lp {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1144,6 +1145,32 @@ body.idle-cursor * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Off the grid with this one: only there when the mouse is. */
+.lp-off {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.lp:hover .lp-off,
+.lp-off:focus-visible {
+  opacity: 1;
+}
+.lp-off:hover {
+  background: var(--primary);
+  color: var(--ivory);
 }
 @keyframes pop2 {
   from {

@@ -11,10 +11,9 @@ export const lateRules = {
     // (one whose phone was away when the race started, or dropped out while it was waiting)
     let p = this.late.find((x) => x.id === msg.pid && (!x.connected || x.asked === asked));
     if (p) {
-      const old = p.ch;
+      this.letGo(p.ch, ch);
       p.ch = ch;
       p.connected = true;
-      if (old && old !== ch) old.close();
     } else {
       // after the podium, the drivers who have left make room
       const racing = this.phase === 'gameover' ? this.players.filter((x) => x.connected) : this.players;

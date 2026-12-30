@@ -142,7 +142,7 @@ join the same room code with the same name). It carries on 4 seconds after every
 or at once with **Carry on racing** (<kbd>Enter</kbd>); **New race** drops it. Coins, trophies,
 cards, places, the trophy, the twist and the minigame queue all come back, and the race picks
 up at the turn, minigame or round it was on. A save is kept for 6 hours and cleared at the
-podium.
+podium. One that is damaged, or was saved by an older version, is forgotten.
 
 **Nobody holds up the race:** when a driver takes more than 10 seconds over their turn, their phone
 buzzes and the big screen says "Press Space to play on for them". When a phone is locked or gone, the
@@ -154,6 +154,12 @@ garage and drives onto the grid at the start of the next round, with as many coi
 driver has (10 at least). In the last round and at the podium it waits for the next race. A phone
 that was away when the race started gets in the same way. When all six seats are taken, a
 newcomer can take over for a driver who has left, by joining with that driver's name.
+
+**One car, one page:** when the same driver turns up twice (the code was scanned again, say), the
+newest page drives, and the other one says so and waits until somebody looks at it again. In the lobby, a
+name that is used twice gets a number, and loses it once the first page is gone. A typo is put
+right by joining again with the right name. The × on a driver's card (it shows under the mouse) takes
+somebody off the grid.
 
 **When something breaks** (`host/rescue.js`), the evening goes on. Every minigame runs on a clock of
 its own: one that fails, or hasn't ended after five and a half minutes, is taken off without prizes.
@@ -489,7 +495,9 @@ tools/
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
   Drivers who stay offline get their turns played automatically, and votes, bets, the quiz and
   the minigame ready-up stop waiting for them. In the lobby, a phone that stays offline for 30
-  seconds leaves the grid. A reloaded host reopens the same room code (kept for the tab, with a
+  seconds leaves the grid, or at once when somebody else needs the seat or the name. A phone hangs
+  up when its page closes, so the host knows right away; from one that falls asleep it hears
+  nothing for ten seconds. A reloaded host reopens the same room code (kept for the tab, with a
   key of its own, so that nobody else can take the room meanwhile), and a phone keeps trying to
   reach it for 45 seconds before it asks for a new code.
 - **Names and cars:** two drivers can't share a name: the second "Ada" joins as "Ada 2". A phone

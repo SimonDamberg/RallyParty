@@ -65,6 +65,8 @@ const ANNA_SPOTS = {
   race: { at: [-7, -5.2], cam: [-3, 14] }, // on the infield again: never between the camera and the cars
 };
 
+const sameName = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
 /** Was the game updated after this page was opened? Then the files it still has to load are gone. */
 async function outdated() {
   const mine = document.querySelector('script[type=module][src]')?.getAttribute('src');
@@ -362,8 +364,7 @@ export class HostGame {
           clash.name = BOT_NAMES.find((n) => !this.players.some((x) => x.name.toLowerCase() === n.toLowerCase())) || `Bot ${this.players.indexOf(clash)}`;
           this.makeMesh(clash);
         }
-        this.makeMesh(p);
-        this.arrangeOnNode(p.node, true);
+        this.rename(p);
         p.mesh.userData.cheer(0.6);
         this.refreshLobby();
         break;
@@ -421,7 +422,11 @@ export class HostGame {
       p.connected = true;
       p.noShow = false;
       p.played = sanitizePlayed([...(p.played || []), ...(msg.played || [])]);
-      if (old && old !== ch) old.close();
+      this.letGo(old, ch);
+      if (asked && asked !== p.asked) {
+        p.asked = asked;
+        if (this.phase === 'lobby') this.rename(p);
+      }
       ch.send({ t: 'welcome', pid: p.id, code: this.code });
       this.sendView(p, p.view);
       ch.send({ t: 'pause', on: this.paused });
@@ -432,11 +437,17 @@ export class HostGame {
       return;
     }
     if (this.phase !== 'lobby') return this.joinLate(ch, msg, asked);
+    // Somebody who closed the page and opened it in another browser gets their place back at once. And in a
+    // full room, whoever is here goes before whoever left.
+    const away = this.players.filter((x) => !x.connected && !x.bot).sort((a, b) => a.disconnectedAt - b.disconnectedAt);
+    const same = away.find((x) => sameName(x.asked, asked));
+    const gone = same || (this.players.length >= MAX_PLAYERS && away[0]);
+    if (gone) this.dropFromLobby(gone);
     if (this.players.length >= MAX_PLAYERS) {
       ch.send({ t: 'reject', reason: `The room is full (${MAX_PLAYERS} players max).` });
       return setTimeout(() => ch.close(), 500);
     }
-    p = this.newDriver(ch, msg, asked);
+    p = this.newDriver(ch, { ...msg, car: msg.car || same?.car }, asked);
     const { name } = p;
     this.players.push(p);
     this.makeMesh(p);
@@ -449,6 +460,21 @@ export class HostGame {
     if (this.demo) this.syncBots(true);
     else this.say('join', { name }, { pinned: true, pose: 'wave' });
     this.refreshLobby();
+  }
+
+  /** A driver turned up on another line: the page that had the car lets go of it, or the two would fight over it. */
+  letGo(old, ch) {
+    if (!old || old === ch) return;
+    old.send({ t: 'moved' });
+    setTimeout(() => old.close(), 500);
+  }
+
+  /** In the lobby, a driver gets the name they asked for, or the nearest to it that is free. */
+  rename(p) {
+    p.name = '';
+    p.name = this.uniqueName(p.asked);
+    this.makeMesh(p);
+    this.arrangeOnNode(p.node, true);
   }
 
   /** A driver for a phone that has just joined. */
@@ -570,10 +596,23 @@ export class HostGame {
     }
   }
 
+  /** The big screen takes somebody off the grid: a guest who went home, or a page that was left open somewhere. */
+  takeOff(id) {
+    const p = this.players.find((x) => x.id === id && !x.bot);
+    if (!p || this.phase !== 'lobby') return;
+    const { ch } = p;
+    ch.send({ t: 'reject', reason: 'The big screen took you off the grid. You can join again.' });
+    setTimeout(() => ch.close(), 500);
+    p.connected = false;
+    this.dropFromLobby(p);
+  }
+
   dropFromLobby(p) {
     if (p.connected || this.phase !== 'lobby' || !this.players.includes(p)) return;
     this.board.scene.remove(p.mesh);
     this.players.splice(this.players.indexOf(p), 1);
+    // ("Ada 2" was the same Ada in another browser? Then she can have her name back.)
+    for (const x of this.players) if (x.asked && x.name !== x.asked && this.uniqueName(x.asked) === x.asked) this.rename(x);
     this.arrangeOnNode(this.board.startNode, true);
     this.refreshLobby();
   }
@@ -799,6 +838,7 @@ export class HostGame {
       worlds: WORLDS,
       world: this.settings.world,
       onWorld: (id) => this.setWorld(id),
+      onTakeOff: (id) => this.takeOff(id),
     });
     this.refreshLobby();
   }
@@ -961,8 +1001,10 @@ export class HostGame {
     if (this.phase !== (resume ? 'resume' : 'lobby')) return;
     if (!resume) {
       this.syncBots(); // (a quick start in the demo: the bots that were still on their way to the grid)
+      if (!this.players.some((p) => p.connected)) return;
+      // (somebody's first page, when they are here with a second one)
+      for (const p of this.players.filter((x) => !x.connected)) if (this.players.some((x) => x.connected && sameName(x.asked, p.asked))) this.dropFromLobby(p);
       const active = this.players.filter((p) => p.connected);
-      if (!active.length) return;
       // A phone that is away just now (it reloads, or fell asleep) is let in at the next round: see late.js.
       this.late = this.players.filter((p) => !p.connected);
       for (const p of this.late) {
@@ -2070,9 +2112,9 @@ for (const part of [turnRules, crowd, raceStats, resumeRules, practiceRules, sho
 function loadDemoSettings() {
   let saved = {};
   try {
-    saved = JSON.parse(device.get('rallyparty-demo') || '{}');
+    saved = JSON.parse(device.get('rallyparty-demo')) || {};
   } catch {}
-  const bots = Math.round(Number(params.get('bots')) || saved.bots || 3);
+  const bots = Math.round(Number(params.get('bots')) || Number(saved.bots) || 3);
   return {
     // A demo is a taster: a Quick race (about 10 minutes) unless the player picked another mode.
     mode: MODES.some((m) => m.id === saved.mode) ? saved.mode : 'quick',

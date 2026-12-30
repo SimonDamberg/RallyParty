@@ -522,7 +522,7 @@ export class Hud {
 
   // --- Panels ---------------------------------------------------------------
 
-  async lobby({ code, joinUrl, players, modes = [], mode, onStart, onMode, netMode, worlds = [], world, onWorld }) {
+  async lobby({ code, joinUrl, players, modes = [], mode, onStart, onMode, netMode, worlds = [], world, onWorld, onTakeOff }) {
     const panel = this.showPanel(
       `
       <div class="lobby">
@@ -569,6 +569,7 @@ export class Hud {
     panel.querySelector('.start').onclick = onStart;
     panel.querySelector('.mode').onchange = (e) => onMode?.(e.target.value);
     panel.querySelectorAll('.world-chip').forEach((b) => (b.onclick = () => onWorld?.(b.dataset.world)));
+    panel.querySelector('.lobby-players').onclick = (e) => e.target.matches('.lp-off') && onTakeOff?.(e.target.dataset.id);
     this.updateLobby(players, { modes, mode }, world);
   }
 
@@ -583,6 +584,7 @@ export class Hud {
               `<div class="lp ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
                  ${avatar(p, 70)}
                  <span class="lp-name">${esc(p.name)}</span>
+                 <button class="lp-off" data-id="${esc(p.id)}" title="Take ${esc(p.name)} off the grid" aria-label="Take ${esc(p.name)} off the grid">×</button>
                </div>`,
           )
           .join('')
