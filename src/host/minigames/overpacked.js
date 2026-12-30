@@ -439,7 +439,7 @@ class Overpacked {
     this.ctx.feel(r.p, '', 'tick');
     if (o.kind === 'piano') [0, 1, 3].forEach((n) => sfx.note(n));
     else if (o.kind === 'ball' || o.kind === 'flamingo') sfx.bubble();
-    else sfx.thud();
+    else sfx.thud(0.5);
     if (this.puffs) for (let i = 0; i < 4; i++) this.puffs.emit({ pos: { x: r.x + o.body.x, y: RACK + o.body.y - 0.3, z: 0.7 }, vel: { x: 0, y: 0.8, z: 0.6 }, spread: 1.4, color: '#e9dcc4', size: 0.34, grow: 1.6, life: 0.5 });
   }
 
@@ -476,7 +476,7 @@ class Overpacked {
       d.a += d.va * dt;
       if (d.y < low) {
         d.y = low;
-        if (d.vy < -3) this.ctx.sfx.thud();
+        if (d.vy < -3) this.ctx.sfx.thud(0.35);
         d.vy *= -0.32;
         const k = Math.exp(-dt * 14);
         d.vx *= d.r ? 0.99 : k;

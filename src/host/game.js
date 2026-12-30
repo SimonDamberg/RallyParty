@@ -125,6 +125,7 @@ export class HostGame {
     this.guardPicture();
 
     window.addEventListener('keydown', (e) => {
+      if (e.repeat) return; // (a key held down is one press)
       if (e.code === 'Space' && this.skipWait && !this.paused) {
         e.preventDefault();
         this.skipWait();
@@ -143,7 +144,7 @@ export class HostGame {
       if (e.key === 'm' || e.key === 'M') this.toggleSound();
       if (e.key === 'n' || e.key === 'N') this.toggleMusic();
       if ((e.key === 'f' || e.key === 'F') && !DEMO) toggleFullscreen();
-      if ((e.key === 'p' || e.key === 'P') && !e.repeat) this.togglePause();
+      if (e.key === 'p' || e.key === 'P') this.togglePause();
     });
     // A big screen that goes out of sight (another tab, the laptop's lid) stops drawing, so the
     // race stops with it, properly paused: nobody's turn runs out meanwhile.
@@ -162,6 +163,7 @@ export class HostGame {
       // and keep the mouse pointer out of the picture.
       keepScreenAwake();
       hideIdleCursor();
+      mouseLetsGo();
       const show = () => this.hud.setAudio({ sound: !isMuted(), music: music.enabled, locked: audioState() !== 'running' });
       show();
       setInterval(show, 700);
@@ -2079,6 +2081,19 @@ function keepScreenAwake() {
   document.addEventListener('visibilitychange', request);
   // Some browsers grant the lock only after the page was used.
   for (const e of ['pointerdown', 'keydown']) addEventListener(e, request, true);
+}
+
+/**
+ * What the mouse has clicked keeps the keyboard: Enter would press "Bay" once more instead of starting
+ * the race, and Space the pause button instead of skipping a wait. So it lets go of it. (Not when the
+ * keyboard did it: whoever moves around with Tab wants to stay where they are.)
+ */
+function mouseLetsGo() {
+  let mouse = false;
+  addEventListener('pointerdown', () => (mouse = true), true);
+  addEventListener('keydown', () => (mouse = false), true);
+  addEventListener('click', (e) => mouse && e.target.closest?.('button')?.blur());
+  addEventListener('change', (e) => mouse && e.target.closest?.('select')?.blur());
 }
 
 /** The mouse pointer hides when it has been still for a while, so it doesn't sit on the TV. */

@@ -123,7 +123,8 @@ itself when the big screen's tab is hidden. During a minigame the card also has 
 minigame** button: no prizes, and on with the race. Browsers hold sound back until you click the page: if
 they do (or pause it later, e.g. after the laptop sleeps or the audio output changes), a
 **Click for sound** button shows until a click brings it back, and the host keeps waking the
-audio up while the tab is visible.
+audio up while the tab is visible. A race is about as loud as a TV programme (-20 LUFS or so), with a
+limiter for when a lot happens at once. Muting it lasts until the tab is closed.
 
 Made for a laptop on the TV: the host keeps the screen awake while the tab is open (where the
 browser supports it) and hides the mouse pointer after a few seconds without movement. When the frame rate
@@ -379,7 +380,8 @@ src/
     route.js              distances and routes on the space graph
     annaLines.js          what Boten Anna says, per moment, and her minigame teasers
     annaViewer.js         the ?anna viewer page
-    sfx.js                tiny synthesized sound effects and the engine hum
+    sfx.js                tiny synthesized sound effects and the engine hum, how loud it all is, and what
+                          happens when the same sound comes many times at once
     music.js              synthesised music: a step sequencer with four moods (the lobby one is
                           the main-menu theme, with a lead melody)
     bots.js               demo bot drivers: names, cars, skill levels, and every decision they make

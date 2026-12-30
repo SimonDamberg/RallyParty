@@ -79,7 +79,7 @@ const MOODS = {
 let enabled = readPref();
 let started = false;
 let current = 'lobby';
-let out = null; // { ctx, master }
+let out = null; // the audio graph (see sfx.js)
 let bus = null; // the music's own gain
 let timer = 0;
 let nextTime = 0;
@@ -115,7 +115,7 @@ function ensure() {
   const tone = out.ctx.createBiquadFilter();
   tone.type = 'lowpass';
   tone.frequency.value = 3200;
-  bus.connect(tone).connect(out.master);
+  bus.connect(tone).connect(out.music);
   return true;
 }
 

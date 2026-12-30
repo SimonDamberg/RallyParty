@@ -1,7 +1,46 @@
 // Tiny synthesized sound effects (no audio files needed).
 let ctx = null;
-let master = null;
+let master = null; // the effects go in here,
+let music = null; // the music here,
+let out = null; // and both come out here (0 when muted)
 let muted = false;
+let soft = 1; // how much of itself the sound that starts now gets to be (see inTurn)
+
+// Every sound is made quietly, since they pile up. This brings a race to where the other things that
+// come out of a TV are, about -20 LUFS: on its own it is at -39, and nobody at a party would hear it.
+const LOUD = 3.5;
+const LIMITER = { threshold: -12, knee: 10, ratio: 12, attack: 0.002, release: 0.2 };
+const MAKE_UP = 1.68; // what the browsers' compressor adds by itself with these settings
+const HEADROOM = 2; // what is up to twice too loud still gets rounded off
+
+/** What is too loud goes softly against the ceiling, instead of crackling. */
+function ceiling() {
+  const curve = new Float32Array(4097);
+  for (let i = 0; i < curve.length; i++) {
+    const x = ((i / (curve.length - 1)) * 2 - 1) * HEADROOM;
+    const a = Math.abs(x);
+    curve[i] = a < 0.7 ? x : Math.sign(x) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3));
+  }
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = curve;
+  return shaper;
+}
+
+/** From the sounds to the loudspeaker. A limiter holds back a pile-up of effects; the music goes past it, so that a bang doesn't push it away. */
+function wire(context) {
+  ctx = context;
+  master = ctx.createGain();
+  music = ctx.createGain();
+  out = ctx.createGain();
+  master.gain.value = LOUD / MAKE_UP;
+  music.gain.value = LOUD;
+  out.gain.value = muted ? 0 : 1 / HEADROOM;
+  const limiter = ctx.createDynamicsCompressor();
+  for (const [k, v] of Object.entries(LIMITER)) limiter[k].value = v;
+  master.connect(limiter).connect(out);
+  music.connect(out);
+  out.connect(ceiling()).connect(ctx.destination);
+}
 
 // In the demo page the controller frame unlocks audio on the player's first tap (a frame
 // the player never touches can't), and leaves the context on the page for this frame.
@@ -14,16 +53,19 @@ function sharedAudio() {
 }
 
 function adopt(shared) {
-  ctx = shared;
-  master = ctx.createGain();
-  master.gain.value = muted ? 0 : 0.35;
-  master.connect(ctx.destination);
-  return true;
+  try {
+    wire(shared);
+    return true;
+  } catch {
+    ctx = null;
+    return false;
+  }
 }
 
+// (for this tab only: a page that reloads stays quiet, but the next party doesn't start without sound)
 const MUTE_KEY = 'rallyparty-muted';
 try {
-  muted = window.parent === window && !!localStorage.getItem(MUTE_KEY);
+  muted = window.parent === window && !!sessionStorage.getItem(MUTE_KEY);
 } catch {}
 
 export function initAudio() {
@@ -31,10 +73,7 @@ export function initAudio() {
   const shared = sharedAudio();
   if (shared) return void adopt(shared);
   try {
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.35;
-    master.connect(ctx.destination);
+    wire(new (window.AudioContext || window.webkitAudioContext)());
   } catch {
     ctx = null;
   }
@@ -77,9 +116,9 @@ export function isMuted() {
 
 export function toggleMute() {
   muted = !muted;
-  if (master) master.gain.value = muted ? 0 : 0.35;
+  if (out) out.gain.setTargetAtTime(muted ? 0 : 1 / HEADROOM, ctx.currentTime, 0.015);
   try {
-    if (window.parent === window) localStorage.setItem(MUTE_KEY, muted ? '1' : '');
+    if (window.parent === window) sessionStorage.setItem(MUTE_KEY, muted ? '1' : '');
   } catch {}
   return muted;
 }
@@ -87,7 +126,7 @@ export function toggleMute() {
 /** The shared audio graph, for the music (music.js): null until sound can play. */
 export function audioOut() {
   if (!ctx && !(sharedAudio() && adopt(sharedAudio()))) return null;
-  return { ctx, master };
+  return { ctx, master, music };
 }
 
 function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = {}) {
@@ -98,7 +137,7 @@ function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0 } = 
   o.type = type;
   o.frequency.setValueAtTime(freq, t0);
   if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
-  g.gain.setValueAtTime(vol, t0);
+  g.gain.setValueAtTime(vol * soft, t0);
   g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
   o.connect(g).connect(master);
   o.start(t0);
@@ -124,7 +163,7 @@ function noise(dur, { vol = 0.3, freq = 1200, q = 0.8, slide = 0, type = 'bandpa
   f.frequency.setValueAtTime(freq, t0);
   if (slide) f.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
   const g = ctx.createGain();
-  g.gain.setValueAtTime(vol, t0);
+  g.gain.setValueAtTime(vol * soft, t0);
   g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
   src.connect(f).connect(g).connect(master);
   src.start(t0, Math.random() * 0.5);
@@ -256,11 +295,11 @@ function kettleSong() {
       const t = ctx.currentTime;
       const sing = Math.max(0, (k - 0.3) / 0.7);
       for (const [o, q] of pipes) o.frequency.setTargetAtTime((820 + sing ** 1.6 * 1500) * q, t, 0.09);
-      song.gain.setTargetAtTime(0.0001 + sing ** 1.4 * 0.075, t, 0.12);
+      song.gain.setTargetAtTime(0.0001 + sing ** 1.4 * 0.03, t, 0.12);
       wobble.frequency.setTargetAtTime(5 + sing * 13, t, 0.1);
       depth.gain.setTargetAtTime(10 + sing * 46, t, 0.1);
       band.frequency.setTargetAtTime(420 + k * 3400, t, 0.12);
-      breath.gain.setTargetAtTime(0.03 + k * 0.1, t, 0.12);
+      breath.gain.setTargetAtTime(0.025 + k * 0.05, t, 0.12);
     },
     stop() {
       if (stopped) return;
@@ -298,7 +337,8 @@ export const sfx = {
     ),
   trophy: () =>
     [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.25, { type: 'triangle', vol: 0.22, delay: i * 0.1 })),
-  thud: () => tone(120, 0.25, { type: 'sine', slide: -60, vol: 0.4 }),
+  /** Something heavy hits something, k hard (0..1). */
+  thud: (k = 1) => tone(120, 0.25, { type: 'sine', slide: -60, vol: 0.4 * k }),
   // --- minigame extras
   whistle: () => {
     tone(2100, 0.12, { type: 'sine', vol: 0.18 });
@@ -483,4 +523,31 @@ const safely = (name, play) => (...args) => {
     return { rev() {}, heat() {}, stop() {} };
   }
 };
-for (const [name, play] of Object.entries(sfx)) sfx[name] = safely(name, play);
+
+/**
+ * Ten suitcases land on the road: one thud says it, ten at once only hurt. So the same sound again within a
+ * moment is left out, and one that keeps coming gets softer, until it is as loud as a single one.
+ * (Not those that count or play a tune: each of their beats matters as much as the last.)
+ */
+const RHYTHM = new Set(['note', 'tok', 'hop', 'count', 'countdown', 'second', 'tick', 'click', 'coin', 'dice', 'beep']);
+const inTurn = (name, play) => {
+  const recent = new Map();
+  return (...args) => {
+    const now = performance.now();
+    const tune = RHYTHM.has(name);
+    const key = tune ? args.join() : '';
+    const { at, n } = recent.get(key) || { at: -1e9, n: 0 };
+    if (now - at < 30) return;
+    const crowd = n * Math.exp((at - now) / 350) + 1;
+    if (recent.size > 40) recent.clear();
+    recent.set(key, { at: now, n: crowd });
+    soft = tune ? 1 : crowd ** -0.5;
+    try {
+      return play(...args);
+    } finally {
+      soft = 1;
+    }
+  };
+};
+const LASTING = new Set(['engine', 'kettle']);
+for (const [name, play] of Object.entries(sfx)) sfx[name] = safely(name, LASTING.has(name) ? play : inTurn(name, play));
