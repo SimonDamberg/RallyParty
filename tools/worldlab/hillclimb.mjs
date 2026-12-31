@@ -3,9 +3,9 @@
 // its look (and optionally its layout) to maximise the lab score.
 //
 //   npm run dev                                   # in another terminal
-//   node tools/worldlab/hillclimb.mjs riviera --iters 40 --write
-//   node tools/worldlab/hillclimb.mjs riviera --review        # measure + contact sheet only
-//   node tools/worldlab/hillclimb.mjs --compare uppsala,riviera,alpine
+//   node tools/worldlab/hillclimb.mjs meadow --iters 40 --write
+//   node tools/worldlab/hillclimb.mjs meadow --review        # measure + contact sheet only
+//   node tools/worldlab/hillclimb.mjs --compare meadow,bay,frost
 //
 // Options: --iters N, --layout (also tune layout numbers; rebuilds the world
 // each try), --seed N, --url http://127.0.0.1:5173/, --out tools/worldlab/out,

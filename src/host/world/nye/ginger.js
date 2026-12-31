@@ -3,7 +3,7 @@
 // running off the roofs, sugar-glass windows, a chocolate road between candy-cane kerbs, iced
 // biscuits for spaces and a crowd of gingerbread people, under a pink evening sky.
 import * as THREE from 'three';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 import { Kit, TAU, V3, densify, numeral } from './kit.js';
 import { KIND, stamp } from './pen.js';
 import { circle, rect, starShape } from './pictures.js';

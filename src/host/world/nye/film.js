@@ -4,7 +4,7 @@
 // hills. Two colours do the work, blue and amber, with burgundy kept for the race itself.
 import * as THREE from 'three';
 import { TownWorld, ridge } from './town.js';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 
 /** The last daylight lies over the middle of the town; round the edges the evening has come further. */
 const EVENING = /* glsl */ `

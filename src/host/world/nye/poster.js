@@ -4,7 +4,7 @@
 // shown the way posters show it, in flat bands of lighter blue. Fireworks are drawn as
 // starbursts.
 import * as THREE from 'three';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 import { Kit, TAU, V3 } from './kit.js';
 import { townShader } from './fields.js';
 import { KIND, stamp } from './pen.js';

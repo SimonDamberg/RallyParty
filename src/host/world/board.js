@@ -11,7 +11,7 @@ import {
 } from './textures.js';
 import { CameraRig, CarShot } from './boardCamera.js';
 import { buildCircuit, insidePolygon, nearestU, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
-import { sceneryTime } from './scenery/textures.js';
+import { sceneryTime } from './sceneryTime.js';
 
 export const SPACE_STYLE = {
   start: { color: '#f4f1ec', icon: '', name: 'Start' },

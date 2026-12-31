@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { LOW_FX } from '../../engine.js';
 import { ribbon } from '../board.js';
 import { LAYOUTS, PIT_W, TRACK_W } from '../circuit.js';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 import { World } from '../worlds/base.js';
 import { sunDirection } from '../worlds/sky.js';
 import { Atlas } from './atlas.js';

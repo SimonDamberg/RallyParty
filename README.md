@@ -393,19 +393,10 @@ src/
     world/circuit.js      the circuit layouts (classic, meadow, bay, frost, nye): control points, spline,
                           space positions, start line, pit-lane shortcut on any side and at any angle
     world/board.js        the board: space graph, track, pit lane, grandstands, fan zone, trophy, dice block
-    world/worlds/         the worlds around the circuit, one file each, picked in the lobby:
-      index.js            the list of worlds and their lazy loaders
+    world/worlds/         the maps around the circuit, one file each, picked in the lobby:
+      index.js            the list of maps, their lazy loaders and their pictures for the menu
       base.js             `World`: environment, ground, grandstands, scenery hooks, the tunable `look`
-      riviera.js          harbour, marina, lighthouses, hill villages, boats at sea
-      alpine.js           lake, peaks, chalets, mountain railway, cable car
-      uppsala.js          Uppsala: sky, fan zone, and the procedural scenery in world/uppsala.js
-      kit.js              loads a world's GLB kit; recolours, merges by material, LOD scatter
-      land.js             terrain mesh from a height and a colour function, fine near the circuit
-      ocean.js            sea/lake shader: ripples, sky reflection, glitter, shore foam by depth
-      houses.js           instanced Mediterranean houses, villas, bell tower, chalets
-      props.js            shared bits: occupancy grid, promenade, bobbing boats, wakes
-      flora.js            stylised low-poly ground cover: lawn shader, swaying grass tufts and
-                          flowers, faceted bushes, edged flower beds, track verges (instanced)
+      lawn.js             the painted lawn: soft colour patches and faint mowing stripes, in the shader
       sky.js              shader sky dome: gradient, sun, drifting clouds (one draw call)
       meadow.js           clay map: farm island in the sky (layout `meadow`)
       bay.js              clay map: island in the sea (layout `bay`)
@@ -454,8 +445,9 @@ src/
       luggage.js          what the drivers pile on their roofs in Overpacked
       effects.js, pops.js wadding smoke and splashes, paper sparks and confetti; fireworks on wires
       toys.js             the five vehicles as wooden toys, with their drivers and stickers
-    world/uppsala.js      lays out the town, river, roads, countryside and woods for Uppsala
     world/car.js          puts a player's vehicle on the track: wheels, steering, rider, smoke, name tag
+    world/tags.js         keeps the name tags from covering each other when cars stand close together
+    world/sceneryTime.js  the clock that everything moving in the scenery follows
     world/textures.js     procedural canvas textures (asphalt, kerbs, pads, banners, facades…)
     world/podium.js       the prize-giving in the model town's square
     world/anna.js         Boten Anna, the race director, in 3D
@@ -477,7 +469,6 @@ tools/
   worldlab/hillclimb.mjs  world lab runner: review, compare, hill-climb a world's look
   funlab/funlab.mjs       fun lab runner: simulate minigames with bots, score them, tune them
   boardlab/boardlab.mjs   board lab: simulate whole board games with bots, test rule ideas
-  models/build-kits.mjs   builds public/models/kits/<world>.glb from the CC0 model packs
 ```
 
 - **The host is authoritative.** Phones are thin clients: they send inputs
@@ -486,10 +477,9 @@ tools/
 - **Cars:** a car is `{ type, primary, accent, livery, number, tyre, helmet }`. `VEHICLES` in
   `shared/constants.js` lists the vehicle types with the tabs and liveries each one offers. The
   host validates every change (`sanitizeCar`) and keeps paint colours unique.
-- **3D models:** the vehicles are drawn in code (`world/model/toys.js`), and their pictures on the
-  phones and in the standings (`shared/carSvg.js`) from the same measurements. `public/models/kits/`
-  has one GLB of CC0 models each for Riviera and Alpine, which the host loads before building the
-  board; see `public/models/CREDITS.md`.
+- **3D models:** everything is drawn in code, without model files. The vehicles are in
+  `world/model/toys.js`, and their pictures on the phones and in the standings (`shared/carSvg.js`) are
+  drawn from the same measurements.
 - **Reconnects:** each phone gets a player id (kept in session/local storage). If a phone
   sleeps or reloads it rejoins as the same player; the host re-sends its current screen.
   Drivers who stay offline get their turns played automatically, and votes, bets, the quiz and
@@ -584,16 +574,6 @@ node tools/worldlab/hillclimb.mjs meadow --review            # score + contact s
 node tools/worldlab/hillclimb.mjs meadow --iters 40          # hill-climb the look
 node tools/worldlab/hillclimb.mjs --compare meadow,bay,frost
 ```
-
-### Model kits
-
-`tools/models/build-kits.mjs` merges the CC0 models a world uses into one GLB
-(`public/models/kits/<world>.glb`): meshopt-compressed and quantised, WebP textures, with a
-simplified `@far` copy of every tree. In the game, `kit.js` recolours the models to fit each
-world, merges parts by material, and scatters them in three distance tiers (full model,
-simplified, a shared blob) so thousands of trees stay cheap to draw. To rebuild,
-check out the two asset repos named at the top of the script and run
-`KENNEY=… QUATERNIUS=… node tools/models/build-kits.mjs riviera alpine`.
 
 ## Fun lab
 

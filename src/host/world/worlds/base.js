@@ -10,9 +10,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LOW_FX } from '../../engine.js';
 import { palette } from '../../../shared/palette.js';
 import { bannerTexture } from '../textures.js';
-import { lawnMaterial } from './flora.js';
+import { lawnMaterial } from './lawn.js';
 import { makeSky, sunDirection, envScene } from './sky.js';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 
 export const BASE_LOOK = {
   sunElev: 40, // degrees above the horizon
@@ -176,7 +176,7 @@ export class World {
     return { light: '#73ad48', dark: '#5a963b', dry: '#b0b25e', stripe: 0.04, stripeWidth: 7 };
   }
 
-  /** The mown area around the circuit: a painted lawn (see flora.js). Worlds can swap the material. */
+  /** The mown area around the circuit: a painted lawn (see lawn.js). Worlds can swap the material. */
   groundMaterial() {
     return lawnMaterial(this.lawnStyle());
   }

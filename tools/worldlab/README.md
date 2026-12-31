@@ -6,9 +6,9 @@ hill-climbs a world's look (light, fog, grade, camera framing) to raise that sco
 
 ```bash
 npm run dev                                                  # in another terminal
-node tools/worldlab/hillclimb.mjs alpine --review            # measure once + contact sheet
-node tools/worldlab/hillclimb.mjs alpine --iters 40 --write  # climb, save the best look
-node tools/worldlab/hillclimb.mjs --compare uppsala,riviera,alpine
+node tools/worldlab/hillclimb.mjs meadow --review            # measure once + contact sheet
+node tools/worldlab/hillclimb.mjs meadow --iters 40 --write  # climb, save the best look
+node tools/worldlab/hillclimb.mjs --compare meadow,bay,frost
 ```
 
 Options: `--iters N`, `--seed N`, `--write` (put the best look between the
@@ -20,7 +20,7 @@ Tip: climb against a frozen build so editing files doesn't reload the page mid-c
 
 ```bash
 npx vite build --outDir /tmp/dist-lab && npx vite preview --outDir /tmp/dist-lab --port 5174
-node tools/worldlab/hillclimb.mjs riviera --iters 45 --write --url http://127.0.0.1:5174/
+node tools/worldlab/hillclimb.mjs meadow --iters 45 --write --url http://127.0.0.1:5174/
 ```
 
 ## The loop
@@ -61,8 +61,7 @@ node tools/worldlab/hillclimb.mjs riviera --iters 45 --write --url http://127.0.
 
 ## Adding a world
 
-Subclass `World` (`src/host/world/worlds/base.js`), register it in `worlds/index.js`, give it a
-`look` between the lab markers, and run `--review`. Riviera and Alpine show the pattern: a
-height function and a colour function for the land (`land.js`), a water plane (`ocean.js`),
-instanced houses (`houses.js`), and CC0 models from a kit (`kit.js`, built with
-`tools/models/build-kits.mjs`), scattered with distance tiers so hundreds of trees stay cheap.
+Subclass `ClayWorld` (`src/host/world/clay/world.js`) for a clay map, or `World`
+(`src/host/world/worlds/base.js`) for a look of its own, register it in `worlds/index.js` with a
+picture for the map menu, give it a `look` between the lab markers, and run `--review`. Meadow, Bay
+and Frost show the pattern.

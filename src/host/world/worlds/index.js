@@ -1,5 +1,4 @@
-// The worlds a race can be held in. Each is loaded on demand (code + models),
-// so only the chosen one is downloaded.
+// The maps a race can be held on. Each is loaded on demand, so only the chosen one is downloaded.
 
 const picture = (file) => new URL(`./pictures/${file}.jpg`, import.meta.url).href; // (from above: which way the track goes)
 

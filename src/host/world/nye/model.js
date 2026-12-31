@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { TRACK_W } from '../circuit.js';
 import { CARD, LAMPLIGHT, MODEL_LOOK, MODEL_PALETTE, ModelKit, backdrop, brassPlate, craftHooks, paintedSky, paperMoon, roomDome, roomScene } from '../model/craft.js';
 import { Pops } from '../model/pops.js';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 import { townShader } from './fields.js';
 import { star } from './kit.js';
 import { KIND, stamp } from './pen.js';

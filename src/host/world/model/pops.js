@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { LOW_FX } from '../../engine.js';
 import { Launcher } from '../nye/show.js';
 import { clamp } from '../nye/util.js';
-import { sceneryTime } from '../scenery/textures.js';
+import { sceneryTime } from '../sceneryTime.js';
 import { BRASS, beads, wireBall } from './craft.js';
 
 /**
