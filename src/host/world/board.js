@@ -699,7 +699,7 @@ export class Board {
     this.camOffset.copy(ahead).multiplyScalar(-far).setY(n.pos.y + high - this.camTarget.y);
     // The cars sit off-centre (right of the lobby panel): keep them clear of occluders too.
     this.focus = [n.pos.clone().setY(0.6), n.pos.clone().addScaledVector(n.dir, -2.5).setY(0.6)];
-    this.fadeTags = new Set(['gantry']);
+    this.fadeTags = new Set(['gantry', 'around']); // ('around': a grandstand that the camera is inside of)
   }
 
   /** The lobby of a world that has a place of its own for it: { at, view, demoView, sway, soft }, see nye/town.js. */
@@ -896,7 +896,8 @@ export class Board {
         const p = ray.intersectBox(o.box, tmpV);
         if (p && p.distanceTo(ray.origin) < len - 0.5 && !o.box.containsPoint(target)) blocked = true;
       }
-      const goal = this.fadeTags?.has(o.tag) ? 0 : blocked ? 0.18 : 1;
+      const around = this.fadeTags?.has('around') && o.auto && o.box.containsPoint(hit.copy(cam).applyMatrix4(o.inv));
+      const goal = around || this.fadeTags?.has(o.tag) ? 0 : blocked ? 0.18 : 1;
       if (Math.abs(o.fade - goal) < 0.002) continue;
       o.fade += (goal - o.fade) * k;
       if (Math.abs(o.fade - goal) < 0.01) o.fade = goal;
