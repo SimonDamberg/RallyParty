@@ -53,7 +53,7 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
   [board lab](#board-lab) (see [Party rules](#party-rules))
 - Synthesised music: an original main-menu theme in the lobby, moods for the board, the minigames
   and the podium, and an engine hum while the cars drive
-- 2–6 drivers, four game modes (”Snabblopp”, ”Grand Prix”, ”Långlopp”, ”Minispelsfest”), 22 minigames,
+- 2–6 drivers, five game modes (”Snabblopp”, ”Grand Prix”, ”Långlopp”, ”Maraton”, ”Minispelsfest”), 22 minigames,
   each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
@@ -77,11 +77,12 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
    | Mode | Rounds | About (4 drivers) |
    | --- | --- | --- |
    | ”Snabblopp” (quick race) | 8 | 22 min |
-   | ”Grand Prix” | 15 | 40 min |
-   | ”Långlopp” (endurance) | 20 | 54 min |
+   | ”Grand Prix” (the default) | 12 | 32 min |
+   | ”Långlopp” (long race) | 15 | 40 min |
+   | ”Maraton” (endurance) | 20 | 54 min |
    | ”Minispelsfest” (minigame rush) | 8 minigames, no board | 10 min |
-   The estimates change with the number of drivers, and Anna recommends a mode: a Grand Prix for
-   up to four drivers, a quick race for five or six.
+   The estimates change with the number of drivers: a Grand Prix, which Anna recommends, takes about
+   25 minutes with two and 40 with six.
 4. Each round, every driver taps **”SLÅ”** on their phone to hit the dice block (1–10) and
    drives around the circuit:
    | Space | Effect |
@@ -321,7 +322,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `?demo` | The single-device demo against bots (see [Demo](#demo)); `&bots=1-5`, `&level=easy\|normal\|hard` |
 | `&net=local` | Use a **local** transport (BroadcastChannel) instead of PeerJS: host and "phones" are tabs of the same browser. Great for testing without devices. |
 | `&net=lan` | Talk by way of the computer that serves the page (see [Plan B](#plan-b-without-the-internet)); `npm run party` sets it by itself |
-| `&mode=gp` | Game mode: `quick`, `gp`, `endurance` or `rush` (host) |
+| `&mode=gp` | Game mode: `quick`, `gp`, `long`, `endurance` or `rush` (host) |
 | `&rounds=N` | Number of rounds, overriding the mode's (host) |
 | `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line`, `slot-cars`, `annas-watching`, `overpacked`, `incognito`, `sketchy-signs`, `twang`, `paint-the-town`, `boiling-over`, `pack-the-boot` |
 | `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
@@ -643,7 +644,7 @@ node tools/boardlab/boardlab.mjs --layout bay             # the same on another 
 
 As built, with 4 drivers and 10 rounds, the fun score goes from 76 to 99: drivers who finish
 without a trophy drop from 45% to 5%, the driver last at halfway wins 17% instead of 8%, and the
-title is settled later. A Grand Prix takes about 24 minutes in the model.
+title is settled later. Those 10 rounds take about 24 minutes in the model.
 
 The bots, the pacing times and the fun-score weights are a model, so treat the numbers as a
 guide and confirm with real players. The findings and the ranked list of improvement ideas are

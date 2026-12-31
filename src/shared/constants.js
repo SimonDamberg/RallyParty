@@ -120,14 +120,18 @@ export const FLAGS = [
 
 /** `rounds` is the number of board rounds, or of minigames in a rush. */
 export const MODES = [
-  { id: 'quick', name: 'Snabblopp', rounds: 8, blurb: '8 rundor' },
-  { id: 'gp', name: 'Grand Prix', rounds: 15, blurb: '15 rundor' },
-  { id: 'endurance', name: 'Långlopp', rounds: 20, blurb: '20 rundor' },
+  { id: 'quick', name: 'Snabblopp', rounds: 8 },
+  { id: 'gp', name: 'Grand Prix', rounds: 12 },
+  { id: 'long', name: 'Långlopp', rounds: 15 },
+  { id: 'endurance', name: 'Maraton', rounds: 20 },
   { id: 'rush', name: 'Minispelsfest', rounds: 8, rush: true, blurb: '8 minispel, ingen spelplan' },
 ];
 
+/** The race the lobby opens on, and Anna's pick: about 25 minutes with two drivers, 40 with six. */
+export const DEFAULT_MODE = 'gp';
+
 export function modeById(id) {
-  return MODES.find((m) => m.id === id) || MODES[1];
+  return MODES.find((m) => m.id === id) || modeById(DEFAULT_MODE);
 }
 
 /**
@@ -139,11 +143,6 @@ export function estimateMinutes(mode, drivers = 4) {
   const n = Math.max(1, drivers);
   if (mode.rush) return Math.round(mode.rounds * 1.25);
   return Math.round(0.5 + mode.rounds * (1.45 + 0.3 * n));
-}
-
-/** Anna's pick for the number of drivers: big groups get a shorter race. */
-export function recommendedMode(drivers) {
-  return drivers >= 5 ? 'quick' : 'gp';
 }
 
 // --- Board rules ----------------------------------------------------------------------------

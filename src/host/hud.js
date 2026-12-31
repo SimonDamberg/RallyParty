@@ -1008,7 +1008,7 @@ function modeOptions(modes, mode) {
     .join('');
 }
 
-/** "Grand Prix: 15 rundor, ungefär 35 minuter. ★ Annas val för 4 förare." */
+/** "Grand Prix: 12 rundor, ungefär 32 minuter. ★ Annas val för 4 förare." */
 function modeNote(modes, mode, drivers) {
   const m = modes.find((x) => x.id === mode);
   const pick = modes.find((x) => x.pick);

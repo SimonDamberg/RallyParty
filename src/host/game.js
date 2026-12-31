@@ -40,12 +40,12 @@ import {
   TROPHY_COST,
   MINIGAME_PRIZES,
   MODES,
+  DEFAULT_MODE,
   ITEMS,
   AWARDS,
   SLIPSTREAM,
   modeById,
   estimateMinutes,
-  recommendedMode,
   defaultCar,
   sanitizeCar,
   sameName,
@@ -109,11 +109,12 @@ export class HostGame {
     this.styleBoardPieces();
     this.phase = 'lobby';
     this.demo = DEMO ? loadDemoSettings() : null;
-    // A game mode (F1) sets the rounds: ?mode=quick|gp|endurance|rush picks one, ?rounds=N
+    // A game mode (F1) sets the rounds: ?mode=quick|gp|long|endurance|rush picks one, ?rounds=N
     // overrides its rounds and ?rush starts a minigame rush.
     const asked = MODES.find((m) => m.id === params.get('mode'))?.id;
-    const mode = params.has('rush') ? 'rush' : asked || this.demo?.mode || 'gp';
-    this.settings = { mode, rounds: Number(params.get('rounds')) || modeById(mode).rounds, world: world.info.id };
+    const mode = params.has('rush') ? 'rush' : asked || this.demo?.mode || DEFAULT_MODE;
+    this.roundsAsked = Number(params.get('rounds')) || 0; // (until another mode is picked in the menu)
+    this.settings = { mode, rounds: this.roundsAsked || modeById(mode).rounds, world: world.info.id };
     this.polls = new Map(); // open questions everyone answers (quiz, vote, pit-wall bets)
     this.round = 0;
     this.camFollow = null;
@@ -654,6 +655,7 @@ export class HostGame {
     if (this.phase !== 'lobby' || !MODES.some((m) => m.id === id)) return;
     this.settings.mode = id;
     this.settings.rounds = modeById(id).rounds;
+    this.roundsAsked = 0;
     if (this.demo) saveDemoSettings(Object.assign(this.demo, { mode: id }));
     this.refreshLobby();
   }
@@ -661,8 +663,10 @@ export class HostGame {
   /** The modes as the lobby shows them: with their length for this many drivers, and Anna's pick. */
   modeList() {
     const n = Math.max(1, this.players.filter((p) => p.connected).length);
-    const pick = recommendedMode(n);
-    return MODES.map((m) => ({ id: m.id, name: m.name, blurb: m.blurb, minutes: estimateMinutes(m, n), pick: m.id === pick }));
+    return MODES.map((own) => {
+      const m = own.id === this.settings.mode ? this.mode : own;
+      return { id: m.id, name: m.name, blurb: m.rush ? m.blurb : count(m.rounds, 'runda', 'rundor'), minutes: estimateMinutes(m, n), pick: m.id === DEFAULT_MODE };
+    });
   }
 
   /** Screen position (px) of a 3D point, `lift` metres above it. */
@@ -996,6 +1000,8 @@ export class HostGame {
       this.makeMesh(p);
     }
     this.late = [];
+    // (a race picked up again brings its own number of rounds along: the next one is as the menu says)
+    this.settings.rounds = this.roundsAsked || modeById(this.settings.mode).rounds;
     this.phase = 'lobby';
     this.tidyNames();
     this.arrangeOnNode(this.board.startNode, true);
