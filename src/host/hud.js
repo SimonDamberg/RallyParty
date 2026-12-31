@@ -1041,7 +1041,7 @@ function reportHighlights(report) {
       .map((h) => `<div class="rb" style="--c:${h.color}"><small>${esc(h.title)}</small><span>${esc(h.text)}</span></div>`)
       .join('')}
     ${report.awards
-      .map((a) => `<div class="rb award-bit"><small>Annas utmärkelse · ${esc(a.name)}</small><span>${a.winners.length ? esc(listed(a.winners)) : 'Ingen'}</span></div>`)
+      .map((a) => `<div class="rb award-bit"><small>★ ${esc(a.name)}</small><span>${a.winners.length ? esc(listed(a.winners)) : 'Ingen'}</span></div>`)
       .join('')}
   </div>`;
 }
