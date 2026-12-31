@@ -56,6 +56,31 @@ function roundRect(g, x, y, w, h, r) {
   g.roundRect(x, y, w, h, r);
 }
 
+const MEDALS = ['#e9b93c', '#c6ccd2', '#c8874f'];
+
+/** At the right end of a row: how many times first, second and third, and the points. */
+function drawPoints(g, r, x, top, rowH) {
+  g.textAlign = 'right';
+  g.fillStyle = palette.gold[400];
+  g.font = `italic 800 ${rowH * 0.42}px ${FONT}`;
+  g.fillText(`${r.points} p`, x, top + rowH * 0.66);
+  g.textAlign = 'center';
+  g.font = `800 ${rowH * 0.24}px ${FONT}`;
+  const size = rowH * 0.2;
+  let at = x - rowH * 1.75;
+  for (const i of [2, 1, 0]) {
+    if (!r.places?.[i]) continue;
+    g.beginPath();
+    g.arc(at, top + rowH / 2, size, 0, Math.PI * 2);
+    g.fillStyle = MEDALS[i];
+    g.fill();
+    g.fillStyle = '#1b1210';
+    g.fillText(String(r.places[i]), at, top + rowH / 2 + rowH * 0.085);
+    at -= size * 2 + 8;
+  }
+  g.textAlign = 'left';
+}
+
 /** Draw the report; resolves to a canvas. */
 export async function drawRaceReport(report) {
   const fonts = Promise.all(['800 40px Saira', 'italic 800 40px Saira', '600 30px Saira'].map((f) => document.fonts?.load(f).catch(() => {}) ?? null));
@@ -97,7 +122,7 @@ export async function drawRaceReport(report) {
   g.fillText('PARTY', 96 + rw, 132);
   g.fillStyle = palette.carbon[200];
   g.font = `600 30px ${FONT}`;
-  const sub = [report.title, report.world, report.rush ? `${report.rounds} minispel` : count(report.rounds, 'runda', 'rundor')].filter(Boolean).join(' · ');
+  const sub = [report.title, report.world, report.rush ? `${report.games} minispel` : count(report.rounds, 'runda', 'rundor')].filter(Boolean).join(' · ');
   fitText(g, sub, 64, 186, 720, 30, 600);
   g.fillStyle = palette.carbon[300];
   g.font = `500 24px ${FONT}`;
@@ -108,7 +133,7 @@ export async function drawRaceReport(report) {
   let y = 290;
   g.fillStyle = palette.gold[400];
   g.font = `800 26px ${FONT}`;
-  g.fillText('LOPPRAPPORT · SLUTRESULTAT', 64, y);
+  g.fillText(report.rush ? 'SLUTRESULTAT' : 'LOPPRAPPORT · SLUTRESULTAT', 64, y);
   y += 24;
   // Shorter rows for big groups, so the highlights and the awards still fit below.
   const rowH = rows.length > 5 ? 82 : rows.length > 4 ? 92 : 108;
@@ -128,9 +153,10 @@ export async function drawRaceReport(report) {
     if (cars[i]) g.drawImage(cars[i], 168 + (220 - carW) / 2, top + (rowH - (carW * 90) / 220) / 2 + 2, carW, (carW * 90) / 220);
     g.fillStyle = palette.ivory;
     fitText(g, r.name, 408, top + rowH * 0.62, 340, rowH * 0.36, 800);
-    // trophies and coins, right-aligned
+    // trophies and coins (at the minigame party: medals and points), right-aligned
     g.font = `800 ${rowH * 0.34}px ${FONT}`;
     const tx = W - 104;
+    if (report.rush) return drawPoints(g, r, tx, top, rowH);
     const coinsText = String(r.coins);
     const cw = g.measureText(coinsText).width;
     g.textAlign = 'right';

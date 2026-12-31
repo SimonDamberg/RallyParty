@@ -11,8 +11,8 @@ const UNTOUCHED = 150;
 const JUST_LEFT = 300;
 /** Once everyone is back, the race carries on by itself after this long (seconds), as in resume.js. */
 const AUTO_GO = 4;
-/** When nobody needs a phone: before the race, and at the podium. */
-const AT_EASE = ['lobby', 'resume', 'intro', 'finale', 'gameover'];
+/** When nobody needs a phone: before the race, while they choose a minigame on the big screen, and at the podium. */
+const AT_EASE = ['lobby', 'resume', 'intro', 'choose', 'finale', 'gameover'];
 
 export const company = {
   /** Once a second, on the big screen of a real race. */

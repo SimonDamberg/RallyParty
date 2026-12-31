@@ -7,7 +7,8 @@ import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
 import { device, tab } from '../shared/store.js';
-import { count } from '../shared/svenska.js';
+import { stamp, medals, die } from '../shared/stamps.js';
+import { count, nth } from '../shared/svenska.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -80,14 +81,17 @@ const FEEL = { tick: 12, good: 35, great: [35, 45, 70], bad: [70, 45, 70], out: 
 /** Minigame pads that need more height than a joystick or a big button. */
 const TALL_PADS = ['flags', 'pit', 'notes', 'draw', 'livery', 'estimate', 'lever', 'sling', 'sketch', 'pack'];
 
-/** Which part of the demo page a screen needs: the garage, a minigame pad, or a slim strip. */
+/** Which part of the demo page a screen needs: the garage (or the list of minigames), a minigame pad, or a slim strip. */
 function demoSize(view) {
-  if (view.screen === 'lobby') return 'garage';
+  if (view.screen === 'lobby' || view.screen === 'arcade') return 'garage';
   if (view.screen === 'mg' || view.screen === 'mgIntro') return TALL_PADS.includes(view.controls || view.pad) ? 'tall' : 'play';
   if (view.screen === 'quiz' || view.screen === 'shop' || view.screen === 'vote') return 'tall';
   if (view.screen === 'wait' && view.predict) return 'play';
   return view.screen === 'gameover' || (view.screen === 'roll' && view.item) ? 'play' : 'strip';
 }
+
+/** The reactions (C1), all in a row. */
+const REACT_BAR = `<div class="react-bar">${REACTIONS.map((r) => `<button class="react-btn" data-r="${r.id}" aria-label="${esc(r.name)}"><span>${r.emoji}</span></button>`).join('')}<i class="react-cool"></i></div>`;
 
 /** A Grand Prix team radio card (B2), as the phone shows it. */
 const itemCard = (it, extra = '') =>
@@ -373,8 +377,8 @@ export class Controller {
           <div class="pause-fig">${annaSvg({ pose: 'wave', width: 92 })}</div>
           <div class="pause-text">
             <div class="kicker">Röd flagg</div>
-            <h2>Loppet är pausat</h2>
-            <p>${this.demo ? 'Tryck på playknappen för att fortsätta.' : 'Vänta lite: loppet startas igen från storskärmen.'}</p>
+            <h2>Spelet är pausat</h2>
+            <p>${this.demo ? 'Tryck på playknappen för att fortsätta.' : 'Vänta lite: det startas igen från storskärmen.'}</p>
           </div>
         </div>`;
       this.root.querySelector('.pad').append(el);
@@ -408,7 +412,7 @@ export class Controller {
     this.head.hidden = false;
     this.head.style.setProperty('--c', me.color);
     this.head.innerHTML = `${avatar(me, 64)}<span class="me-name">${esc(me.name)}</span>
-      <span class="me-stats">${me.item ? `<b class="me-item" title="${esc(me.item.name)}">${icons[me.item.id] || ''}</b>` : ''}<b>${icons.trophy} ${me.trophies}</b><b>${icons.coin} ${me.coins}</b></span>`;
+      <span class="me-stats">${me.points != null ? `<b class="me-points">${me.points}<small>p</small></b></span>` : `${me.item ? `<b class="me-item" title="${esc(me.item.name)}">${icons[me.item.id] || ''}</b>` : ''}<b>${icons.trophy} ${me.trophies}</b><b>${icons.coin} ${me.coins}</b></span>`}`;
   }
 
   render(view) {
@@ -502,7 +506,7 @@ export class Controller {
       const { bots, level, levels } = v.demo;
       foot.innerHTML = `<div class="vip-row demo-start">
           <button class="race-chip" type="button">${count(bots, 'bot', 'botar')} · ${esc(levels.find((l) => l.id === level)?.name || '')}</button>
-          <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Starta loppet</button>
+          <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>${(v.modes || []).find((m) => m.id === v.mode)?.rush ? 'Starta festen' : 'Starta loppet'}</button>
         </div>`;
       foot.querySelector('.race-chip').onclick = () => {
         this.garageTab = 'race';
@@ -516,8 +520,8 @@ export class Controller {
       return;
     }
     if (v.late) {
-      // The race is on already: they join it when the next round starts (or the next race).
-      foot.innerHTML = `<p class="late-note"><b>Du är med!</b> Bygg din bil så länge. Du kör från nästa ${v.late === 'race' ? 'lopp' : 'runda'}.</p>`;
+      // The race is on already: they join it when the next round (or minigame) starts, or the next race.
+      foot.innerHTML = `<p class="late-note"><b>Du är med!</b> Bygg din bil så länge. Du ${{ race: 'kör från nästa lopp', minigame: 'är med i nästa minispel' }[v.late] || 'kör från nästa runda'}.</p>`;
       return;
     }
     // The big screen picks the world and the race and starts it: the phones just get ready.
@@ -701,7 +705,7 @@ export class Controller {
       <div class="screen spectate" style="--accent:${v.color ? onDark(v.color) : 'var(--ivory)'}">
         <h2>${esc(v.title || 'Vänta lite')}</h2>
         ${html || annaSays(this.demo ? 'Titta på loppet!' : v.text || 'Titta på storskärmen!')}
-        ${v.react ? `<div class="react-bar">${REACTIONS.map((r) => `<button class="react-btn" data-r="${r.id}" aria-label="${esc(r.name)}"><span>${r.emoji}</span></button>`).join('')}<i class="react-cool"></i></div>` : ''}
+        ${v.react ? REACT_BAR : ''}
       </div>`;
     if (pr) {
       this.paintPredict(pr);
@@ -767,6 +771,64 @@ export class Controller {
               : pr.pick != null
                 ? `<b>${pr.stake ? 'Insats' : 'Gissning'}: ${bet}</b><small> · ${pot}</small>`
                 : `<small>${pot}${pr.rollover ? ` (${pr.rollover} från förra gången)` : ''} · delas av dem som har rätt</small>`;
+  }
+
+  /** The minigame party, while they choose the next one: how it is going for you. */
+  screen_arcade(v) {
+    if (v.list) return this.chooseMinigame(v);
+    this.main.innerHTML = `
+      <div class="screen spectate arcade" style="--accent:${onDark(this.me.color)}">
+        <div class="kicker">Minispelsfest${v.games ? ` · ${count(v.games, 'spelat', 'spelade')}` : ''}</div>
+        ${
+          v.games
+            ? `<div class="ar-standing">
+          <div><b>${nth(v.place + 1)}</b><span>plats av ${v.of}</span></div>
+          <div><b>${v.points}</b><span>poäng</span></div>
+          <span class="medals">${medals(v.places)}</span>
+        </div>
+        ${v.gap ? `<p class="ar-gap">${esc(v.gap)}</p>` : ''}`
+            : `<div class="big-avatar">${avatar(this.me, 200)}</div>`
+        }
+        ${annaSays(`Ni väljer ${v.games ? 'nästa minispel' : 'minispel'} på storskärmen. Ropa vad du vill spela!`)}
+        ${REACT_BAR}
+      </div>`;
+    this.bindReactions();
+  }
+
+  /** The demo's big screen is a small one, so there the minigames are chosen here. */
+  chooseMinigame(v) {
+    this.main.innerHTML = `
+      <div class="screen ar-choose">
+        <div class="ar-top"><b>Välj ${v.games ? 'nästa' : 'ett'} minispel</b><button class="btn ghost small ar-end">Avsluta</button></div>
+        <div class="ar-list">
+          <button class="ar-opt any" data-id="any">${die}<b>Slumpa</b><small>Anna väljer åt dig</small></button>
+          ${v.list.map((m) => `<button class="ar-opt ${m.times ? 'played' : ''}" data-id="${esc(m.id)}"><img src="${esc(m.picture)}" alt="" draggable="false"><b>${esc(m.name)}</b>${stamp(m.times)}</button>`).join('')}
+        </div>
+      </div>`;
+    const list = this.main.querySelector('.ar-list');
+    list.scrollTop = this.listAt || 0;
+    list.onscroll = () => (this.listAt = list.scrollTop);
+    list.onclick = (e) => {
+      const b = e.target.closest('.ar-opt');
+      if (!b || this.main.querySelector('.ar-opt.on')) return;
+      vibrate(20);
+      b.classList.add('on');
+      setTimeout(() => b.classList.remove('on'), 1500); // (nothing came of it? then they can try again)
+      this.send({ t: 'pick', id: b.dataset.id });
+    };
+    // (one slip of the thumb must not end it all)
+    const end = this.main.querySelector('.ar-end');
+    let sure = !v.games;
+    end.onclick = () => {
+      if (sure) return this.send({ t: 'pick', id: 'end' });
+      sure = true;
+      const label = end.textContent;
+      end.textContent = 'Säker?';
+      setTimeout(() => {
+        sure = false;
+        end.textContent = label;
+      }, 3000);
+    };
   }
 
   bindReactions() {
@@ -1129,24 +1191,33 @@ export class Controller {
       <div class="screen center">
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
-        ${v.prize ? `<div class="prize">+${v.prize} ${icons.coin}</div>` : ''}
+        ${v.prize ? `<div class="prize">+${v.prize} ${v.unit ? `<small>${esc(v.unit)}</small>` : icons.coin}</div>` : ''}
         ${v.anna ? annaSays(v.anna, v.won ? { pose: 'cheer', width: 74 } : {}) : ''}
       </div>`;
   }
 
   screen_gameover(v) {
+    // (the demo: the first of the two is what they would most likely want now)
+    const back = `<button class="btn big again ${v.party ? 'ghost' : 'gold'}">Till garaget</button>`;
+    const play = `<button class="btn big games ${v.party ? 'gold' : ''}">${v.party ? 'Fler minispel' : 'Spela minispel'}</button>`;
     this.main.innerHTML = `
       <div class="screen center">
-        ${v.place === 0 ? `<div class="kicker">${icons.trophy} Världsmästare</div>` : ''}
+        ${v.place === 0 ? `<div class="kicker">${icons.trophy} ${esc(v.crown || 'Världsmästare')}</div>` : ''}
         <div class="big-avatar ${v.place === 0 ? 'winner' : ''}">${avatar(this.me, 220)}</div>
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
         ${annaSays(v.place === 0 ? 'Grattis, mästare! Jag visste att du skulle klara det.' : 'Bra kört! Vi ses på startplattan nästa gång.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
-        ${v.report && !this.demo ? '<button class="btn ghost big save-report">Spara lopprapporten</button>' : ''}
-        ${v.vip ? '<button class="btn gold big again">Tillbaka till garaget</button>' : '<p class="muted">Nästa lopp startas från storskärmen</p>'}
+        ${v.report && !this.demo ? '<button class="btn ghost big save-report">Spara rapporten</button>' : ''}
+        ${
+          v.vip
+            ? `<div class="over-actions">${v.party ? play + back : back + play}</div>`
+            : `<p class="muted">${v.party ? 'Fler minispel' : 'Kör igen, eller spela minispel'}? Välj på storskärmen.</p>`
+        }
       </div>`;
     const again = this.main.querySelector('.again');
     if (again) again.onclick = () => this.send({ t: 'start' });
+    const games = this.main.querySelector('.games');
+    if (games) games.onclick = () => this.send({ t: 'start', arcade: true });
     const save = this.main.querySelector('.save-report');
     if (save) {
       // It is drawn ahead: some phones open their share sheet only right after a tap.
@@ -1159,11 +1230,11 @@ export class Controller {
         save.disabled = true;
         save.textContent = 'Ritar…';
         const how = await draw().then(saveRaceReport).catch(() => 'failed');
-        save.textContent = { failed: 'Gick inte att spara', shared: 'Delad!', downloaded: 'Sparad!' }[how] || 'Spara lopprapporten';
+        save.textContent = { failed: 'Gick inte att spara', shared: 'Delad!', downloaded: 'Sparad!' }[how] || 'Spara rapporten';
         setTimeout(() => {
           if (!save.isConnected) return;
           save.disabled = false;
-          save.textContent = 'Spara lopprapporten';
+          save.textContent = 'Spara rapporten';
         }, 2500);
       };
     }
@@ -1182,5 +1253,6 @@ function modeHint(v) {
   const pick = (v.modes || []).find((x) => x.pick);
   if (!m) return 'Flest pokaler efter sista rundan vinner.';
   const star = !pick ? '' : pick.id === m.id ? ' ★ Annas val.' : ` ★ Annas val: ${pick.name}.`;
-  return `${m.blurb}, ungefär ${m.minutes} minuter. Flest ${m.id === 'rush' ? 'mynt' : 'pokaler'} vinner.${star}`;
+  if (m.rush) return `${m.blurb[0].toUpperCase()}${m.blurb.slice(1)}. Flest poäng vinner.${star}`;
+  return `${m.blurb}, ungefär ${m.minutes} minuter. Flest pokaler vinner.${star}`;
 }

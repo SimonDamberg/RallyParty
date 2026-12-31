@@ -8,6 +8,8 @@ import { annaSvg } from '../shared/annaSvg.js';
 import { esc, avatar } from './hud.js';
 import { music } from './music.js';
 import { grown } from './scale.js';
+import { sanitizeTally } from './arcade.js';
+import { modeById } from '../shared/constants.js';
 import { count } from '../shared/svenska.js';
 
 const KEY = 'rallyparty-race';
@@ -62,7 +64,7 @@ export const resumeRules = {
   /**
    * Save the race as it stands before turn `turn` of round `round` (turn = the number of
    * drivers: the minigame is next; turn = -1: the round's banner is next; round = rounds + 1:
-   * only the finale is left).
+   * only the finale is left). At the minigame party, `round` is the number of the next minigame.
    */
   checkpoint(round, turn) {
     const snap = {
@@ -71,7 +73,8 @@ export const resumeRules = {
       code: this.code,
       demo: !!this.demo,
       world: this.board.world.info.id,
-      settings: { mode: this.settings.mode, rounds: this.settings.rounds },
+      settings: { mode: this.settings.mode, rounds: this.settings.rounds, menu: this.menuMode || null },
+      tonight: this.tonight,
       round,
       turn,
       order: (this.order || []).map((p) => p.id),
@@ -80,7 +83,8 @@ export const resumeRules = {
       mgForced: this.mgForced ?? null,
       betRollover: this.betRollover || 0,
       awardsInPlay: (this.awardsInPlay || []).map((a) => a.id),
-      players: this.players.map((p) => ({
+      // (at the minigame party, those who sit out just now have their points still)
+      players: [...this.players, ...this.late.filter((p) => p.tally?.games && this.mode.rush)].map((p) => ({
         id: p.id,
         name: p.name,
         asked: p.asked ?? p.name,
@@ -93,6 +97,7 @@ export const resumeRules = {
         bot: !!p.bot,
         skill: p.skill ?? null,
         stats: p.stats || null,
+        tally: p.tally || null,
         played: p.played || [],
       })),
     };
@@ -104,8 +109,12 @@ export const resumeRules = {
   /** Put the saved race back on the board: its drivers (phones offline until they rejoin), the trophy, the queue… */
   restoreRace(snap) {
     for (const p of this.players) this.board.scene.remove(p.mesh);
+    const party = !!modeById(snap.settings.mode).rush;
     this.settings.mode = snap.settings.mode;
-    this.settings.rounds = snap.settings.rounds;
+    // (the party used to be eight minigames long: one saved then goes on as it is now)
+    this.settings.rounds = party && !this.roundsAsked ? 0 : snap.settings.rounds;
+    this.menuMode = snap.settings.menu || null;
+    if (snap.tonight?.length > this.tonight.length) this.tonight = snap.tonight; // (the browser was closed: this tab is a new one)
     this.players = snap.players.map((s) => ({
       id: s.id,
       name: s.name,
@@ -118,12 +127,13 @@ export const resumeRules = {
       turbo: s.turbo,
       node: this.board.nodes[s.node] ? s.node : this.board.startNode,
       stats: s.stats,
+      tally: party ? sanitizeTally(s.tally) : undefined,
       played: s.played || [],
       ch: BOT_CHANNEL,
       connected: s.bot,
       bot: s.bot || undefined,
       skill: s.skill ?? 0.5,
-      view: s.bot ? null : { screen: 'wait', title: 'Välkommen tillbaka!', text: 'Loppet fortsätter strax där ni slutade.' },
+      view: s.bot ? null : { screen: 'wait', title: 'Välkommen tillbaka!', text: party ? 'Minispelen fortsätter strax.' : 'Loppet fortsätter strax där ni slutade.' },
       pending: null,
     }));
     for (const p of this.players) this.makeMesh(p);
@@ -136,7 +146,8 @@ export const resumeRules = {
     this.betRollover = snap.betRollover || 0;
     this.awardsInPlay = snap.awardsInPlay.map((id) => AWARDS.find((a) => a.id === id)).filter(Boolean);
     if (this.awardsInPlay.length < 2) this.awardsInPlay = AWARDS.slice(0, 2);
-    this.round = Math.min(snap.round, snap.settings.rounds);
+    this.round = party ? snap.round : Math.min(snap.round, snap.settings.rounds);
+    this.games = party ? Math.max(0, snap.round - 1) : 0;
   },
 
   /**
@@ -155,20 +166,25 @@ export const resumeRules = {
     this.placeAnna('lobby');
     this.board.world.onRound?.(Math.min(snap.round, snap.settings.rounds), snap.settings.rounds);
     const world = WORLDS.find((w) => w.id === snap.world)?.name || '';
-    const where = snap.round > snap.settings.rounds ? 'Bara prisutdelningen var kvar' : `Runda ${snap.round} av ${snap.settings.rounds}`;
+    const party = !!this.mode.rush;
+    const where = party
+      ? count(this.games || 'Inga', 'minispel spelat', 'minispel spelade')
+      : snap.round > snap.settings.rounds
+        ? 'Bara prisutdelningen var kvar'
+        : `Runda ${snap.round} av ${snap.settings.rounds}`;
     const panel = this.hud.showPanel(
       `
       <div class="resume">
         <div class="anna-says-fig">${annaSvg({ pose: 'wave', width: grown(120), talking: true })}</div>
         <div class="resume-main">
-          <div class="kicker">Oavslutat lopp</div>
+          <div class="kicker">${party ? 'Oavslutad minispelsfest' : 'Oavslutat lopp'}</div>
           <h2>Ska vi köra vidare?</h2>
           <p class="resume-where">${esc(where)}${world ? ` · ${esc(world)}` : ''} · sparat ${esc(ago(snap.at))}</p>
           <div class="resume-drivers"></div>
           <p class="hint resume-join">Mobilerna hittar tillbaka av sig själva. Saknas någon? Gå med i rum <b>${esc(this.code)}</b> med samma namn.</p>
           <div class="resume-actions">
-            <button class="btn gold big resume-go">Fortsätt loppet</button>
-            <button class="btn ghost resume-new">Nytt lopp</button>
+            <button class="btn gold big resume-go">${party ? 'Fortsätt spela' : 'Fortsätt loppet'}</button>
+            <button class="btn ghost resume-new">${party ? 'Till lobbyn' : 'Nytt lopp'}</button>
           </div>
           <p class="hint resume-status"></p>
         </div>
@@ -177,7 +193,7 @@ export const resumeRules = {
     );
     panel.querySelector('.resume-go').onclick = () => this.carryOn();
     panel.querySelector('.resume-new').onclick = () => this.dropResume();
-    this.say('resumeOffer', {}, { pose: 'wave' });
+    this.say(party ? 'resumeOfferArcade' : 'resumeOffer', {}, { pose: 'wave' });
     music.mood('lobby');
     this.updateResume();
   },

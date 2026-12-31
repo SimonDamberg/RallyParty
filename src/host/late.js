@@ -1,8 +1,10 @@
 // Late arrivals: a phone that joins while the race is on doesn't have to wait for the next one. Its driver
-// builds their car in the garage meanwhile, and drives onto the grid when the next round starts.
+// builds their car in the garage meanwhile, and drives onto the grid when the next round starts (or the next
+// minigame, at the minigame party: at once if they are choosing one).
 // Mixed into HostGame (see game.js), so `this` is the game.
 import { MAX_PLAYERS, START_COINS, sanitizeCar, sameName } from '../shared/constants.js';
 import { freshStats } from './raceStats.js';
+import { freshTally } from './arcade.js';
 import { sfx } from './sfx.js';
 import { listed } from '../shared/svenska.js';
 
@@ -31,18 +33,26 @@ export const lateRules = {
         return setTimeout(() => ch.close(), 500);
       }
       p = this.newDriver(ch, { ...msg, car: msg.car || gone?.car }, asked);
+      if (gone?.tally) p.tally = gone.tally;
       this.late.push(p);
       sfx.join();
-      this.hud.toast(`${esc(p.name)} är med ${this.lateFor === 'round' ? 'från nästa runda' : 'i nästa lopp'}!`, 3500);
+      const from = this.phase === 'choose' ? '' : { minigame: ' från nästa minispel', round: ' från nästa runda', race: ' i nästa lopp' }[this.lateFor];
+      this.hud.toast(`${esc(p.name)} är med${from}!`, 3500);
     }
     ch.send({ t: 'welcome', pid: p.id, code: this.code });
     this.sendLate();
     ch.send({ t: 'pause', on: this.paused });
+    if (this.phase === 'choose') {
+      this.letIn();
+      this.updateChooser();
+    }
   },
 
-  /** What a newcomer is waiting for: the next 'round', or the next 'race' when this one is nearly over. */
+  /** What a newcomer is waiting for: the next 'round' (or 'minigame'), or the next 'race' when this one is nearly over. */
   get lateFor() {
-    return ['finale', 'gameover'].includes(this.phase) || this.round >= this.settings.rounds ? 'race' : 'round';
+    if (['finale', 'gameover'].includes(this.phase)) return 'race';
+    if (this.mode.rush) return 'minigame';
+    return this.round >= this.settings.rounds ? 'race' : 'round';
   },
 
   /** The garage, on the phones of those who wait. */
@@ -74,14 +84,17 @@ export const lateRules = {
     if (!come.length) return;
     this.late = this.late.filter((p) => !come.includes(p));
     const { board, hud, engine } = this;
-    const coins = Math.max(START_COINS, Math.min(...this.players.map((p) => p.coins)));
+    const party = !!this.mode.rush;
+    const coins = party ? START_COINS : Math.max(START_COINS, Math.min(...this.players.map((p) => p.coins)));
     for (const p of come) {
-      Object.assign(p, { coins, trophies: 0, node: board.startNode, stats: freshStats() });
+      Object.assign(p, { coins, trophies: 0, node: board.startNode, stats: (party && p.stats) || freshStats() });
+      if (party) p.tally ||= freshTally(); // (one who has been away has theirs still)
       this.players.push(p);
       this.order?.push(p);
       this.makeMesh(p);
     }
     this.arrangeOnNode(board.startNode, true);
+    if (party) return;
     this.refreshPlayers(null);
     this.sendAll((p) => ({ screen: 'wait', title: come.includes(p) ? 'Du är med i loppet!' : come.length > 1 ? 'Nya rivaler!' : 'En ny rival!', text: come.includes(p) ? `Du börjar med ${coins} mynt. Titta på storskärmen!` : `${names(come)} är med i loppet.`, color: p.color }));
     this.sendLate();

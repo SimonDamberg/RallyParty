@@ -55,6 +55,9 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
   and the podium, and an engine hum while the cars drive
 - 2–6 drivers, five game modes (”Snabblopp”, ”Grand Prix”, ”Långlopp”, ”Maraton”, ”Minispelsfest”), 22 minigames,
   each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
+- **”Minispelsfest”**, the minigames on their own: choose from a grid of all 22 or let Anna pick, play,
+  and you are back at the grid, where every placing has given points. For as long as you like, and
+  straight from the podium after a race (see [Minigame party](#minigame-party))
 
 ## How to play
 
@@ -80,7 +83,7 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
    | ”Grand Prix” (the default) | 12 | 32 min |
    | ”Långlopp” (long race) | 15 | 40 min |
    | ”Maraton” (endurance) | 20 | 54 min |
-   | ”Minispelsfest” (minigame rush) | 8 minigames, no board | 10 min |
+   | ”Minispelsfest” ([minigame party](#minigame-party)) | no board: one minigame after the other | as long as you like |
    The estimates change with the number of drivers: a Grand Prix, which Anna recommends, takes about
    25 minutes with two and 40 with six.
 4. Each round, every driver taps **”SLÅ”** on their phone to hit the dice block (1–10) and
@@ -102,13 +105,14 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
    counts (<kbd>Space</kbd> ends it early), then ”Nu på riktigt!”. Phones remember which
    minigames they have played.
 6. After the final lap, Anna presents her two awards (a trophy each), then most trophies wins
-   the championship (coins break ties). Save the race report as a picture for the group chat.
+   the championship (coins break ties). Save the race report as a picture for the group chat. Then
+   it's **”Kör igen”** (the lobby) or **”Spela minispel”** (the [minigame party](#minigame-party)).
 
 Host keyboard: <kbd>Enter</kbd> starts the race from the lobby (and goes back to it after the
-podium), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
+podium, or on to more minigames at the minigame party), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
 <kbd>P</kbd> pauses the race, <kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or
 off, <kbd>F</kbd> goes full screen. The pause, speaker, note and full-screen buttons in the top
-corner do the same. While paused, Anna holds up a ”Loppet är pausat” card on the big screen and on
+corner do the same. While paused, Anna holds up a ”Spelet är pausat” card on the big screen and on
 every phone, the game clock and every timer stop, and the music dips; the race also pauses by
 itself when the big screen's tab is hidden. During a minigame the card also has a **”Hoppa över
 minispelet”** button: no prizes, and on with the race. Browsers hold sound back until you click the page: if
@@ -174,6 +178,31 @@ by itself and the race picks up where it was.
 | **Final-lap twist** | The last three rounds: Anna spins a bonus wheel for whoever is last (+10 coins, a trophy tow or a Turbo), boost spaces pay double and the last minigame pays double. |
 | **Anna's awards** | At the start Anna names four awards (”Minispelsesset”, ”Olycksfågeln”, ”Maratonföraren” and ”Hål i fickan”: the most coins from minigames, the most hazards, the longest way, the most coins lost). Two of them count, a trophy each, revealed at the end. Ties share. |
 | **Race report** | On the final classification and every phone: the biggest comeback, the best minigame streak, the unluckiest moment and the awards, saved as a 1080×1350 picture (the share sheet on phones, a download elsewhere). |
+
+### Minigame party
+
+**”Minispelsfest”** in the lobby's ”Lopp” menu, or **”Spela minispel”** on the podium card after a race
+(`host/arcade.js`, and `host/chooser.js` for the select screen). Minigames on a loop, with no board, no coins
+and no end:
+
+- **The grid** shows all 22 with a picture of each. Everybody chooses together, and somebody at the big
+  screen clicks it, or uses the arrow keys and <kbd>Enter</kbd>. Pointing at one makes Anna say what it is about. The
+  die, **”Slumpa”** (<kbd>S</kbd>), lets her pick: one that hasn't been played this evening, as long as there are any.
+- **A stamp** marks what has been played this evening, with a number from the second time on, and the name of
+  whoever won it last. Minigames from a race count too. It is remembered for 12 hours, or until the big
+  screen's tab is closed.
+- **Points** by finishing place: 10 / 7 / 5 / 3 / 2 / 1, and those who are level get the same. The standings are beside the
+  grid with everybody's gold, silver and bronze, and on each phone with how far it is to the lead. Most wins
+  breaks a tie, then most second places, and so on.
+- Changed your minds? **”Välj ett annat”** on the card before a minigame goes back to the grid.
+- **”Till prispallen”** (it asks once more) ends the party with the podium and a report to save. From there,
+  **”Fler minispel”** starts a new count from zero, and the stamps stay.
+- Newcomers are in at once while the others are choosing, otherwise at the next choice. A driver whose phone has
+  been away for 45 seconds sits out, keeps their points, and is in again when they are back.
+- After a reload of the big screen it goes on at the grid, with the points and the stamps.
+
+In the demo the list to choose from is on the controller. `&rush&rounds=5` plays five minigames in a row without the
+grid, and then the podium.
 
 ## Demo
 
@@ -325,7 +354,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&mode=gp` | Game mode: `quick`, `gp`, `long`, `endurance` or `rush` (host) |
 | `&rounds=N` | Number of rounds, overriding the mode's (host) |
 | `&mg=coin-scramble` | Always play this minigame, or a comma list played in turn. Ids: `coin-scramble`, `grid-collapse`, `drag-race`, `lights-out`, `turntable-tumble`, `marshal-says`, `livery-code`, `pit-stop`, `hill-climb`, `pace-notes`, `photo-finish`, `tow-tug`, `racing-line`, `slot-cars`, `annas-watching`, `overpacked`, `incognito`, `sketchy-signs`, `twang`, `paint-the-town`, `boiling-over`, `pack-the-boot` |
-| `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
+| `&rush` | The [minigame party](#minigame-party). With `&rounds=N`: N minigames back to back without the grid (pairs well with `&mg=`), and the podium |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
 | `&world=bay` | Open on this map (`nye`, `meadow`, `bay`, `frost`); otherwise the game opens on Uppsala NYE |
@@ -357,6 +386,7 @@ src/
     store.js              what the browser remembers, also where it isn't allowed to
     polyfills.js          the few things that older phones don't know
     annaSvg.js            Boten Anna as SVG: every pose, or head only
+    stamps.js             the marks of the minigame party: the stamp, the medals and the die
     doodle.js             the paints and brush strokes of Sketchy Signs, for the phone and the billboard
     luggage.js            the pieces of Pack the Boot, for the phone and the big screen
     raceReport.js         the race report as a 1080×1350 picture, shared or downloaded
@@ -374,6 +404,9 @@ src/
                           card that asks whether to go on, restores it after a reload (mixed in)
     practice.js           practice laps for minigames most drivers haven't played (mixed in)
     late.js               drivers who join while the race is on (mixed in)
+    arcade.js             the minigame party: choose, play, points, and what has been played this
+                          evening (mixed in)
+    chooser.js            its select screen: the grid of minigames, the standings and Anna
     company.js            is anybody there? The race waits when every phone is away (mixed in)
     rescue.js             the safety net: every minigame on a clock of its own, and what happens when
                           a minigame, a turn or the picture breaks (mixed in)
@@ -453,6 +486,7 @@ src/
     world/podium.js       the prize-giving in the model town's square
     world/anna.js         Boten Anna, the race director, in 3D
     minigames/            one file per minigame + registry (index.js) + shared helpers (common.js)
+    minigames/pictures/   a picture of each minigame for the select screen (pictures.js loads them)
     minigames/hillPhysics.js  the side-view car physics and terrain generator for Hill Climb
     minigames/boxes2d.js  boxes and balls that fall, stack and topple, for Overpacked
     minigames/bootPuzzles.js  makes boots and luggage that are known to fit, for Pack the Boot
@@ -699,7 +733,8 @@ export default {
 };
 ```
 
-Then add it to `MINIGAMES` in `src/host/minigames/index.js`. For what moves, `stage.solid((pen, kit)
+Then add it to `MINIGAMES` in `src/host/minigames/index.js`, a teaser to `annaLines.js`, and a picture
+for the select screen, `src/host/minigames/pictures/my-game.webp` (480×300). For what moves, `stage.solid((pen, kit)
 => …)` draws a thing as its own mesh, `stage.many(draw, count)` draws many of the same, and
 `stage.lamp()` is a lamp that can be switched. With `sim: ctx.sim` the fun lab gets a stand-in set
 that takes every drawing call and draws nothing. `wide` (say 1.6) is how wide the picture has to be,

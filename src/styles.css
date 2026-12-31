@@ -6715,3 +6715,756 @@ body.demo-pad .pad-head {
     font-size: 0.92em;
   }
 }
+
+/* ---------- the minigame party ---------- */
+/* The marks (shared/stamps.js): ink on paper, and three metals. */
+.mgt-stamp {
+  --ink: var(--brand-600);
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: #fbf4e6;
+  box-shadow: inset 0 0 0 2px #fbf4e6, inset 0 0 0 3px var(--ink), 0 2px 5px rgba(0, 0, 0, 0.35);
+  rotate: -13deg;
+}
+.mgt-stamp svg {
+  position: absolute;
+  inset: 5px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mgt-stamp b {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--ivory);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+  rotate: 13deg;
+}
+.medals {
+  display: inline-flex;
+  gap: 4px;
+}
+.medal {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 10px;
+  background: #e9b93c;
+  color: #1b1210;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.18);
+}
+.medal.m2 {
+  background: #c6ccd2;
+}
+.medal.m3 {
+  background: #c8874f;
+}
+.medal.new {
+  animation: medal-in 0.5s 0.55s cubic-bezier(0.2, 1.9, 0.4, 1) backwards;
+}
+@keyframes medal-in {
+  from {
+    scale: 0;
+  }
+}
+.die-ico {
+  width: 48px;
+  height: 48px;
+}
+.die-ico rect {
+  fill: var(--ivory);
+}
+.die-ico circle {
+  fill: var(--brand-600);
+}
+
+/* on the card before a minigame: they would rather play another one */
+.mg-other {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.mg-other:hover,
+.mg-other:focus-visible {
+  background: var(--surface-2);
+  color: var(--ivory);
+}
+/* at the end: the report can be saved beside Anna, who tells about it */
+.final-say {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.final-say .anna-says.compact {
+  flex: 1;
+  min-width: 0;
+}
+.final-say .btn {
+  flex: none;
+  padding: 9px 16px;
+  font-size: 16px;
+}
+/* (a small window has no room for Anna here: the button goes to the corner) */
+@media (max-width: 760px), (max-height: 600px) {
+  .final-say {
+    min-height: 14px;
+  }
+  .final-say .btn {
+    position: absolute;
+    top: 10px;
+    right: 16px;
+    padding: 6px 14px;
+  }
+}
+/* medals and points instead of trophies and coins */
+.final .points {
+  min-width: 3.2em;
+  color: var(--gold-400);
+  font-size: 1.5em;
+  font-style: italic;
+  font-weight: 800;
+  text-align: right;
+}
+.res-row .prize small,
+.final .points small {
+  margin-left: 3px;
+  font-size: 0.6em;
+}
+
+/* The select screen (host/chooser.js): it fills the room under the top bar. */
+.panel.chooser-panel {
+  --py: 14px;
+  --px: 16px;
+  top: 74px;
+  left: 20px;
+  right: 20px;
+  bottom: 18px;
+  transform: none;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  text-align: left;
+  background: rgba(21, 12, 15, 0.9);
+  backdrop-filter: none; /* (it would be the whole picture, sixty times a second) */
+}
+.chooser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 296px;
+  gap: 18px;
+  height: 100%;
+}
+.ch-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ch-head {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  padding: 0 4px 10px;
+}
+.ch-head h1 {
+  margin: 0;
+  font-size: 1.75em;
+  line-height: 1.1;
+  font-style: italic;
+  text-transform: uppercase;
+}
+.ch-head p {
+  margin: 0 0 0 auto;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.ch-head p b {
+  color: var(--gold-400);
+}
+.ch-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 11px;
+}
+/* a minigame: a photo on a card */
+.mgt {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 5px 0;
+  border: 0;
+  border-radius: 9px;
+  background: #f8f0e1;
+  color: #26161a;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #cbbda3, 0 6px 12px rgba(0, 0, 0, 0.35);
+  transition: translate 0.16s, scale 0.16s, box-shadow 0.16s, opacity 0.25s;
+}
+.mgt-pic {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #d9cdb8;
+}
+.mgt-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: filter 0.3s;
+}
+.mgt-name {
+  flex: none;
+  height: 29px;
+  line-height: 28px;
+  font-size: min(16.5px, 11.2cqw); /* ("Flaggvakten säger" is the longest) */
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mgt.played .mgt-pic img {
+  filter: saturate(0.5) brightness(0.8);
+}
+.mgt.played .mgt-name {
+  color: #7b6a62;
+}
+.mgt-champ {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 10px);
+  padding: 1px 8px 1px 6px;
+  border-radius: 6px;
+  border-left: 4px solid var(--c);
+  background: rgba(21, 12, 15, 0.82);
+  color: var(--ivory);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 20px;
+}
+.mgt-champ span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mgt-champ .ico {
+  flex: none;
+  color: var(--gold-400);
+}
+.mgt.just .mgt-stamp {
+  animation: stamp-in 0.34s cubic-bezier(0.5, 0, 0.9, 0.5) backwards;
+}
+.mgt.just .mgt-champ {
+  animation: row-in 0.4s 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+}
+@keyframes stamp-in {
+  from {
+    scale: 3.4;
+    opacity: 0;
+  }
+}
+.mgt.on,
+.mgt:focus-visible {
+  z-index: 2;
+  translate: 0 -4px;
+  scale: 1.045;
+  outline: 3px solid var(--gold-400);
+  outline-offset: 1px;
+  box-shadow: 0 2px 0 #cbbda3, 0 16px 26px rgba(0, 0, 0, 0.5);
+}
+.mgt.on .mgt-pic img {
+  filter: none;
+}
+.ch-grid.chosen .mgt:not(.on) {
+  opacity: 0.25;
+}
+/* any of them */
+.mgt.any {
+  grid-column: span 2;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 14px;
+  background: linear-gradient(150deg, var(--brand-500), var(--brand-700));
+  color: var(--ivory);
+  box-shadow: 0 2px 0 var(--brand-800), 0 6px 12px rgba(0, 0, 0, 0.35);
+}
+.mgt.any .die-ico {
+  width: 58px;
+  height: 58px;
+  rotate: -10deg;
+  transition: rotate 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.mgt.any.on .die-ico {
+  rotate: 80deg;
+}
+.mgt.any span {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+.mgt.any b {
+  font-size: 1.6em;
+  font-style: italic;
+  line-height: 1.1;
+}
+.mgt.any small {
+  font-size: 0.82em;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.mgt.any kbd {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: rgba(0, 0, 0, 0.28);
+  border-color: rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+}
+
+/* beside the grid: the standings, Anna, and the way out */
+.ch-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.ch-table-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 4px 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.ch-table-head small {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.ch-rows {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ch-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding-right: 12px;
+  border-radius: 9px;
+  background: #33252a;
+}
+.ch-row.first {
+  background: linear-gradient(90deg, #5d4420, #33252a 70%);
+}
+.ch-pos {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  border-radius: 9px 0 0 9px;
+  background: var(--c);
+  color: #fff;
+  font-size: 1.25em;
+  font-style: italic;
+  font-weight: 800;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.ch-row .avatar-car svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ch-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.ch-who b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-who small {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.ch-pts {
+  position: relative;
+  color: var(--gold-400);
+  font-style: italic;
+  font-weight: 800;
+}
+.ch-pts b {
+  font-size: 1.6em;
+}
+.ch-pts small {
+  margin-left: 2px;
+}
+.ch-pts em {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 4px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--flag-green);
+  color: #06150d;
+  animation: points-in 1.5s ease-out both;
+}
+@keyframes points-in {
+  0% {
+    opacity: 0;
+    translate: -10px 0;
+  }
+  15%,
+  75% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  100% {
+    opacity: 0;
+    translate: 14px 0;
+  }
+}
+.ch-row.offline > :not(.ch-off) {
+  opacity: 0.5;
+}
+.ch-row .lp-off {
+  opacity: 0;
+}
+.ch-row:hover .lp-off,
+.ch-row .lp-off:focus-visible {
+  opacity: 1;
+}
+.ch-rows .empty {
+  padding: 20px 6px;
+  color: var(--text-muted);
+}
+.ch-anna.anna-says.compact {
+  margin: auto 0 0;
+  gap: 16px;
+}
+.ch-anna .anna-says-text {
+  flex: 1;
+  min-height: 4.1em;
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 0.95em;
+  line-height: 1.25;
+}
+.ch-end {
+  width: 100%;
+}
+.btn.ch-end.sure {
+  background: var(--brand-600);
+}
+.ch-spot {
+  display: none;
+}
+/* a laptop's browser window that isn't very high */
+@media (max-height: 700px) {
+  .ch-row {
+    height: 46px;
+  }
+  .ch-anna.anna-says.compact .anna-says-text {
+    min-height: 0;
+    padding: 6px 12px;
+    font-size: 0.88em;
+  }
+  .btn.ch-end {
+    padding-block: 8px;
+  }
+}
+@media (max-height: 600px) {
+  .ch-row {
+    height: 42px;
+  }
+  .ch-anna {
+    display: none;
+  }
+  .ch-end {
+    margin-top: auto;
+  }
+}
+/* narrower than 3:2: five beside each other, and "any" is three wide */
+@media (max-aspect-ratio: 3/2) {
+  .ch-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .mgt.any {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 1100px) {
+  .chooser {
+    grid-template-columns: minmax(0, 1fr) 250px;
+    gap: 14px;
+  }
+  .ch-row {
+    grid-template-columns: 28px 46px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .ch-anna .anna-says-fig svg {
+    width: 62px;
+    height: auto;
+  }
+}
+/* the demo on a phone: no grid (that is on the controller), just the standings and Anna, or what is being picked */
+@media (max-width: 900px) {
+  .panel.chooser-panel {
+    top: 72px;
+    bottom: auto;
+  }
+  .chooser {
+    display: block;
+  }
+  .ch-main,
+  .ch-end,
+  .chooser.spot .ch-side {
+    display: none;
+  }
+  .ch-rows.full {
+    display: grid;
+    grid-template: repeat(3, auto) / 1fr 1fr;
+    grid-auto-flow: column;
+  }
+  .ch-anna.anna-says.compact {
+    display: flex;
+    margin: 4px 0 0;
+  }
+  .ch-spot:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 4px;
+    font-size: 1.5em;
+    font-style: italic;
+    font-weight: 800;
+  }
+  .ch-spot img {
+    width: min(100%, 52vh);
+    aspect-ratio: 8 / 5;
+    object-fit: cover;
+    border: 5px solid #f8f0e1;
+    border-radius: 9px;
+  }
+}
+
+/* The phone, while they choose the next minigame: how it is going for you. */
+.me-points small {
+  margin-left: 2px;
+  font-size: 0.75em;
+  color: var(--gold-400);
+}
+.arcade .kicker {
+  align-self: center;
+}
+.arcade .anna-tip {
+  align-self: center;
+}
+.ar-standing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-self: center;
+  width: min(330px, 100%);
+  padding: 14px 10px;
+  border-radius: 16px;
+  background: var(--surface);
+  border-left: 5px solid var(--accent);
+}
+.ar-standing > div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.ar-standing > div + div {
+  border-left: 1px solid var(--line);
+}
+.ar-standing b {
+  font-size: 46px;
+  font-style: italic;
+  font-weight: 800;
+}
+.ar-standing > div + div b {
+  color: var(--gold-400);
+}
+.ar-standing span {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.ar-standing .medals {
+  grid-column: 1 / -1;
+  justify-content: center;
+  padding-top: 10px;
+}
+.ar-standing .medal {
+  min-width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  font-size: 16px;
+  line-height: 28px;
+}
+.screen .ar-gap {
+  font-weight: 700;
+}
+/* The demo's controller: the minigames to choose from. */
+.ar-choose {
+  padding: 10px 12px 0;
+  gap: 10px;
+}
+.ar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ar-top b {
+  font-size: 20px;
+  font-style: italic;
+}
+.ar-list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  grid-auto-rows: max-content;
+  gap: 11px;
+  margin: 0 -12px;
+  padding: 6px 14px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.ar-opt {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 5px 0;
+  border: 0;
+  border-radius: 9px;
+  background: #f8f0e1;
+  color: #26161a;
+  text-align: center;
+  box-shadow: 0 2px 0 #cbbda3;
+  cursor: pointer;
+}
+.ar-opt img {
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.ar-opt b {
+  font-size: min(16px, 11.2cqw);
+  line-height: 30px;
+  white-space: nowrap;
+}
+.ar-opt.played img {
+  filter: saturate(0.5) brightness(0.85);
+}
+.ar-opt.on {
+  outline: 3px solid var(--gold-400);
+}
+.ar-opt.any {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 9px;
+  background: linear-gradient(150deg, var(--brand-500), var(--brand-700));
+  color: var(--ivory);
+  box-shadow: 0 2px 0 var(--brand-800);
+}
+.ar-opt.any .die-ico {
+  width: 38px;
+  height: 38px;
+  rotate: -10deg;
+}
+.ar-opt.any b {
+  font-size: 22px;
+  font-style: italic;
+}
+.ar-opt.any small {
+  font-size: 14px;
+  opacity: 0.85;
+}
+.over-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.over-actions .btn {
+  min-width: 225px;
+}
+/* a phone on its side, and the demo's frame */
+@media (max-width: 330px) {
+  .ar-opt.any small {
+    display: none;
+  }
+}
+@media (max-height: 520px) {
+  .ar-standing {
+    grid-template-columns: 1fr 1fr auto;
+    align-items: center;
+    width: auto;
+    padding: 8px 16px;
+    gap: 0 18px;
+  }
+  .ar-standing b {
+    font-size: 32px;
+  }
+  .ar-standing .medals {
+    grid-column: auto;
+    padding: 0;
+  }
+}

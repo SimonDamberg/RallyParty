@@ -13,14 +13,15 @@ import { whose, listed } from '../shared/svenska.js';
 export const crowd = {
   // --- C1 Phone reactions ------------------------------------------------------------------
 
-  /** A phone sent a reaction: it pops up over the car whose turn it is. */
+  /** A phone sent a reaction: it pops up over the car whose turn it is (or at the bottom, when there is no car to see). */
   react(p, id) {
     const r = REACTIONS.find((x) => x.id === id);
     const now = performance.now();
     if (!r || now - (p.reactAt || 0) < REACT_COOLDOWN * 1000 - 400) return;
     p.reactAt = now;
     if (p.stats) p.stats.reactions++;
-    const onBoard = this.engine.scene === this.board.scene;
+    const choosing = this.phase === 'choose';
+    const onBoard = !choosing && this.engine.scene === this.board.scene;
     const car = onBoard ? (this.turnPlayer || p).mesh : null;
     const pt = car ? this.screenPoint(car.position, 2.6) : null;
     this.hud.reaction(r.emoji, p.name, p.color, pt);
@@ -35,6 +36,7 @@ export const crowd = {
     else if (id === 'cheer' && Math.random() < 0.12) key = 'reactCheer';
     if (key) {
       this._annaReactAt = now;
+      if (choosing) return this.chooser.say(line(key, { name: p.name }), true);
       this.say(key, { name: p.name }, { pose: key === 'reactSpam' ? 'shrug' : 'present' });
     }
   },

@@ -2,7 +2,7 @@
 // Mixed into HostGame (see game.js), so `this` is the game.
 import { AWARDS } from '../shared/constants.js';
 import { WORLDS } from './world/worlds/index.js';
-import { nth, count } from '../shared/svenska.js';
+import { nth, count, listed } from '../shared/svenska.js';
 
 export function freshStats() {
   return {
@@ -49,10 +49,11 @@ export const raceStats = {
 
   /** After each round: where everyone stands. */
   noteStandings() {
+    if (this.mode.rush) return this.table().forEach((r) => r.player.stats?.places.push(r.place));
     this.standings().forEach((p, i) => p.stats?.places.push(i));
   },
 
-  /** Minigame placings: coins, wins and win streaks. */
+  /** Minigame placings: coins (or points), wins and win streaks. */
   noteMinigame(rows) {
     for (const r of rows) {
       const s = r.player.stats;
@@ -80,6 +81,19 @@ export const raceStats = {
     });
   },
 
+  /** What there is to tell about a minigame party: who was always second, and who carried the red lantern. */
+  partyHighlights() {
+    const rows = this.table();
+    const last = rows.length - 1;
+    const most = (k) => [...rows].sort((a, b) => b.places[k] - a.places[k])[0];
+    const silver = last > 1 && most(1);
+    const lantern = last > 1 && most(last);
+    return [
+      silver && silver.places[1] > 1 && { title: 'Evig tvåa', who: silver.player, text: `${silver.player.name} kom tvåa ${count(silver.places[1], 'gång', 'gånger')}` },
+      lantern && lantern.places[last] > 1 && { title: 'Röda lyktan', who: lantern.player, text: `${lantern.player.name} kom sist ${count(lantern.places[last], 'gång', 'gånger')}, med ett leende` },
+    ].filter(Boolean);
+  },
+
   /** The race report: final classification and three highlights, for the podium and the phones. */
   raceReport(rows) {
     const final = new Map(rows.map((r) => [r.player.id, r.place]));
@@ -94,7 +108,7 @@ export const raceStats = {
     highlights.push(
       comeback
         ? { title: 'Största upphämtningen', who: comeback.p, text: `${comeback.p.name} tog sig från ${nth(comeback.from + 1)} till ${nth(final.get(comeback.p.id) + 1)} plats` }
-        : { title: 'Från start till mål', who: rows[0].player, text: `${rows[0].player.name} släppte aldrig ledningen` },
+        : { title: 'Från start till mål', who: rows[0].player, text: `${listed(rows.filter((r) => r.place === 0).map((r) => r.player.name))} släppte aldrig ledningen` },
     );
     // Best minigame streak
     const st = (p, k) => p.stats?.[k] || 0;
@@ -107,6 +121,7 @@ export const raceStats = {
       const w = unlucky.stats.worstLoss;
       highlights.push({ title: 'Värsta oturen', who: unlucky, text: `${unlucky.name} förlorade ${w.coins} mynt på ${w.what}${w.round ? ` i runda ${w.round}` : ''}` });
     }
+    if (this.mode.rush) highlights.push(...this.partyHighlights());
     // High roller: the best (or worst) gambler on the pit wall; else the best guesser
     const roller = [...this.players].sort((a, b) => Math.abs(st(b, 'betNet')) - Math.abs(st(a, 'betNet')))[0];
     const oracle = [...this.players].sort((a, b) => st(b, 'predictions') - st(a, 'predictions'))[0];
@@ -122,7 +137,8 @@ export const raceStats = {
       world: world?.name || '',
       rounds: this.settings.rounds,
       rush: !!this.mode.rush,
-      rows: rows.map((r) => ({ name: r.player.name, car: r.player.car, color: r.player.color, place: r.place, trophies: r.player.trophies, coins: r.player.coins })),
+      games: this.mode.rush ? this.games : 0,
+      rows: rows.map((r) => ({ name: r.player.name, car: r.player.car, color: r.player.color, place: r.place, trophies: r.player.trophies, coins: r.player.coins, points: r.points, places: r.places })),
       highlights: highlights.slice(0, 3).map((h) => ({ title: h.title, text: h.text, color: h.who.color })),
       awards: (this.awardResults || []).map((a) => ({ name: a.award.name, winners: a.winners.map((p) => p.name) })),
     };

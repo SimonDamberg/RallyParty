@@ -80,7 +80,7 @@ export const rescue = {
     return ['mgIntro', 'practice', 'minigame'].includes(this.phase);
   },
 
-  /** Take the minigame off: nobody gets a prize, and the race goes on. */
+  /** Take the minigame off: nobody gets a prize, and the race goes on. ('other': they would rather play another one, see arcade.js.) */
   abandon(why = 'skipped') {
     if (!this.canSkipMinigame || this._off) return;
     this._off = why;
@@ -100,15 +100,22 @@ export const rescue = {
 
   /** The minigame is off (skipped, broken or stuck): clear the stage and carry on with the race. */
   async minigameOff(e) {
-    const skipped = e?.message === 'skipped';
+    const other = e?.message === 'other';
+    const skipped = other || e?.message === 'skipped';
     if (skipped) console.info('Minigame skipped');
     else console.error('A minigame was taken off:', e);
     const { hud } = this;
+    const party = !!this.mode.rush;
+    const none = party ? 'inga poäng' : 'inga priser';
     this.minigame = null;
     this.skipWait = this._checkReady = this._off = null;
     this.phase = 'mgResults';
     for (const box of this._boxes || []) box.end();
-    this.sendAll(() => ({ screen: 'wait', title: skipped ? 'Överhoppat!' : 'Motorstopp!', text: 'Inga priser den här gången. Loppet går vidare!' }));
+    this.sendAll(() => ({
+      screen: 'wait',
+      title: other ? 'Ett annat!' : skipped ? 'Överhoppat!' : 'Motorstopp!',
+      text: other ? 'Titta på storskärmen.' : party ? 'Inga poäng den här gången. Snart väljer ni ett nytt!' : 'Inga priser den här gången. Loppet går vidare!',
+    }));
     const clear = () => {
       for (const tidy of [
         () => hud.countdown(''),
@@ -125,13 +132,13 @@ export const rescue = {
       this._boxes?.clear();
     };
     try {
-      await this.behindCurtain(this.nextSign(), clear);
+      await this.behindCurtain(party ? {} : this.nextSign(), clear);
     } catch (err) {
       console.error(err);
       this.curtain.drop();
       clear();
     }
-    hud.toast(skipped ? 'Minispelet hoppades över: inga priser' : 'Minispelet fick motorstopp. Inga priser, men loppet går vidare!', 3500);
+    if (!other) hud.toast(skipped ? `Minispelet hoppades över: ${none}` : `Minispelet fick motorstopp, så det blir ${none}. ${party ? 'Välj ett nytt!' : 'Loppet går vidare!'}`, 3500);
   },
 
   /** p's turn broke in the middle: wherever their car is, that is where it stays. */

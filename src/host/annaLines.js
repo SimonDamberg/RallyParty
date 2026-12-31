@@ -53,7 +53,6 @@ const LINES = {
   mgWin: ['{name} vinner! Grattis!', 'Seger för {name}!', 'Vilken körning, {name}!', '{name} tar hem det!'],
   mgTie: ['Delad seger! Grattis, {name}!'],
   gameOver: ['Där är målflaggan! Jag ska bara räkna pokalerna…', 'Loppet är slut! Räknar pokaler… bip bop.'],
-  rushOver: ['Där är målflaggan! Jag ska bara räkna mynten…', 'Slut på minispelen! Räknar mynt… bip bop.'],
   champion: [
     'Grattis, {name}! Mästare i RallyParty Grand Prix!',
     '{name} är mästare! Jag är så stolt. Pip.',
@@ -113,6 +112,25 @@ const LINES = {
     'Jag sparade loppet åt er. Mobiler, hitta tillbaka!',
     'Storskärmen blinkade till. Det gjorde inte jag. Ert lopp finns kvar.',
   ],
+  // --- the minigame party
+  arcadeStart: ['Välkomna till minispelsfesten! Peka på ett spel, så berättar jag mer.', 'Inga rundor, inga pokaler, bara minispel! Vilket börjar vi med?'],
+  arcadeStartDemo: ['Välkommen till minispelsfesten! Vad vill du börja med?', 'Inga rundor, inga pokaler, bara minispel! Vilket börjar vi med?'],
+  arcadeNext: [
+    'Vad blir det nu? Ni bestämmer!',
+    'Ett till? Jag är en robot. Jag orkar hela natten.',
+    'Kan ni inte enas? Tryck på Slumpa, så väljer jag.',
+    'Den som skriker högst får välja. Nej, förresten. Eller jo!',
+  ],
+  arcadeLead: ['{name} leder med {points} poäng. Gör något åt det!', 'Just nu leder {name}. Välj något som {name} är dålig på!'],
+  arcadeTied: ['{name} delar på ledningen. Så spännande!', '{name} ligger lika. Nästa minispel avgör!'],
+  arcadeEven: ['Alla har lika många poäng. Så kan vi ju inte ha det!'],
+  arcadeAll: ['Ni har spelat alla {n}! Då kör vi favoriterna igen.'],
+  arcadePicked: ['{name}! Bra val.', '{name} blir det!', '{name}! Det var det jag hoppades på.'],
+  arcadeAny: ['Jag väljer! Bip bop…', 'Okej, jag bestämmer. Räknar slumptal…', 'Ingen fuskar. Inte ens jag. Bip bop…'],
+  arcadeOver: ['Bra spelat, allihop! Jag ska bara räkna poängen…', 'Slut på minispelen! Räknar poäng… bip bop.'],
+  arcadeChampion: ['Grattis, {name}! Kvällens bästa på minispel!', '{name} är kvällens mästare! Jag är så stolt. Pip.'],
+  reportArcade: ['Kvällens rapport är klar. Spara den till gruppchatten!', 'Jag har skrivit en rapport om kvällen. Dela den med era vänner!'],
+  resumeOfferArcade: ['Oj! Vi var ju mitt i minispelen. Ska vi fortsätta?', 'Jag har sparat poängen åt er. Mobiler, hitta tillbaka!'],
   resumed: [
     'Var var vi? Just det: {name} skulle slå!',
     'Då kör vi igen! {name}, det är din tur.',

@@ -106,6 +106,8 @@ export const TROPHY_COST = 20;
 
 /** Coins awarded by finishing place in a minigame (index 0 = 1st place). */
 export const MINIGAME_PRIZES = [10, 6, 3, 1, 0, 0];
+/** The minigame party counts points instead (index 0 = 1st place): everybody gets some for playing. */
+export const ARCADE_POINTS = [10, 7, 5, 3, 2, 1];
 
 /** Race flags used by Marshal Says (phone buttons and the marshal's flags). */
 export const FLAGS = [
@@ -118,13 +120,13 @@ export const FLAGS = [
 
 // --- Game modes (picked in the lobby) ------------------------------------------------------
 
-/** `rounds` is the number of board rounds, or of minigames in a rush. */
+/** `rounds` is the number of board rounds. The minigame party (`rush`) has none: it goes on for as long as anybody wants. */
 export const MODES = [
   { id: 'quick', name: 'Snabblopp', rounds: 8 },
   { id: 'gp', name: 'Grand Prix', rounds: 12 },
   { id: 'long', name: 'Långlopp', rounds: 15 },
   { id: 'endurance', name: 'Maraton', rounds: 20 },
-  { id: 'rush', name: 'Minispelsfest', rounds: 8, rush: true, blurb: '8 minispel, ingen spelplan' },
+  { id: 'rush', name: 'Minispelsfest', rounds: 0, rush: true },
 ];
 
 /** The race the lobby opens on, and Anna's pick: about 25 minutes with two drivers, 40 with six. */
@@ -135,13 +137,13 @@ export function modeById(id) {
 }
 
 /**
- * Roughly how long a game takes, in minutes. Fitted to the board lab's pacing model
+ * Roughly how long a race takes, in minutes. Fitted to the board lab's pacing model
  * (tools/boardlab): about 1.5 minutes a round plus a quarter of a minute per driver, and
  * a few seconds more per driver for the pit-wall bets.
  */
 export function estimateMinutes(mode, drivers = 4) {
+  if (mode.rush) return 0; // (that is up to them)
   const n = Math.max(1, drivers);
-  if (mode.rush) return Math.round(mode.rounds * 1.25);
   return Math.round(0.5 + mode.rounds * (1.45 + 0.3 * n));
 }
 

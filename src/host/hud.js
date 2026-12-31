@@ -7,6 +7,7 @@ import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
 import { listed } from '../shared/svenska.js';
 import { mapMenu, markMap, wireMapMenu } from './mapMenu.js';
 import { grown } from './scale.js';
+import { medals } from '../shared/stamps.js';
 
 export function esc(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -43,6 +44,7 @@ function scoresOn(strip) {
   return scores;
 }
 
+const SAVE = 'Spara';
 const HOP = 420; // ms: a number in the standings hops when it changes
 const BUMP = 360; // ms: a score on a minigame's strip that changes jumps…
 const CALM = 700; // …unless it has been changing all along, as a speed or a distance does
@@ -148,7 +150,7 @@ export class Hud {
   }
 
   /** The race is on hold: a card over the frozen picture, with a button to carry on (and one to skip a minigame). */
-  pauseCard(on, { onResume, onSkip = null, hint = 'eller tryck på P', title = 'Loppet är pausat', text = 'Alla bilar, klockor och minispel står stilla, och mobilerna väntar.' } = {}) {
+  pauseCard(on, { onResume, onSkip = null, hint = 'eller tryck på P', title = 'Spelet är pausat', text = 'Alla bilar, klockor och minispel står stilla, och mobilerna väntar.' } = {}) {
     this.el.pause?.remove();
     this.el.pause = null;
     if (!on) return;
@@ -257,12 +259,12 @@ export class Hud {
     }, 260);
   }
 
-  /** The round counter; `twist` adds the final-lap ×2 chip (A6). */
-  setRound(round, total, twist = false) {
+  /** The round counter; `twist` adds the final-lap ×2 chip (A6). With no `total` it just counts on. */
+  setRound(round, total, twist = false, word = 'RUNDA') {
     this.el.round.hidden = !round;
     this.el.round.classList.toggle('twist', !!twist);
     this.el.round.innerHTML = round
-      ? `<span>RUNDA</span><b>${round}</b><small>/${total}</small>${twist ? '<em title="Slutspurt: bonusrutorna och det sista minispelet ger dubbelt">×2</em>' : ''}`
+      ? `<span>${word}</span><b>${round}</b>${total ? `<small>/${total}</small>` : ''}${twist ? '<em title="Slutspurt: bonusrutorna och det sista minispelet ger dubbelt">×2</em>' : ''}`
       : '';
   }
 
@@ -558,7 +560,7 @@ export class Hud {
           <button class="btn gold big start" disabled>Starta loppet</button>
         </div>
         <p class="hint mode-note"></p>
-        <p class="hint">Kör förbi pokalen ${icons.trophy} med ${TROPHY_COST} mynt för att köpa den. Flest pokaler efter sista rundan vinner.</p>
+        <p class="hint how-to-win"></p>
       </div>`,
       'lobby-panel',
     );
@@ -600,13 +602,18 @@ export class Hud {
       if (html !== this._modeHtml) sel.innerHTML = this._modeHtml = html;
       sel.value = mode;
       panel.querySelector('.mode-note').textContent = modeNote(modes, mode, players.filter((p) => p.connected).length);
+      const { rush } = modes.find((m) => m.id === mode) || {};
+      panel.querySelector('.start').textContent = rush ? 'Starta festen' : 'Starta loppet';
+      panel.querySelector('.how-to-win').innerHTML = rush
+        ? 'Ni väljer minispelen här på storskärmen, ett i taget. Varje placering ger poäng.'
+        : `Kör förbi pokalen ${icons.trophy} med ${TROPHY_COST} mynt för att köpa den. Flest pokaler efter sista rundan vinner.`;
     }
     markMap(panel, this.worlds, world, loading);
     if (loading) panel.querySelector('.start').disabled = true;
   }
 
-  minigameIntro(def, players, hint = 'Tryck på <b>Redo</b> på mobilen · <kbd>Mellanslag</kbd> här startar direkt', { practice = false } = {}) {
-    this.showPanel(
+  minigameIntro(def, players, hint = 'Tryck på <b>Redo</b> på mobilen · <kbd>Mellanslag</kbd> här startar direkt', { practice = false, onOther = null } = {}) {
+    const panel = this.showPanel(
       `
       <div class="mg-intro">
         <div class="kicker">Minispel${practice ? ' · <b class="practice-first">övningsvarv först</b>' : ''}</div>
@@ -618,9 +625,11 @@ export class Hud {
         <div class="mg-controls">${esc(def.controlsText)}</div>
         <div class="ready-list"></div>
         <p class="hint">${hint}</p>
+        ${onOther ? '<button class="mg-other">Välj ett annat</button>' : ''}
       </div>`,
       'mg-intro-panel',
     );
+    if (onOther) panel.querySelector('.mg-other').onclick = onOther;
     this._talkFor(def.howTo);
     this.updateReady(players);
   }
@@ -645,8 +654,8 @@ export class Hud {
     );
   }
 
-  /** Who came where, and the coins. On a wide screen it stands to the right, beside the winner. Returns the card. */
-  minigameResults(name, rows, quote = '') {
+  /** Who came where, and the coins (or so many of `unit`). On a wide screen it stands to the right, beside the winner. Returns the card. */
+  minigameResults(name, rows, quote = '', unit = '') {
     const card = this.showPanel(
       `
       <div class="results">
@@ -660,7 +669,7 @@ export class Hud {
             ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>
             <span class="rlabel">${esc(r.label || '')}</span>
-            <span class="prize">${r.prize ? '+' + r.prize + icons.coin : ''}</span>
+            <span class="prize">${r.prize ? '+' + r.prize + (unit ? `<small>${unit}</small>` : icons.coin) : ''}</span>
           </div>`,
           )
           .join('')}
@@ -679,12 +688,16 @@ export class Hud {
     return card;
   }
 
-  finalResults(rows, { onAgain, quote = '', report = null }) {
+  /** The final standings. `party`: of the minigame party, in points and medals; from there they can play some more. */
+  finalResults(rows, { onAgain, onMinigames, party = false, quote = '', report = null }) {
     const panel = this.showPanel(
       `
       <div class="results final">
         <div class="kicker">Slutresultat</div>
-        ${annaSays(quote)}
+        <div class="final-say">
+          ${annaSays(quote)}
+          ${report ? `<button class="btn ghost save-report">${SAVE}</button>` : ''}
+        </div>
         ${rows
           .map(
             (r) => `
@@ -692,29 +705,33 @@ export class Hud {
             <span class="place">${r.place + 1}</span>
             ${avatar(r.player, 64)}
             <span class="rname">${esc(r.player.name)}</span>
-            <span class="rlabel"><span class="trophy">${icons.trophy}${r.player.trophies}</span><span class="coin">${icons.coin}${r.player.coins}</span></span>
+            ${
+              party
+                ? `<span class="rlabel"><span class="medals">${medals(r.places)}</span></span><span class="points">${r.points}<small>p</small></span>`
+                : `<span class="rlabel"><span class="trophy">${icons.trophy}${r.player.trophies}</span><span class="coin">${icons.coin}${r.player.coins}</span></span>`
+            }
           </div>`,
           )
           .join('')}
         ${report ? reportHighlights(report) : ''}
         <div class="final-actions">
-          ${report ? `<button class="btn ghost big save-report">Spara lopprapporten</button>` : ''}
-          <button class="btn gold big again">Kör igen</button>
+          ${party ? '<button class="btn ghost big again">Till lobbyn</button><button class="btn gold big minigames">Fler minispel</button>' : '<button class="btn big minigames">Spela minispel</button><button class="btn gold big again">Kör igen</button>'}
         </div>
       </div>`,
       'results-panel final-panel',
     );
     panel.querySelector('.again').onclick = onAgain;
+    panel.querySelector('.minigames').onclick = onMinigames;
     const save = panel.querySelector('.save-report');
     if (save)
       save.onclick = async () => {
         save.disabled = true;
         save.textContent = 'Ritar…';
         const how = await raceReportFile(report).then(saveRaceReport).catch(() => 'failed');
-        save.textContent = { failed: 'Gick inte att spara', shared: 'Delad!', downloaded: 'Sparad!' }[how] || 'Spara lopprapporten';
+        save.textContent = { failed: 'Gick inte', shared: 'Delad!', downloaded: 'Sparad!' }[how] || SAVE;
         setTimeout(() => {
           save.disabled = false;
-          save.textContent = 'Spara lopprapporten';
+          save.textContent = SAVE;
         }, 2500);
       };
     this._talkFor(quote);
@@ -1014,7 +1031,7 @@ function modeNote(modes, mode, drivers) {
   const pick = modes.find((x) => x.pick);
   if (!m) return '';
   const who = drivers ? ` för ${drivers} förare` : '';
-  return `${m.name}: ${m.blurb}, ungefär ${m.minutes} minuter. ★ ${pick?.id === m.id ? `Annas val${who}` : `Anna rekommenderar ${pick?.name}${who}`}.`;
+  return `${m.name}: ${m.blurb}${m.minutes ? `, ungefär ${m.minutes} minuter` : ''}. ★ ${pick?.id === m.id ? `Annas val${who}` : `Anna rekommenderar ${pick?.name}${who}`}.`;
 }
 
 function reportHighlights(report) {
