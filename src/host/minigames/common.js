@@ -13,7 +13,8 @@ export function rankBy(entries, higherIsBetter = true) {
   let place = 0;
   return sorted.map((e, i) => {
     if (i > 0 && Math.abs(e.value - sorted[i - 1].value) > 1e-6) place = i;
-    return { id: e.id, place, label: tight(e.label || '') };
+    const label = tight(e.label || '');
+    return { id: e.id, place, label: label.charAt(0).toUpperCase() + label.slice(1) };
   });
 }
 
