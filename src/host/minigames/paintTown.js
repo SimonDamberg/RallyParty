@@ -7,6 +7,7 @@ import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 import { craftHooks } from '../world/model/craft.js';
 import { townShader } from '../world/nye/fields.js';
 import { lettering } from '../world/nye/pictures.js';
+import { num } from '../../shared/svenska.js';
 
 /**
  * Paint the Town: an architect's model of a perfectly white town, and everybody has a paint roller
@@ -404,13 +405,13 @@ function paintPlan(g, w, h) {
     lettering(g, text, 0, 0, 12 * u, size * u, 'rgba(96,88,84,0.62)', { font: 'Saira, sans-serif', weight: 600, style: 'italic' });
     g.restore();
   };
-  note('MAIN STREET (KEEP CLEAN)', -10.4, 0.6, 0.62);
-  note('MOOSE', 0, 1.5, 0.5);
-  note('NO PAINT HERE', 10.6, 0.7, 0.62);
-  note('nor here', 5.4, 8.6, 0.55);
-  note('white', -10.9, 8.4, 0.55, -0.05);
-  note('also white', -5.3, -8.7, 0.55, 0.04);
-  note('white', 10.8, -8.6, 0.55, -0.04);
+  note('STORGATAN (HÅLL REN)', -10.4, 0.6, 0.62);
+  note('ÄLG', 0, 1.5, 0.5);
+  note('INGEN FÄRG HÄR', 10.6, 0.7, 0.62);
+  note('inte här heller', 5.4, 8.6, 0.55);
+  note('vitt', -10.9, 8.4, 0.55, -0.05);
+  note('också vitt', -5.3, -8.7, 0.55, 0.04);
+  note('vitt', 10.8, -8.6, 0.55, -0.04);
   g.restore();
 }
 
@@ -419,7 +420,7 @@ function paintNews(g, w, h, head, sub) {
   g.fillStyle = '#d9d3c4';
   g.fillRect(0, 0, w, h);
   g.fillStyle = '#3a3634';
-  lettering(g, 'THE DAILY GRAVEL', w / 2, h * 0.07, w * 0.9, h * 0.085, '#3a3634', { font: 'Georgia, serif', weight: 700, style: 'normal' });
+  lettering(g, 'GRUSPOSTEN', w / 2, h * 0.07, w * 0.9, h * 0.085, '#3a3634', { font: 'Georgia, serif', weight: 700, style: 'normal' });
   g.fillRect(w * 0.05, h * 0.125, w * 0.9, 3);
   lettering(g, head, w / 2, h * 0.21, w * 0.9, h * 0.11, '#2c2826', { font: 'Georgia, serif', weight: 700, style: 'normal' });
   lettering(g, sub, w / 2, h * 0.3, w * 0.86, h * 0.045, '#4a4542', { font: 'Georgia, serif', weight: 400, style: 'italic' });
@@ -440,7 +441,7 @@ function buildTown(S, players) {
   K.summer();
   S.table(-1.35, 120);
   const [bx, bz] = [X + EDGING, Z + EDGING];
-  S.base([-bx, bx, -bz, bz], { felt: BLANK, kind: KIND.print, frame: 0.85, plate: 'A PERFECTLY WHITE TOWN' });
+  S.base([-bx, bx, -bz, bz], { felt: BLANK, kind: KIND.print, frame: 0.85, plate: 'EN ALLDELES VIT STAD' });
   // a low wall all the way round
   for (const s of [-1, 1]) {
     K.block(X * 2 + 0.7, 0.42, 0.3, EDGE, { z: s * (Z + 0.2), bevel: 0.06 });
@@ -452,8 +453,8 @@ function buildTown(S, players) {
     m.position.set(x, -1.3 + Math.abs(ry) * 0.05, z);
     m.rotation.y = ry;
   };
-  news(-20.5, -2.5, 0.16, 'TOWN STILL WHITE', 'Mayor delighted. “Not one spot,” says mayor');
-  news(20.5, -3.5, -0.12, 'MOOSE GETS STATUE', 'Moose “not bothered either way”');
+  news(-20.5, -2.5, 0.16, 'STAN ÄNNU VIT', 'Nöjd borgmästare: ”Inte en enda fläck”');
+  news(20.5, -3.5, -0.12, 'ÄLG BLIR STATY', 'Älgen: ”Det gör mig detsamma”');
   // the paint, in everybody's own colour
   const T = -1.3;
   players.forEach((q, i) => {
@@ -724,7 +725,7 @@ class PaintTheTown {
       if (top < 0 || top === h.owner || h.by[top] < h.size * 0.42 || h.by[top] < (h.by[h.owner] ?? 0) * 1.12 + 1) continue;
       const c = this.cars[top];
       if (this.cars[h.owner]) this.ctx.feel(this.cars[h.owner].p, '', 'tick');
-      this.ctx.feel(c.p, 'Your house!', 'good');
+      this.ctx.feel(c.p, 'Ditt hus!', 'good');
       h.owner = top;
       h.hop = 1;
       c.flips++;
@@ -741,8 +742,8 @@ class PaintTheTown {
     uLevel.value = h.pour;
     for (let k = 0; k < 10; k++) this.puffs.emit({ pos: { x: h.x + Math.sin(k * 2.4), y: 2.4, z: h.z + Math.cos(k * 2.4) }, vel: { x: Math.sin(k * 2.4) * 3, y: 3, z: Math.cos(k * 2.4) * 3 }, spread: 1.4, color: c.ink, size: 0.32, grow: 0.5, life: 0.6, gravity: 14 });
     if (h.r) {
-      this.pops.pop('MOOSE!', { x: h.x, y: 4.6, z: h.z }, '#ffe08a', 1.5);
-      this.news = `${esc(c.p.name)} has the moose! It counts double`;
+      this.pops.pop('ÄLGEN!', { x: h.x, y: 4.6, z: h.z }, '#ffe08a', 1.5);
+      this.news = `${esc(c.p.name)} har älgen! Den räknas dubbelt`;
       this.newsAt = this.time;
     }
   }
@@ -879,10 +880,10 @@ class PaintTheTown {
       if (o.kind === 'big') {
         c.wide = tune.wideTime;
         this.ctx.sfx.boost();
-        this.pops?.pop('BIG ROLLER!', { x: o.x, y: 3, z: o.z }, '#ffe08a', 1.3);
+        this.pops?.pop('JÄTTEROLLER!', { x: o.x, y: 3, z: o.z }, '#ffe08a', 1.3);
       } else this.burst(o, c);
       this.sendView(c);
-      this.ctx.feel(c.p, o.kind === 'big' ? 'Big roller!' : 'SPLAT!', 'great');
+      this.ctx.feel(c.p, o.kind === 'big' ? 'Jätteroller!' : 'SPLATT!', 'great');
     }
   }
   /** Paint everywhere, and over everybody near it. */
@@ -891,18 +892,18 @@ class PaintTheTown {
     this.splat(o.x, o.z, tune.splat, c.i);
     ctx.sfx.splat();
     this.shake?.kick(0.5);
-    this.pops?.pop(['SPLAT!', 'SPLOSH!', 'SPLODGE!'][Math.floor(Math.random() * 3)], { x: o.x, y: 3, z: o.z }, '#fffaf0', 1.7);
+    this.pops?.pop(['SPLATT!', 'PLASK!', 'KLAFS!'][Math.floor(Math.random() * 3)], { x: o.x, y: 3, z: o.z }, '#fffaf0', 1.7);
     for (const q of this.cars) {
       if (q === c || Math.hypot(q.x - o.x, q.z - o.z) > tune.splat + 1.4) continue;
       q.by = c.i;
       q.spoiled = tune.spoiled;
       q.buzz++;
       q.bad = true;
-      this.news = `${esc(q.p.name)} is painting for ${esc(c.p.name)}!`;
+      this.news = `${esc(q.p.name)} målar åt ${esc(c.p.name)}!`;
       this.newsAt = this.time;
-      this.pops?.pop('YUCK!', { x: q.x, y: 3.2, z: q.z }, '#ffb0a0', 1.1);
+      this.pops?.pop('BLÄ!', { x: q.x, y: 3.2, z: q.z }, '#ffb0a0', 1.1);
       this.sendView(q);
-      ctx.feel(q.p, 'Yuck!', 'bad');
+      ctx.feel(q.p, 'Blä!', 'bad');
     }
   }
 
@@ -914,7 +915,7 @@ class PaintTheTown {
       const pts = ROUTE.map(([x, z]) => new THREE.Vector3(x * side, 0, z));
       this.sweeper = { path: new THREE.CatmullRomCurve3(pts, false, 'centripetal'), d: 0, x: pts[0].x, z: pts[0].z, a: 0, along: 0 };
       this.sweeper.len = this.sweeper.path.getLength();
-      this.news = 'Oh no. Anna has found the street sweeper.';
+      this.news = 'Åh nej. Anna har hittat sopmaskinen.';
       this.newsAt = this.time;
       if (this.truck) this.truck.visible = true;
       for (const k of [0, 0.36, 0.72]) sfx.beep(k);
@@ -957,10 +958,10 @@ class PaintTheTown {
       c.buzz++;
       c.bad = true;
       sfx.splash();
-      this.pops?.pop('SQUEAKY CLEAN!', { x: c.x, y: 3, z: c.z }, '#cfe8f4', 1.15);
+      this.pops?.pop('SKINANDE REN!', { x: c.x, y: 3, z: c.z }, '#cfe8f4', 1.15);
       for (let k = 0; k < 12; k++) this.puffs?.emit({ pos: { x: c.x, y: 0.8, z: c.z }, vel: { x: Math.sin(k * 2.4) * 2, y: 2.4, z: Math.cos(k * 2.4) * 2 }, spread: 1.4, color: k % 2 ? '#ffffff' : '#cfe8f4', size: 0.5, grow: 1.4, life: 0.9 });
       this.sendView(c);
-      this.ctx.feel(c.p, 'Squeaky clean!', 'bad');
+      this.ctx.feel(c.p, 'Skinande ren!', 'bad');
     }
   }
 
@@ -968,12 +969,12 @@ class PaintTheTown {
 
   view(p) {
     const c = this.cars.find((x) => x.p === p);
-    let text = 'Paint the town! Over everybody else, too';
-    if (this.phase !== 'play') text = 'Rollers down!';
-    else if (c.clean > 0) text = 'Squeaky clean… your roller needs a moment';
-    else if (c.by !== c.i) text = `Yuck! You’re painting for ${this.cars[c.by].p.name}!`;
-    else if (c.wide > 0) text = 'Big roller! Go go go!';
-    return { screen: 'mg', controls: 'joystick', name: 'Paint the Town', text, buzz: c.buzz, bad: c.bad };
+    let text = 'Måla stan! Även över alla andra';
+    if (this.phase !== 'play') text = 'Ner med rollern!';
+    else if (c.clean > 0) text = 'Skinande ren… rollern behöver en stund';
+    else if (c.by !== c.i) text = `Blä! Du målar åt ${this.cars[c.by].p.name}!`;
+    else if (c.wide > 0) text = 'Jätteroller! Kör, kör, kör!';
+    return { screen: 'mg', controls: 'joystick', name: 'Måla stan', text, buzz: c.buzz, bad: c.bad };
   }
   sendView(c) {
     const v = this.view(c.p);
@@ -1070,12 +1071,12 @@ class PaintTheTown {
       const beat = Math.floor(this.time * 4);
       if (beat !== this.beat) {
         this.beat = beat;
-        this.strip = left < SECRET ? '<div class="mg-share secret"><b>Who has the most?</b></div>' : this.bar(this.cars.map((c) => c.shares));
+        this.strip = left < SECRET ? '<div class="mg-share secret"><b>Vem har mest?</b></div>' : this.bar(this.cars.map((c) => c.shares));
       }
       const news = this.news && this.time - this.newsAt < 2.6 ? `<div class="mg-news">${this.news}</div>` : '';
       return `<div class="mg-row"><div class="mg-timer small${left < SECRET ? ' last-call' : ''}">${Math.ceil(left)}</div>${this.strip}</div>${news}`;
     }
-    const w = this.winner && this.t > this.told ? `<div class="mg-big">${esc(this.winner.p.name)} painted the town!</div>` : '';
+    const w = this.winner && this.t > this.told ? `<div class="mg-big">${esc(this.winner.p.name)} målade stan!</div>` : '';
     return `<div class="mg-row">${this.bar(this.cars.map((c) => c.shown), true)}</div>${w}`;
   }
 
@@ -1130,7 +1131,7 @@ class PaintTheTown {
         if (!over) return;
         this.running = false;
         this.off();
-        const results = rankBy(this.cars.map((c) => ({ id: c.p.id, value: c.shares, label: `${(c.shares * 100).toFixed(1)}% of the town` })), true);
+        const results = rankBy(this.cars.map((c) => ({ id: c.p.id, value: c.shares, label: `${num(c.shares * 100, 1)} % av stan` })), true);
         this.off = this.ctx.sim ? null : engine.onUpdate((d, tt) => this.effects(d, tt));
         resolve(results);
       });
@@ -1214,9 +1215,9 @@ function bot(game, p, skill, rng) {
 export default {
   id: 'paint-the-town',
   ownEnd: true, // (says itself how it ended)
-  name: 'Paint the Town',
-  howTo: 'Your car tows a paint roller through a perfectly white town. Paint as much of it as you can, over everybody else’s colour too. Paint all around a house and the house is yours. Paint balloons go off in your colour, and anyone standing close paints for you for a while.',
-  controlsText: 'Steer',
+  name: 'Måla stan',
+  howTo: 'Bilen drar en målarroller genom en alldeles vit stad. Måla så mycket du kan, även över de andras färg. Målar du hela vägen runt ett hus blir huset ditt. Färgballongerna smäller i din färg, och den som står nära målar åt dig en stund.',
+  controlsText: 'Styr',
   practice: 16,
   create: (ctx) => new PaintTheTown(ctx),
   bot,

@@ -8,6 +8,7 @@ import { annaSvg } from '../shared/annaSvg.js';
 import { esc, avatar } from './hud.js';
 import { music } from './music.js';
 import { grown } from './scale.js';
+import { count } from '../shared/svenska.js';
 
 const KEY = 'rallyparty-race';
 const VERSION = 1;
@@ -122,7 +123,7 @@ export const resumeRules = {
       connected: s.bot,
       bot: s.bot || undefined,
       skill: s.skill ?? 0.5,
-      view: s.bot ? null : { screen: 'wait', title: 'Welcome back!', text: 'The race picks up where it left off in a moment.' },
+      view: s.bot ? null : { screen: 'wait', title: 'Välkommen tillbaka!', text: 'Loppet fortsätter strax där ni slutade.' },
       pending: null,
     }));
     for (const p of this.players) this.makeMesh(p);
@@ -144,9 +145,9 @@ export const resumeRules = {
    * back, or when the big screen says so; or it is dropped for a new race.
    */
   offerResume(snap) {
+    this.phase = 'resume';
     this.restoreRace(snap);
     this.resumeSnap = snap;
-    this.phase = 'resume';
     this.board.overview();
     this.board.orbit = 0.15;
     this.hud.setRound(0);
@@ -154,20 +155,20 @@ export const resumeRules = {
     this.placeAnna('lobby');
     this.board.world.onRound?.(Math.min(snap.round, snap.settings.rounds), snap.settings.rounds);
     const world = WORLDS.find((w) => w.id === snap.world)?.name || '';
-    const where = snap.round > snap.settings.rounds ? 'Only the podium was left' : `Round ${snap.round} of ${snap.settings.rounds}`;
+    const where = snap.round > snap.settings.rounds ? 'Bara prisutdelningen var kvar' : `Runda ${snap.round} av ${snap.settings.rounds}`;
     const panel = this.hud.showPanel(
       `
       <div class="resume">
         <div class="anna-says-fig">${annaSvg({ pose: 'wave', width: grown(120), talking: true })}</div>
         <div class="resume-main">
-          <div class="kicker">Unfinished race</div>
-          <h2>Back on track?</h2>
-          <p class="resume-where">${esc(where)}${world ? ` · ${esc(world)}` : ''} · saved ${esc(ago(snap.at))}</p>
+          <div class="kicker">Oavslutat lopp</div>
+          <h2>Ska vi köra vidare?</h2>
+          <p class="resume-where">${esc(where)}${world ? ` · ${esc(world)}` : ''} · sparat ${esc(ago(snap.at))}</p>
           <div class="resume-drivers"></div>
-          <p class="hint resume-join">Phones find their way back by themselves. Lost one? Join room <b>${esc(this.code)}</b> with the same name.</p>
+          <p class="hint resume-join">Mobilerna hittar tillbaka av sig själva. Saknas någon? Gå med i rum <b>${esc(this.code)}</b> med samma namn.</p>
           <div class="resume-actions">
-            <button class="btn gold big resume-go">Carry on racing</button>
-            <button class="btn ghost resume-new">New race</button>
+            <button class="btn gold big resume-go">Fortsätt loppet</button>
+            <button class="btn ghost resume-new">Nytt lopp</button>
           </div>
           <p class="hint resume-status"></p>
         </div>
@@ -191,7 +192,7 @@ export const resumeRules = {
     list.innerHTML = this.players
       .map(
         (p) =>
-          `<div class="rd ${p.connected ? 'ok' : ''}" style="--c:${p.color}">${avatar(p, 54)}<span>${esc(p.name)}</span><b>${p.bot ? 'BOT' : p.connected ? 'BACK' : '…'}</b></div>`,
+          `<div class="rd ${p.connected ? 'ok' : ''}" style="--c:${p.color}">${avatar(p, 54)}<span>${esc(p.name)}</span><b>${p.bot ? 'BOT' : p.connected ? 'TILLBAKA' : '…'}</b></div>`,
       )
       .join('');
     const back = humans.filter((p) => p.connected).length;
@@ -205,12 +206,12 @@ export const resumeRules = {
         if (this.phase !== 'resume') return clearInterval(this._resumeTick);
         if (this.paused) return;
         if (left <= 0) return this.carryOn();
-        status.textContent = `Everyone is back. Carrying on in ${left}…`;
+        status.textContent = `Alla är tillbaka. Fortsätter om ${left}…`;
         left--;
       };
       tick();
       this._resumeTick = setInterval(tick, 1000);
-    } else status.textContent = back ? `Waiting for ${humans.length - back} more · or carry on without them (they can rejoin any time)` : 'Waiting for the phones…';
+    } else status.textContent = back ? `Väntar på ${humans.length - back} till · eller fortsätt utan dem (de kan gå med igen när som helst)` : 'Väntar på mobilerna…';
     for (const p of this.players) if (p.connected && !p.bot) this.sendView(p, p.view);
   },
 
@@ -242,11 +243,11 @@ export const resumeRules = {
   },
 };
 
-/** "just now", "5 minutes ago", "2 hours ago". */
+/** "nyss", "för 5 minuter sedan", "för 2 timmar sedan". */
 function ago(at) {
   const min = Math.round((Date.now() - at) / 60000);
-  if (min < 1) return 'just now';
-  if (min < 60) return `${min} minute${min === 1 ? '' : 's'} ago`;
+  if (min < 1) return 'nyss';
+  if (min < 60) return `för ${count(min, 'minut', 'minuter')} sedan`;
   const h = Math.round(min / 60);
-  return `${h} hour${h === 1 ? '' : 's'} ago`;
+  return `för ${count(h, 'timme', 'timmar')} sedan`;
 }

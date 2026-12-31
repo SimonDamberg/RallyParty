@@ -97,10 +97,11 @@ export async function startLooks(app, params) {
     // Anna stands where she does in the game: behind the grid, or just past the start lights
     const n = b.nodes[0];
     const spot = (a, o) => n.pos.clone().addScaledVector(n.dir, a).addScaledVector(b._startOutward(), o).setY(0);
-    const [at, cam] = v.id === 'start' ? [spot(5.5, 5), spot(-7.8, 2.5)] : [spot(-7, -5.2), spot(7.5, 3.8)];
+    const own = v.id !== 'start' && v.id !== 'map' && b.world.lobby?.anna;
+    const [at, cam] = own ? [own.at, own.face].map(([x, z]) => new THREE.Vector3(x, 0, z)) : v.id === 'start' ? [spot(5.5, 5), spot(-7.8, 2.5)] : [spot(-7, -5.2), spot(7.5, 3.8)];
     place(anna, at, Math.atan2(cam.x - at.x, cam.z - at.z));
     cars.forEach((m, i) => {
-      const { pos, yaw } = b.slot(b.startNode, i, cars.length);
+      const { pos, yaw } = own ? b.lobbySlot(i, cars.length) : b.slot(b.startNode, i, cars.length);
       place(m, pos, yaw);
       m.userData.state.moving = 0;
     });

@@ -4,15 +4,17 @@
 import { MAX_PLAYERS, START_COINS, sanitizeCar, sameName } from '../shared/constants.js';
 import { freshStats } from './raceStats.js';
 import { sfx } from './sfx.js';
+import { listed } from '../shared/svenska.js';
 
 export const lateRules = {
   /** Someone new, while the race is on: they wait in the garage (or hear why they can't). */
   joinLate(ch, msg, asked) {
     // (one whose phone was away when the race started, or dropped out while it was waiting)
-    let p = this.late.find((x) => x.id === msg.pid && (!x.connected || x.asked === asked));
+    let p = this.late.find((x) => (x.id === msg.pid && (!x.connected || x.asked === asked)) || (msg.key && x.key === msg.key));
     if (p) {
       this.letGo(p.ch, ch);
       p.ch = ch;
+      p.key = msg.key;
       p.connected = true;
     } else {
       // (the same driver in another browser: the first page is gone)
@@ -24,14 +26,14 @@ export const lateRules = {
       if (full()) this.late = this.late.filter((x) => x.connected);
       if (this.demo || full()) {
         const free = this.players.find((x) => !x.bot && !x.connected);
-        const swap = free ? ` To take over for ${free.asked || free.name}, join with that name.` : '';
-        ch.send({ t: 'reject', reason: this.demo ? 'This race is taken.' : `The race is full: ${MAX_PLAYERS} drivers.${swap}` });
+        const swap = free ? ` Vill du ta över efter ${free.asked || free.name}? Gå med under det namnet.` : '';
+        ch.send({ t: 'reject', reason: this.demo ? 'Loppet är upptaget.' : `Loppet är fullt: ${MAX_PLAYERS} förare.${swap}` });
         return setTimeout(() => ch.close(), 500);
       }
       p = this.newDriver(ch, { ...msg, car: msg.car || gone?.car }, asked);
       this.late.push(p);
       sfx.join();
-      this.hud.toast(`${esc(p.name)} joins ${this.lateFor === 'round' ? 'at the next round' : 'the next race'}!`, 3500);
+      this.hud.toast(`${esc(p.name)} är med ${this.lateFor === 'round' ? 'från nästa runda' : 'i nästa lopp'}!`, 3500);
     }
     ch.send({ t: 'welcome', pid: p.id, code: this.code });
     this.sendLate();
@@ -81,10 +83,10 @@ export const lateRules = {
     }
     this.arrangeOnNode(board.startNode, true);
     this.refreshPlayers(null);
-    this.sendAll((p) => ({ screen: 'wait', title: come.includes(p) ? 'You’re in the race!' : 'New on the grid!', text: come.includes(p) ? `You start with ${coins} coins. Eyes on the big screen!` : `${names(come)} joined the race.`, color: p.color }));
+    this.sendAll((p) => ({ screen: 'wait', title: come.includes(p) ? 'Du är med i loppet!' : come.length > 1 ? 'Nya rivaler!' : 'En ny rival!', text: come.includes(p) ? `Du börjar med ${coins} mynt. Titta på storskärmen!` : `${names(come)} är med i loppet.`, color: p.color }));
     this.sendLate();
     this.film(come[0], 'close');
-    hud.banner(come.length > 1 ? 'New drivers!' : 'A new driver!', `${names(come)} ${come.length > 1 ? 'join' : 'joins'} the race`);
+    hud.banner(come.length > 1 ? 'Nya förare!' : 'En ny förare!', `${names(come)} är med i loppet`);
     sfx.rev();
     for (const p of come) p.mesh.userData.cheer(1.6);
     await engine.wait(2);
@@ -94,5 +96,5 @@ export const lateRules = {
   },
 };
 
-const names = (list) => list.map((p) => p.name).join(' & ');
+const names = (list) => listed(list.map((p) => p.name));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

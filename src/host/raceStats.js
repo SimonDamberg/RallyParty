@@ -2,7 +2,7 @@
 // Mixed into HostGame (see game.js), so `this` is the game.
 import { AWARDS } from '../shared/constants.js';
 import { WORLDS } from './world/worlds/index.js';
-import { ordinal } from './hud.js';
+import { nth, count } from '../shared/svenska.js';
 
 export function freshStats() {
   return {
@@ -93,31 +93,31 @@ export const raceStats = {
     }
     highlights.push(
       comeback
-        ? { title: 'Biggest comeback', who: comeback.p, text: `${comeback.p.name} climbed from ${ordinal(comeback.from + 1)} to ${ordinal(final.get(comeback.p.id) + 1)}` }
-        : { title: 'Lights to flag', who: rows[0].player, text: `${rows[0].player.name} never let go of the lead` },
+        ? { title: 'Största upphämtningen', who: comeback.p, text: `${comeback.p.name} tog sig från ${nth(comeback.from + 1)} till ${nth(final.get(comeback.p.id) + 1)} plats` }
+        : { title: 'Från start till mål', who: rows[0].player, text: `${rows[0].player.name} släppte aldrig ledningen` },
     );
     // Best minigame streak
     const st = (p, k) => p.stats?.[k] || 0;
     const ace = [...this.players].sort((a, b) => st(b, 'bestStreak') - st(a, 'bestStreak') || st(b, 'mgWins') - st(a, 'mgWins') || st(b, 'mgCoins') - st(a, 'mgCoins'))[0];
-    if (st(ace, 'bestStreak') > 1) highlights.push({ title: 'Best minigame streak', who: ace, text: `${ace.name} won ${ace.stats.bestStreak} minigames in a row` });
-    else if (st(ace, 'mgWins')) highlights.push({ title: 'Most minigame wins', who: ace, text: `${ace.name} won ${ace.stats.mgWins} minigame${ace.stats.mgWins === 1 ? '' : 's'}` });
+    if (st(ace, 'bestStreak') > 1) highlights.push({ title: 'Längsta segersviten', who: ace, text: `${ace.name} vann ${ace.stats.bestStreak} minispel i rad` });
+    else if (st(ace, 'mgWins')) highlights.push({ title: 'Flest vunna minispel', who: ace, text: `${ace.name} vann ${ace.stats.mgWins} minispel` });
     // Unluckiest moment: the biggest single coin loss
     const unlucky = this.players.filter((p) => p.stats?.worstLoss).sort((a, b) => b.stats.worstLoss.coins - a.stats.worstLoss.coins)[0];
     if (unlucky) {
       const w = unlucky.stats.worstLoss;
-      highlights.push({ title: 'Unluckiest moment', who: unlucky, text: `${unlucky.name} lost ${w.coins} coins to ${w.what}${w.round ? ` in round ${w.round}` : ''}` });
+      highlights.push({ title: 'Värsta oturen', who: unlucky, text: `${unlucky.name} förlorade ${w.coins} mynt på ${w.what}${w.round ? ` i runda ${w.round}` : ''}` });
     }
     // High roller: the best (or worst) gambler on the pit wall; else the best guesser
     const roller = [...this.players].sort((a, b) => Math.abs(st(b, 'betNet')) - Math.abs(st(a, 'betNet')))[0];
     const oracle = [...this.players].sort((a, b) => st(b, 'predictions') - st(a, 'predictions'))[0];
     if (highlights.length < 3 && Math.abs(st(roller, 'betNet')) >= 10) {
       const n = roller.stats.betNet;
-      highlights.push({ title: n > 0 ? 'High roller' : 'Feeding the pot', who: roller, text: `${roller.name} ${n > 0 ? 'won' : 'lost'} ${Math.abs(n)} coins betting on the pit wall` });
+      highlights.push({ title: n > 0 ? 'Storspelaren' : 'Pottens bästa vän', who: roller, text: `${roller.name} ${n > 0 ? 'vann' : 'förlorade'} ${Math.abs(n)} mynt på vadslagningen` });
     } else if (highlights.length < 3 && st(oracle, 'predictions'))
-      highlights.push({ title: 'Pit-wall oracle', who: oracle, text: `${oracle.name} called ${oracle.stats.predictions} thing${oracle.stats.predictions === 1 ? '' : 's'} right on the pit wall` });
+      highlights.push({ title: 'Oraklet', who: oracle, text: `${oracle.name} tippade rätt ${count(oracle.stats.predictions, 'gång', 'gånger')}` });
     const world = WORLDS.find((w) => w.id === this.settings.world);
     return {
-      date: new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }),
+      date: new Date().toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }),
       title: this.mode.name,
       world: world?.name || '',
       rounds: this.settings.rounds,

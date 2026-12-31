@@ -4,6 +4,7 @@
 import { carSvg, icons } from './carSvg.js';
 import { annaSvg } from './annaSvg.js';
 import { palette } from './palette.js';
+import { count, listed } from './svenska.js';
 
 const W = 1080;
 const H = 1350;
@@ -96,7 +97,7 @@ export async function drawRaceReport(report) {
   g.fillText('PARTY', 96 + rw, 132);
   g.fillStyle = palette.carbon[200];
   g.font = `600 30px ${FONT}`;
-  const sub = [report.title, report.world, report.rush ? `${report.rounds} minigames` : `${report.rounds} rounds`].filter(Boolean).join(' · ');
+  const sub = [report.title, report.world, report.rush ? `${report.rounds} minispel` : count(report.rounds, 'runda', 'rundor')].filter(Boolean).join(' · ');
   fitText(g, sub, 64, 186, 720, 30, 600);
   g.fillStyle = palette.carbon[300];
   g.font = `500 24px ${FONT}`;
@@ -107,7 +108,7 @@ export async function drawRaceReport(report) {
   let y = 290;
   g.fillStyle = palette.gold[400];
   g.font = `800 26px ${FONT}`;
-  g.fillText('RACE REPORT · FINAL CLASSIFICATION', 64, y);
+  g.fillText('LOPPRAPPORT · SLUTRESULTAT', 64, y);
   y += 24;
   // Shorter rows for big groups, so the highlights and the awards still fit below.
   const rowH = rows.length > 5 ? 82 : rows.length > 4 ? 92 : 108;
@@ -149,8 +150,8 @@ export async function drawRaceReport(report) {
   const bits = [...report.highlights];
   if (report.awards.length)
     bits.push({
-      title: "Anna's awards",
-      text: report.awards.map((a) => `${a.name}: ${a.winners.length ? a.winners.join(' & ') : 'nobody'}`).join(' · '),
+      title: 'Annas utmärkelser',
+      text: report.awards.map((a) => `${a.name}: ${a.winners.length ? listed(a.winners) : 'ingen'}`).join(' · '),
       color: palette.gold[400],
     });
   const room = H - 112 - y;
@@ -179,7 +180,7 @@ export async function drawRaceReport(report) {
   g.fillStyle = palette.carbon[300];
   g.font = `600 22px ${FONT}`;
   g.textAlign = 'right';
-  g.fillText(`Race director: Boten Anna · ${location.host}`, W - 64, H - 78);
+  g.fillText(`Tävlingsledare: Boten Anna · ${location.host}`, W - 64, H - 78);
   g.textAlign = 'left';
   return c;
 }
@@ -199,7 +200,7 @@ export async function raceReportFile(report) {
 export async function saveRaceReport(file) {
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'RallyParty race report' });
+      await navigator.share({ files: [file], title: 'RallyParty: lopprapporten' });
       return 'shared';
     } catch (e) {
       if (e?.name === 'AbortError') return 'cancelled';

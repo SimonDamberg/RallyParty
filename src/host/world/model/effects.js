@@ -178,8 +178,9 @@ export function makePops(scene) {
       const words = text.split(' ');
       let lines = [text];
       if (words.length > 1 && wide(text) > 460) {
-        const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]);
-        lines = cuts.sort((x, y) => Math.max(...x.map(wide)) - Math.max(...y.map(wide)))[0];
+        // (but never leave one small word, like "I", on a line of its own)
+        const cuts = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).filter((c) => c.every((t) => t.length > 2));
+        lines = cuts.sort((x, y) => Math.max(...x.map(wide)) - Math.max(...y.map(wide)))[0] || lines;
       }
       const w = Math.max(170, Math.max(...lines.map(wide)) / 1.12);
       c.width = Math.ceil(w + 26);

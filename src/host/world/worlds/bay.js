@@ -19,7 +19,7 @@ export default class BayWorld extends ClayWorld {
     standTrim: '#2fb3a8',
   };
 
-  ads = ['RALLYPARTY', 'BAY GP', 'GRAND PRIX', 'SURF & TURF', 'LIGHTS OUT', 'ICE CREAM', 'PIT STOP', 'FASTEST LAP'];
+  ads = ['RALLYPARTY', 'BUKTENS GP', 'GRAND PRIX', 'SALTA BAD', 'GASEN I BOTTEN', 'MJUKGLASS', 'DEPÅSTOPP', 'SNABBASTE VARV'];
 
   populate(ctx) {
     const { R, T, island: I } = ctx;

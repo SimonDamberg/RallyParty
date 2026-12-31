@@ -7,6 +7,7 @@ import { carSvg, icons } from '../shared/carSvg.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
 import { device, tab } from '../shared/store.js';
+import { count } from '../shared/svenska.js';
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -44,13 +45,13 @@ function savePlayed(id) {
 function whyNot(error, code) {
   switch (error) {
     case 'no-room':
-      return `Couldn't find room ${code}. Check the code on the big screen.`;
+      return `Hittar inte rum ${code}. Kolla koden på storskärmen.`;
     case 'no-route':
-      return `Room ${code} is there, but this phone can't reach it. Put the phone on the same Wi-Fi as the big screen, and try again.`;
+      return `Rum ${code} finns, men mobilen når inte fram. Anslut mobilen till samma wifi som storskärmen och försök igen.`;
     case 'browser-incompatible':
-      return "This browser can't join the race. Open the link in Safari or Chrome.";
+      return 'Webbläsaren klarar inte loppet. Öppna länken i Safari eller Chrome.';
     default:
-      return "Couldn't get through. Check this phone's internet connection, and try again.";
+      return 'Det gick inte att ansluta. Kolla att mobilen har internet och försök igen.';
   }
 }
 
@@ -62,13 +63,13 @@ const annaSays = (text, { pose = null, width = 64 } = {}) =>
   </div>`;
 
 const GARAGE_TABS = [
-  { id: 'type', name: 'Vehicle' },
-  { id: 'paint', name: 'Paint' },
-  { id: 'accent', name: 'Accent' },
-  { id: 'livery', name: 'Livery' },
-  { id: 'number', name: 'Number' },
-  { id: 'tyre', name: 'Tyres' },
-  { id: 'helmet', name: 'Helmet' },
+  { id: 'type', name: 'Fordon' },
+  { id: 'paint', name: 'Lack' },
+  { id: 'accent', name: 'Detaljer' },
+  { id: 'livery', name: 'Mönster' },
+  { id: 'number', name: 'Nummer' },
+  { id: 'tyre', name: 'Däck' },
+  { id: 'helmet', name: 'Hjälm' },
 ];
 
 const vibrate = (p) => navigator.vibrate?.(p);
@@ -103,6 +104,7 @@ export class Controller {
     this.view = null;
     this.viewKey = '';
     this.name = device.get('rallyparty-name') || '';
+    this.key = Math.random().toString(36).slice(2, 12); // this page: whoever joins again before they had an answer is no second driver
     this.draft = null; // car being edited in the garage
     this.savedCar = loadCar(); // the car this phone built last time: it comes along to the next race
     this.pendingUntil = 0;
@@ -154,7 +156,7 @@ export class Controller {
     for (const e of ['pointerup', 'touchend', 'click']) addEventListener(e, arm, true);
     addEventListener('popstate', () => {
       if (!this.joined || history.state?.racing) return;
-      this.setStatus('Go back once more to leave the race');
+      this.setStatus('Backa en gång till för att lämna loppet');
       clearTimeout(this.backTimer);
       this.backTimer = setTimeout(() => {
         if (this.ch) this.setStatus('');
@@ -217,15 +219,15 @@ export class Controller {
     this.main.innerHTML = `
       <form class="join-form">
         <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
-        ${error ? `<div class="error">${esc(error)}</div>` : annaSays("Hej! I'm Boten Anna, your race director. Type the room code from the big screen.", { pose: 'wave', width: 84 })}
-        <label>Room code
+        ${error ? `<div class="error">${esc(error)}</div>` : annaSays('Hej! Jag är Boten Anna, er tävlingsledare. Skriv in rumskoden från storskärmen.', { pose: 'wave', width: 84 })}
+        <label>Rumskod
           <input name="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters"
             placeholder="ABCD" value="${esc(this.code)}" required>
         </label>
-        <label>Your name
-          <input name="name" maxlength="12" autocomplete="nickname" placeholder="Name" value="${esc(this.name)}" required>
+        <label>Ditt namn
+          <input name="name" maxlength="12" autocomplete="nickname" placeholder="Namn" value="${esc(this.name)}" required>
         </label>
-        <button class="btn gold big" type="submit">Join the grid</button>
+        <button class="btn gold big" type="submit">Gå med i loppet</button>
       </form>`;
     const form = this.main.querySelector('form');
     const codeInput = form.code;
@@ -249,10 +251,10 @@ export class Controller {
   async connect() {
     if (this.connecting || (this.ch && !this.ch.closed)) return;
     this.connecting = true;
-    this.setStatus(this.me ? 'Reconnecting…' : 'Connecting…');
+    this.setStatus(this.me ? 'Ansluter igen…' : 'Ansluter…');
     if (!this.me) {
       this.forgetView();
-      this.main.innerHTML = `<div class="screen center"><div class="spinner"></div><p>Connecting to room ${esc(this.code)}…</p></div>`;
+      this.main.innerHTML = `<div class="screen center"><div class="spinner"></div><p>Ansluter till rum ${esc(this.code)}…</p></div>`;
     }
     let attempts = 0;
     const since = Date.now();
@@ -260,13 +262,13 @@ export class Controller {
       try {
         const ch = await joinRoom(this.code);
         this.ch = ch;
-        ch.on('data', (m) => this.onMessage(m));
+        ch.on('data', (m) => this.ch === ch && this.onMessage(m));
         ch.on('close', () => {
           if (this.ch !== ch) return;
           this.ch = null;
           if (this.joined) setTimeout(() => this.connect(), 500);
         });
-        ch.send({ t: 'join', name: this.name, pid: this.loadPid(), car: this.draft || this.savedCar, played: loadPlayed() });
+        ch.send({ t: 'join', name: this.name, pid: this.loadPid(), key: this.key, car: this.draft || this.savedCar, played: loadPlayed() });
         this.setStatus('');
         break;
       } catch (e) {
@@ -278,10 +280,10 @@ export class Controller {
           this.joined = false;
           this.me = null;
           this.setStatus('');
-          this.showJoinForm(wasIn ? `Lost the big screen. Is room ${this.code} still open? Join again, or type the new code.` : whyNot(e.message, this.code));
+          this.showJoinForm(wasIn ? `Tappade kontakten med storskärmen. Är rum ${this.code} fortfarande öppet? Gå med igen, eller skriv in den nya koden.` : whyNot(e.message, this.code));
           break;
         }
-        this.setStatus('Reconnecting…');
+        this.setStatus('Ansluter igen…');
         await new Promise((r) => setTimeout(r, 1500));
       }
     }
@@ -342,8 +344,8 @@ export class Controller {
     this.head.hidden = true;
     this.main.innerHTML = `
       <div class="screen center">
-        ${annaSays('Your car is out on the track with another page. It cannot be in two places. I checked.', { pose: 'shrug', width: 84 })}
-        <button class="btn gold big drive-here">Drive it from here</button>
+        ${annaSays('Din bil är redan ute på banan i en annan flik. Den kan inte vara på två ställen. Jag har kollat.', { pose: 'shrug', width: 84 })}
+        <button class="btn gold big drive-here">Kör den härifrån</button>
       </div>`;
     this.main.querySelector('.drive-here').onclick = () => this.driveHere();
   }
@@ -370,9 +372,9 @@ export class Controller {
         <div class="pause-card">
           <div class="pause-fig">${annaSvg({ pose: 'wave', width: 92 })}</div>
           <div class="pause-text">
-            <div class="kicker">Red flag</div>
-            <h2>Race paused</h2>
-            <p>${this.demo ? 'Tap the play button on the big screen to carry on.' : 'Hang tight: the race carries on from the big screen.'}</p>
+            <div class="kicker">Röd flagg</div>
+            <h2>Loppet är pausat</h2>
+            <p>${this.demo ? 'Tryck på playknappen för att fortsätta.' : 'Vänta lite: loppet startas igen från storskärmen.'}</p>
           </div>
         </div>`;
       this.root.querySelector('.pad').append(el);
@@ -442,7 +444,7 @@ export class Controller {
       // Never get stuck on a stale screen: forget the key so the next copy of this view retries.
       console.error('Failed to render', view.screen, e);
       this.viewKey = '';
-      this.main.innerHTML = `<div class="screen center"><h2>${esc(view.title || 'Watch the big screen')}</h2></div>`;
+      this.main.innerHTML = `<div class="screen center"><h2>${esc(view.title || 'Titta på storskärmen')}</h2></div>`;
     }
   }
 
@@ -468,10 +470,10 @@ export class Controller {
     const nav = this.main.querySelector('.garage-tabs');
     if (!nav || !this.draft) return;
     const veh = vehicleOf(this.draft);
-    const race = this.view?.demo && this.view.vip ? [{ id: 'race', name: 'Race' }] : [];
+    const race = this.view?.demo && this.view.vip ? [{ id: 'race', name: 'Lopp' }] : [];
     const tabs = [...race, ...GARAGE_TABS].filter((t) => t.id === 'type' || t.id === 'race' || veh.tabs.includes(t.id)).map((t) => ({
       ...t,
-      name: t.id === 'accent' ? veh.accent : t.id === 'paint' && (veh.id === 'bike' || veh.id === 'scooter') ? 'Frame' : t.name,
+      name: t.id === 'accent' ? veh.accent : t.id === 'paint' && (veh.id === 'bike' || veh.id === 'scooter') ? 'Ram' : t.name,
     }));
     if (!tabs.some((t) => t.id === this.garageTab)) this.garageTab = 'paint';
     const key = tabs.map((t) => t.id + t.name).join() + this.garageTab;
@@ -499,8 +501,8 @@ export class Controller {
       // Demo: the race settings live in the Race tab, so the footer is just the start button.
       const { bots, level, levels } = v.demo;
       foot.innerHTML = `<div class="vip-row demo-start">
-          <button class="race-chip" type="button">${bots} bot${bots === 1 ? '' : 's'} · ${esc(levels.find((l) => l.id === level)?.name || '')}</button>
-          <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Start race</button>
+          <button class="race-chip" type="button">${count(bots, 'bot', 'botar')} · ${esc(levels.find((l) => l.id === level)?.name || '')}</button>
+          <button class="btn gold start-btn" ${v.loading ? 'disabled' : ''}>Starta loppet</button>
         </div>`;
       foot.querySelector('.race-chip').onclick = () => {
         this.garageTab = 'race';
@@ -515,11 +517,11 @@ export class Controller {
     }
     if (v.late) {
       // The race is on already: they join it when the next round starts (or the next race).
-      foot.innerHTML = `<p class="late-note"><b>You're in!</b> Build your car: you join at the start of the next ${v.late === 'race' ? 'race' : 'round'}.</p>`;
+      foot.innerHTML = `<p class="late-note"><b>Du är med!</b> Bygg din bil så länge. Du kör från nästa ${v.late === 'race' ? 'lopp' : 'runda'}.</p>`;
       return;
     }
     // The big screen picks the world and the race and starts it: the phones just get ready.
-    foot.innerHTML = `<p class="muted small">You're on the grid · ${n} driver${n === 1 ? '' : 's'}<br>The race starts from the big screen</p>`;
+    foot.innerHTML = `<p class="muted small">Du är på plats · ${n} förare<br>Loppet startas från storskärmen</p>`;
   }
 
   renderGaragePreview() {
@@ -559,14 +561,13 @@ export class Controller {
     }
     if (tab === 'paint') {
       body.innerHTML = swatches(CAR_COLORS, 'primary', (c) => taken.includes(c.hex.toUpperCase())) +
-        `<p class="hint">Each driver needs their own paint. Crossed-out colours are taken.</p>`;
+        `<p class="hint">Alla kör i sin egen färg. Överkryssade färger är upptagna.</p>`;
     } else if (tab === 'accent') {
       body.innerHTML = swatches(ACCENT_COLORS, 'accent');
     } else if (tab === 'helmet') {
       body.innerHTML = swatches(ACCENT_COLORS, 'helmet');
     } else if (tab === 'livery') {
-      const names = { split: veh.id === 'van' ? 'Two-tone' : null };
-      body.innerHTML = `<div class="option-list">${LIVERIES.filter((l) => veh.liveries.includes(l.id)).map((l) => ({ ...l, name: names[l.id] || l.name })).map(
+      body.innerHTML = `<div class="option-list">${LIVERIES.filter((l) => veh.liveries.includes(l.id)).map(
         (l) => `<button class="option ${car.livery === l.id ? 'on' : ''}" data-v="${l.id}">${carSvg({ ...car, livery: l.id }, { width: 120, number: false })}${esc(l.name)}</button>`,
       ).join('')}</div>`;
     } else if (tab === 'tyre') {
@@ -576,9 +577,9 @@ export class Controller {
     } else if (tab === 'number') {
       body.innerHTML = `
         <div class="number-picker">
-          <button class="btn ghost" data-d="-1" aria-label="Lower number">−</button>
+          <button class="btn ghost" data-d="-1" aria-label="Lägre nummer">−</button>
           <output>${car.number}</output>
-          <button class="btn ghost" data-d="1" aria-label="Higher number">+</button>
+          <button class="btn ghost" data-d="1" aria-label="Högre nummer">+</button>
         </div>
         <div class="number-picker">
           <button class="btn ghost small" data-d="-10">−10</button>
@@ -605,13 +606,13 @@ export class Controller {
     const worlds = v.worlds || [];
     body.innerHTML = `
       <div class="race-settings">
-        <label class="wide">Your name <input class="name-input" maxlength="12" autocomplete="nickname" enterkeyhint="done" value="${esc(this.me?.name || this.name)}"></label>
-        <label>Bots ${select('bots', Array.from({ length: maxBots }, (_, i) => ({ id: i + 1, name: String(i + 1) })), bots)}</label>
-        <label>Level ${select('level', levels, level)}</label>
-        ${worlds.length > 1 ? `<label>World ${select('world', worlds, v.world)}</label>` : ''}
-        <label class="${worlds.length > 1 ? '' : 'wide'}">Race <select class="mode">${modeOptions(v)}</select></label>
+        <label class="wide">Ditt namn <input class="name-input" maxlength="12" autocomplete="nickname" enterkeyhint="done" value="${esc(this.me?.name || this.name)}"></label>
+        <label>Botar ${select('bots', Array.from({ length: maxBots }, (_, i) => ({ id: i + 1, name: String(i + 1) })), bots)}</label>
+        <label>Nivå ${select('level', levels, level)}</label>
+        ${worlds.length > 1 ? `<label>Värld ${select('world', worlds, v.world)}</label>` : ''}
+        <label class="${worlds.length > 1 ? '' : 'wide'}">Lopp <select class="mode">${modeOptions(v)}</select></label>
       </div>
-      <p class="hint">${v.loading ? 'Loading the world…' : modeHint(v)}</p>`;
+      <p class="hint">${v.loading ? 'Laddar världen…' : modeHint(v)}</p>`;
     const name = body.querySelector('.name-input');
     const rename = () => {
       const value = name.value.trim().slice(0, 12);
@@ -654,8 +655,8 @@ export class Controller {
     this.main.innerHTML = `
       <div class="screen center wait-screen" style="--accent:${v.color ? onDark(v.color) : 'var(--ivory)'}">
         ${avatar(this.me, 200)}
-        <h2>${esc(v.title || 'Hang tight')}</h2>
-        ${annaSays(this.demo ? (v.text || '').replace(/the big screen/i, 'the race') || 'Watch the race!' : v.text || 'Watch the big screen!')}
+        <h2>${esc(v.title || 'Vänta lite')}</h2>
+        ${annaSays(this.demo ? (v.text || '').replace(/storskärmen/i, 'loppet') || 'Titta på loppet!' : v.text || 'Titta på storskärmen!')}
         ${v.timer ? `<div class="timer"><i style="animation-duration:${v.timer}s"></i></div>` : ''}
       </div>`;
   }
@@ -676,13 +677,13 @@ export class Controller {
       const closed = pr.locked || pr.pick != null;
       html = `
         <div class="predict ${pr.locked ? 'locked' : ''}" data-key="${esc(this.predictKey(pr))}">
-          <div class="predict-q"><span class="kicker">Pit wall bets</span>${esc(pr.q)}</div>
+          <div class="predict-q"><span class="kicker">Vadslagning</span>${esc(pr.q)}</div>
           ${
             pr.pick != null || pr.locked
               ? ''
               : free
-                ? `<div class="stakes free">No coins to bet: a free call wins ${pr.prize} ${icons.coin}</div>`
-                : `<div class="stakes"><span>Bet</span>${pr.stakes
+                ? `<div class="stakes free">Inga mynt att satsa? Gissa gratis och vinn ${pr.prize} ${icons.coin}</div>`
+                : `<div class="stakes"><span>Satsa</span>${pr.stakes
                     .map((n) => `<button class="stake ${n === sel ? 'on' : ''}" data-s="${n}" ${n > pr.coins ? 'disabled' : ''}>${n}</button>`)
                     .join('')}</div>`
           }
@@ -698,8 +699,8 @@ export class Controller {
     }
     this.main.innerHTML = `
       <div class="screen spectate" style="--accent:${v.color ? onDark(v.color) : 'var(--ivory)'}">
-        <h2>${esc(v.title || 'Hang tight')}</h2>
-        ${html || annaSays(this.demo ? 'Watch the race!' : v.text || 'Watch the big screen!')}
+        <h2>${esc(v.title || 'Vänta lite')}</h2>
+        ${html || annaSays(this.demo ? 'Titta på loppet!' : v.text || 'Titta på storskärmen!')}
         ${v.react ? `<div class="react-bar">${REACTIONS.map((r) => `<button class="react-btn" data-r="${r.id}" aria-label="${esc(r.name)}"><span>${r.emoji}</span></button>`).join('')}<i class="react-cool"></i></div>` : ''}
       </div>`;
     if (pr) {
@@ -750,22 +751,22 @@ export class Controller {
       if (em) em.innerHTML = `${o.pot} ${icons.coin}`;
     });
     const label = pr.options.find((o) => o.value === pr.pick)?.label || '';
-    const bet = pr.stake ? `${pr.stake} ${icons.coin} on ${esc(label)}` : esc(label);
-    const pot = `Pot ${pr.pot} ${icons.coin}`;
+    const bet = pr.stake ? `${pr.stake} ${icons.coin} på ”${esc(label)}”` : `”${esc(label)}”`;
+    const pot = `Pott ${pr.pot} ${icons.coin}`;
     card.querySelector('.predict-status').innerHTML =
       pr.result === 'right'
-        ? `<b class="pr-ok">You called it! +${pr.won} ${icons.coin}</b>`
+        ? `<b class="pr-ok">Du hade rätt! +${pr.won} ${icons.coin}</b>`
         : pr.result === 'wrong'
-          ? `<b class="pr-no">${pr.stake ? `Lost ${pr.stake} ${icons.coin}` : 'Not this time'}</b>${pr.rolledOver ? `<small> · ${pr.rolledOver} roll over to the next bet</small>` : ''}`
+          ? `<b class="pr-no">${pr.stake ? `Du förlorade ${pr.stake} ${icons.coin}` : 'Inte den här gången'}</b>${pr.rolledOver ? `<small> · ${pr.rolledOver} ligger kvar i potten</small>` : ''}`
           : pr.result === 'none'
-            ? `<b class="pr-no">No bet</b>${pr.rolledOver ? `<small> · ${pr.rolledOver} roll over</small>` : ''}`
+            ? `<b class="pr-no">Ingen insats</b>${pr.rolledOver ? `<small> · ${pr.rolledOver} ligger kvar i potten</small>` : ''}`
             : pr.locked
               ? pr.pick != null
-                ? `<b>Locked: ${bet}</b><small> · ${pot}</small>`
-                : `<b class="pr-no">Bets are closed</b><small> · ${pot}</small>`
+                ? `<b>Låst: ${bet}</b><small> · ${pot}</small>`
+                : `<b class="pr-no">Inga fler insatser</b><small> · ${pot}</small>`
               : pr.pick != null
-                ? `<b>Bet in: ${bet}</b><small> · ${pot}</small>`
-                : `<small>${pot}${pr.rollover ? ` (${pr.rollover} rolled over)` : ''} · right calls split it</small>`;
+                ? `<b>${pr.stake ? 'Insats' : 'Gissning'}: ${bet}</b><small> · ${pot}</small>`
+                : `<small>${pot}${pr.rollover ? ` (${pr.rollover} från förra gången)` : ''} · delas av dem som har rätt</small>`;
   }
 
   bindReactions() {
@@ -800,7 +801,7 @@ export class Controller {
     vibrate([40, 30, 40]);
     this.main.innerHTML = `
       <div class="screen quiz-screen">
-        <div class="kicker">Anna's quiz · ${esc(v.cat)}</div>
+        <div class="kicker">Annas frågesport · ${esc(v.cat)}</div>
         <h2>${esc(v.text)}</h2>
         <div class="quiz-answers">${v.options
           .map((o, i) => `<button class="qa" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(o)}</span></button>`)
@@ -824,7 +825,7 @@ export class Controller {
     vibrate(30);
     this.main.innerHTML = `
       <div class="screen vote-screen">
-        <div class="kicker">Vote for the next minigame</div>
+        <div class="kicker">Rösta på nästa minispel</div>
         <div class="vote-opts">${v.options
           .map((o) => `<button class="vopt" data-v="${o.value}"><b>${esc(o.name)}</b><small>${esc(o.tease)}</small></button>`)
           .join('')}</div>
@@ -847,16 +848,16 @@ export class Controller {
     vibrate(30);
     this.main.innerHTML = `
       <div class="screen shop-screen">
-        <div class="kicker">Pit-lane shop · you have ${v.coins} ${icons.coin}</div>
-        <h2>Team radio cards</h2>
+        <div class="kicker">Depåbutiken · du har ${v.coins} ${icons.coin}</div>
+        <h2>Teamradiokort</h2>
         <div class="shop-items">${v.items
           .map(
             (it) => `<button class="shop-item" data-id="${it.id}" ${it.afford ? '' : 'disabled'}>
               ${itemCard(it)}<span class="price">${it.price} ${icons.coin}</span></button>`,
           )
           .join('')}</div>
-        <p class="muted small">Hold one card at a time. Play it from your phone before you roll.</p>
-        <button class="btn ghost big skip">Just looking</button>
+        <p class="muted small">Du kan ha ett kort i taget. Spela det innan du slår.</p>
+        <button class="btn ghost big skip">Tittar bara</button>
       </div>`;
     const buy = (value) => {
       this.main.querySelectorAll('button').forEach((x) => (x.disabled = true));
@@ -870,10 +871,10 @@ export class Controller {
     vibrate([60, 40, 60]);
     this.main.innerHTML = `
       <div class="screen center ${v.item ? 'roll-with-item' : ''}">
-        <div class="kicker">You're up</div>
-        <h2>Your turn!</h2>
-        <button class="roll-btn"><span class="die">${'<i></i>'.repeat(9)}</span>ROLL</button>
-        ${v.item ? `<button class="use-item">${itemCard(v.item)}<span class="use">Play card</span></button>` : '<p class="muted">Tap to hit the dice block</p>'}
+        <div class="kicker">Banan är din</div>
+        <h2>Din tur!</h2>
+        <button class="roll-btn"><span class="die">${'<i></i>'.repeat(9)}</span>SLÅ</button>
+        ${v.item ? `<button class="use-item">${itemCard(v.item)}<span class="use">Spela kortet</span></button>` : '<p class="muted">Tryck för att slå tärningen</p>'}
       </div>`;
     const use = this.main.querySelector('.use-item');
     if (use)
@@ -918,8 +919,8 @@ export class Controller {
         <h2>${esc(v.title)}</h2>
         <p>${esc(v.text)}</p>
         <div class="choices">
-          <button class="btn gold big yes">${esc(v.yes || 'Yes')}</button>
-          <button class="btn big ghost no">${esc(v.no || 'No')}</button>
+          <button class="btn gold big yes">${esc(v.yes || 'Ja')}</button>
+          <button class="btn big ghost no">${esc(v.no || 'Nej')}</button>
         </div>
       </div>`;
     const answer = (value) => () => {
@@ -934,18 +935,18 @@ export class Controller {
     this.main.innerHTML = `
       <div class="screen center mg-intro-screen">
         <div class="mg-intro-text">
-          <div class="kicker">Minigame</div>
+          <div class="kicker">Minispel</div>
           <h2>${esc(v.name)}</h2>
-          ${v.practice ? '<p class="practice-note">New one! A practice lap comes first: nothing counts.</p>' : ''}
+          ${v.practice ? '<p class="practice-note">Ett nytt! Först ett övningsvarv, där inget räknas.</p>' : ''}
           ${this.demo ? '' : annaSays(v.howTo, { pose: 'present', width: 78 })}
           <p class="controls-hint">${esc(v.controls)}</p>
         </div>
-        <button class="btn gold big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Ready' : "I'm ready!"}</button>
+        <button class="btn gold big ready-btn" ${v.ready ? 'disabled' : ''}>${v.ready ? 'Redo' : 'Jag är redo!'}</button>
       </div>`;
     const btn = this.main.querySelector('.ready-btn');
     btn.onclick = () => {
       btn.disabled = true;
-      btn.textContent = 'Ready';
+      btn.textContent = 'Redo';
       this.send({ t: 'ready' });
     };
   }
@@ -964,7 +965,7 @@ export class Controller {
         <div class="mg-title">${esc(v.name)}</div>
         <div class="pad-text">${esc(v.text || '')}</div>
         <div class="stick-area"></div>
-        ${jump ? `<button class="jump-btn ${v.btn ? 'labelled' : ''}"><i class="jump-cool"></i>${v.btn ? `<span>${esc(v.btn)}</span>` : 'A<small>hop</small>'}</button>` : ''}
+        ${jump ? `<button class="jump-btn ${v.btn ? 'labelled' : ''}"><i class="jump-cool"></i>${v.btn ? `<span>${esc(v.btn)}</span>` : 'A<small>hopp</small>'}</button>` : ''}
       </div>`;
     const send = throttle((x, y) => this.send({ t: 'joy', x: +x.toFixed(2), y: +y.toFixed(2) }), 50);
     createJoystick(this.main.querySelector('.stick-area'), send);
@@ -1014,7 +1015,7 @@ export class Controller {
           </svg>
         </div>
         <div class="pad-text"></div>
-        <button class="mash-btn"><span>TAP!</span><i></i></button>
+        <button class="mash-btn"><span>TRYCK!</span><i></i></button>
       </div>`;
     const pad = this.main.querySelector('.mash-pad');
     const btn = pad.querySelector('.mash-btn');
@@ -1058,7 +1059,7 @@ export class Controller {
     if (!pad) return;
     pad.querySelector('.pad-text').textContent = v.text || '';
     pad.classList.toggle('done', !!v.done);
-    pad.querySelector('.mash-btn span').textContent = v.done ? 'Finished!' : 'TAP!';
+    pad.querySelector('.mash-btn span').textContent = v.done ? 'I mål!' : 'TRYCK!';
     // the host says when it blows
     if ((v.stalls || 0) > this.mash.stalls) {
       this.mash.stalls = v.stalls;
@@ -1087,7 +1088,7 @@ export class Controller {
       if (st.phase === 'wait') {
         st.sent = true;
         this.send({ t: 'react', early: true });
-        this.showLightsResult('Jump start!');
+        this.showLightsResult('Tjuvstart!');
       } else if (st.phase === 'go') {
         st.sent = true;
         const ms = Math.round(performance.now() - st.goTime);
@@ -1110,7 +1111,7 @@ export class Controller {
     el.className = 'screen qd ' + cls;
     el.querySelectorAll('.qd-lights i').forEach((l, i) => l.classList.toggle('on', v.phase === 'wait' && i < (v.lights || 0)));
     el.querySelector('.qd-text').textContent = v.text || '';
-    el.querySelector('.qd-sub').textContent = v.phase === 'wait' ? "Don't tap until they go out!" : v.phase === 'go' ? 'TAP NOW!' : '';
+    el.querySelector('.qd-sub').textContent = v.phase === 'wait' ? 'Tryck inte förrän de släcks!' : v.phase === 'go' ? 'TRYCK NU!' : '';
     if (v.phase === 'go' && !samePhase) vibrate(80);
   }
 
@@ -1129,20 +1130,20 @@ export class Controller {
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
         ${v.prize ? `<div class="prize">+${v.prize} ${icons.coin}</div>` : ''}
-        ${v.anna ? annaSays(v.anna, v.title === 'Victory!' ? { pose: 'cheer', width: 74 } : {}) : ''}
+        ${v.anna ? annaSays(v.anna, v.won ? { pose: 'cheer', width: 74 } : {}) : ''}
       </div>`;
   }
 
   screen_gameover(v) {
     this.main.innerHTML = `
       <div class="screen center">
-        ${v.place === 0 ? `<div class="kicker">${icons.trophy} World Champion</div>` : ''}
+        ${v.place === 0 ? `<div class="kicker">${icons.trophy} Världsmästare</div>` : ''}
         <div class="big-avatar ${v.place === 0 ? 'winner' : ''}">${avatar(this.me, 220)}</div>
         <h2>${esc(v.title)}</h2>
         <p class="muted">${esc(v.text)}</p>
-        ${annaSays(v.place === 0 ? 'Grattis, champion! I knew you could do it.' : 'Good race! See you on the grid next time.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
-        ${v.report && !this.demo ? '<button class="btn ghost big save-report">Save race report</button>' : ''}
-        ${v.vip ? '<button class="btn gold big again">Back to the garage</button>' : '<p class="muted">The next race starts from the big screen</p>'}
+        ${annaSays(v.place === 0 ? 'Grattis, mästare! Jag visste att du skulle klara det.' : 'Bra kört! Vi ses på startplattan nästa gång.', v.place === 0 ? { pose: 'cheer', width: 74 } : {})}
+        ${v.report && !this.demo ? '<button class="btn ghost big save-report">Spara lopprapporten</button>' : ''}
+        ${v.vip ? '<button class="btn gold big again">Tillbaka till garaget</button>' : '<p class="muted">Nästa lopp startas från storskärmen</p>'}
       </div>`;
     const again = this.main.querySelector('.again');
     if (again) again.onclick = () => this.send({ t: 'start' });
@@ -1156,13 +1157,13 @@ export class Controller {
       setTimeout(draw, 2500);
       save.onclick = async () => {
         save.disabled = true;
-        save.textContent = 'Drawing…';
+        save.textContent = 'Ritar…';
         const how = await draw().then(saveRaceReport).catch(() => 'failed');
-        save.textContent = { failed: 'Could not save', shared: 'Shared!', downloaded: 'Saved!' }[how] || 'Save race report';
+        save.textContent = { failed: 'Gick inte att spara', shared: 'Delad!', downloaded: 'Sparad!' }[how] || 'Spara lopprapporten';
         setTimeout(() => {
           if (!save.isConnected) return;
           save.disabled = false;
-          save.textContent = 'Save race report';
+          save.textContent = 'Spara lopprapporten';
         }, 2500);
       };
     }
@@ -1179,7 +1180,7 @@ function modeOptions(v) {
 function modeHint(v) {
   const m = (v.modes || []).find((x) => x.id === v.mode);
   const pick = (v.modes || []).find((x) => x.pick);
-  if (!m) return 'Most trophies after the last round wins.';
-  const star = !pick ? '' : pick.id === m.id ? " ★ Anna's pick." : ` ★ Anna's pick: ${pick.name}.`;
-  return `${m.blurb}, about ${m.minutes} minutes. Most ${m.id === 'rush' ? 'coins' : 'trophies'} wins.${star}`;
+  if (!m) return 'Flest pokaler efter sista rundan vinner.';
+  const star = !pick ? '' : pick.id === m.id ? ' ★ Annas val.' : ` ★ Annas val: ${pick.name}.`;
+  return `${m.blurb}, ungefär ${m.minutes} minuter. Flest ${m.id === 'rush' ? 'mynt' : 'pokaler'} vinner.${star}`;
 }

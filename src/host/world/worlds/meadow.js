@@ -11,7 +11,7 @@ export default class MeadowWorld extends ClayWorld {
   static ground = 'float';
   static seed = 11;
 
-  ads = ['RALLYPARTY', 'MEADOW GP', 'GRAND PRIX', 'FRESH MILK', 'LIGHTS OUT', 'HAY THERE', 'PIT STOP', 'FASTEST LAP'];
+  ads = ['RALLYPARTY', 'ÄNGENS GP', 'GRAND PRIX', 'FÄRSK MJÖLK', 'GASEN I BOTTEN', 'HÖ HÖ HÖ', 'DEPÅSTOPP', 'SNABBASTE VARV'];
 
   populate(ctx) {
     const { R, island: I } = ctx;

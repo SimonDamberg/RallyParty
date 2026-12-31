@@ -126,7 +126,7 @@ function retintTexture(tex, hex) {
   }
   g.putImageData(data, 0, 0);
   const t2 = tex.clone();
-  t2.source = new THREE.Source(cv);
+  t2.source = new THREE.TextureSource(cv);
   t2.needsUpdate = true;
   return t2;
 }

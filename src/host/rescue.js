@@ -108,7 +108,7 @@ export const rescue = {
     this.skipWait = this._checkReady = this._off = null;
     this.phase = 'mgResults';
     for (const box of this._boxes || []) box.end();
-    this.sendAll(() => ({ screen: 'wait', title: skipped ? 'Skipped!' : 'That one broke down!', text: 'No prizes this time. On with the race!' }));
+    this.sendAll(() => ({ screen: 'wait', title: skipped ? 'Överhoppat!' : 'Motorstopp!', text: 'Inga priser den här gången. Loppet går vidare!' }));
     const clear = () => {
       for (const tidy of [
         () => hud.countdown(''),
@@ -131,7 +131,7 @@ export const rescue = {
       this.curtain.drop();
       clear();
     }
-    hud.toast(skipped ? 'Minigame skipped: no prizes' : 'That minigame broke down. No prizes, on with the race!', 3500);
+    hud.toast(skipped ? 'Minispelet hoppades över: inga priser' : 'Minispelet fick motorstopp. Inga priser, men loppet går vidare!', 3500);
   },
 
   /** p's turn broke in the middle: wherever their car is, that is where it stays. */
@@ -173,8 +173,8 @@ export const rescue = {
       } catch {}
       const again = Date.now() - last < RELOAD_EVERY_MS;
       this.hud.showPanel(
-        `<h2>The picture went out</h2><p>${again ? 'Reload this page to get it back: the race is saved.' : 'Getting it back. The race is saved…'}</p>
-        <button class="btn gold big" onclick="location.reload()">Reload</button>`,
+        `<h2>Bilden försvann</h2><p>${again ? 'Ladda om sidan för att få tillbaka den: loppet är sparat.' : 'Den kommer strax tillbaka. Loppet är sparat…'}</p>
+        <button class="btn gold big" onclick="location.reload()">Ladda om</button>`,
       );
       if (again) return;
       try {

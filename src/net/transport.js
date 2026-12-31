@@ -35,25 +35,37 @@ export function netMode() {
 /** For a link to another page of this game: the way this one talks, unless it is the usual one. */
 export const keepNet = () => (netMode() === 'peer' ? '' : `&net=${netMode()}`);
 
+/**
+ * Optional settings from the build: a PeerServer of your own (otherwise the free PeerJS cloud server is
+ * used), and a relay of your own. Read one by one: `import.meta.env` as a whole would put everything the
+ * build knows about itself into the page.
+ */
+const OWN = {
+  host: import.meta.env.VITE_PEER_HOST,
+  port: import.meta.env.VITE_PEER_PORT,
+  path: import.meta.env.VITE_PEER_PATH,
+  secure: import.meta.env.VITE_PEER_SECURE,
+  key: import.meta.env.VITE_PEER_KEY,
+  turn: import.meta.env.VITE_TURN_URL,
+  turnUser: import.meta.env.VITE_TURN_USERNAME,
+  turnPassword: import.meta.env.VITE_TURN_CREDENTIAL,
+};
+
 function peerOptions() {
-  const env = import.meta.env;
   const opts = { debug: 1 };
-  // Optional self-hosted PeerServer (otherwise the free PeerJS cloud server is used).
-  if (env.VITE_PEER_HOST) {
-    opts.host = env.VITE_PEER_HOST;
-    opts.port = Number(env.VITE_PEER_PORT || 443);
-    opts.path = env.VITE_PEER_PATH || '/';
-    opts.secure = env.VITE_PEER_SECURE !== 'false';
-    if (env.VITE_PEER_KEY) opts.key = env.VITE_PEER_KEY;
+  if (OWN.host) {
+    opts.host = OWN.host;
+    opts.port = Number(OWN.port || 443);
+    opts.path = OWN.path || '/';
+    opts.secure = OWN.secure !== 'false';
+    if (OWN.key) opts.key = OWN.key;
   }
   const iceServers = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
   ];
   // A relay of your own takes the place of the free one.
-  iceServers.push(
-    env.VITE_TURN_URL ? { urls: env.VITE_TURN_URL.split(',').map((s) => s.trim()), username: env.VITE_TURN_USERNAME, credential: env.VITE_TURN_CREDENTIAL } : RELAY,
-  );
+  iceServers.push(OWN.turn ? { urls: OWN.turn.split(',').map((s) => s.trim()), username: OWN.turnUser, credential: OWN.turnPassword } : RELAY);
   opts.config = { iceServers };
   return opts;
 }
@@ -153,8 +165,10 @@ function hostPeer(code, key, patience) {
       });
     });
     peer.on('connection', (conn) => {
+      let ch = null;
       conn.on('open', () => {
-        const ch = new Channel(conn.peer, (m) => conn.send(m), () => conn.close());
+        if (ch) return; // (once in a blue moon a browser says so twice, and that phone would get two seats)
+        ch = new Channel(conn.peer, (m) => conn.send(m), () => conn.close());
         conn.on('data', (m) => ch._receive(m));
         conn.on('close', () => ch._closed());
         conn.on('error', () => ch._closed());
@@ -250,6 +264,7 @@ function hostBus(code) {
       if (m.to !== 'host') return;
       if (m.type === 'hello') {
         const id = m.from;
+        if (channels.has(id)) return; // (heard already)
         const ch = new Channel(
           id,
           (msg) => bc.postMessage({ to: id, type: 'data', payload: msg }),
@@ -308,6 +323,7 @@ function joinPeer(code) {
       paired = true;
       const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
       conn.on('open', () => {
+        if (done) return;
         done = true;
         clearTimeout(timer);
         const ch = new Channel(peer.id, (m) => conn.send(m), () => peer.destroy());

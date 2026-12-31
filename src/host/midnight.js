@@ -11,7 +11,7 @@ export async function strikeMidnight(game) {
   const { engine, board, hud, anna } = game;
   const { world } = board;
   const { look, from, anna: spot, year } = world.midnight;
-  game.sendAll(() => ({ screen: 'wait', title: 'Almost midnight!', text: 'Count down with the crowd!' }));
+  game.sendAll(() => ({ screen: 'wait', title: 'Snart tolvslaget!', text: 'Räkna ner med publiken!' }));
 
   // the hands run up to a moment before twelve, and wait there
   world.clockTarget = 0.4;
@@ -20,7 +20,7 @@ export async function strikeMidnight(game) {
   board.push = 0.16;
   anna.position.set(spot[0], 0, spot[1]);
   anna.rotation.set(0, Math.atan2(from.x - spot[0], from.z - spot[1]), 0);
-  hud.banner('Almost midnight!', 'Count down with the crowd!');
+  hud.banner('Snart tolvslaget!', 'Räkna ner med publiken!');
   game.say('midnight', {}, { pinned: true, pose: 'point', ms: 2600 });
   sfx.whoosh();
   await engine.wait(2.1);
@@ -35,8 +35,8 @@ export async function strikeMidnight(game) {
 
   world.clockTarget = 0;
   hud.countdown('');
-  hud.banner(`Happy ${year}!`, 'Gott nytt år, everybody!');
-  game.sendAll((p) => ({ screen: 'wait', title: `Happy ${year}!`, text: 'Last lap coming up. Make it count!', color: p.color, buzz: 'midnight' }));
+  hud.banner('Gott nytt år!', `Välkommen, ${year}!`);
+  game.sendAll((p) => ({ screen: 'wait', title: 'Gott nytt år!', text: 'Nu kommer sista rundan. Nu gäller det!', color: p.color, buzz: 'midnight' }));
   sfx.bell(1);
   sfx.fanfare();
   sfx.crowdCheer();

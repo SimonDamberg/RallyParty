@@ -986,6 +986,8 @@ body.idle-cursor * {
 }
 .countdown.long {
   font-size: 5em;
+  line-height: 1.05;
+  text-align: center; /* (two lines on a small screen) */
 }
 .countdown.pop {
   animation: cd 0.4s cubic-bezier(0.3, 1.6, 0.6, 1);
@@ -1743,7 +1745,7 @@ body.pad-mode {
   position: relative;
 }
 .pad-head.practice::after {
-  content: 'PRACTICE';
+  content: 'ÖVNING';
   position: absolute;
   left: 50%;
   bottom: -14px;
@@ -1791,6 +1793,7 @@ body.pad-mode {
   flex: 1;
   display: flex;
   min-height: 0;
+  text-wrap: pretty; /* (no lonely word on the last line, where the browser can) */
 }
 /* Something happened to this driver on the big screen: the phone's edge lights up, with a word. */
 .pad-flash {
@@ -2457,7 +2460,8 @@ body.pad-mode {
   transition: background 0.05s;
 }
 .qd-text {
-  font-size: 52px;
+  font-size: min(52px, 11.5vw); /* (”Motorstopp!” on one line) */
+  line-height: 1.1;
   font-weight: 800;
   font-style: italic;
   text-transform: uppercase;
@@ -3474,7 +3478,7 @@ body.pad-mode {
   pointer-events: none;
 }
 .sling-wrap.locked::after {
-  content: 'Locked in. Grab it to change';
+  content: 'Låst. Dra för att ändra';
   position: absolute;
   left: 14px;
   top: 14px;
@@ -4324,6 +4328,7 @@ body.pad-mode {
   color: var(--carbon-900);
   border-radius: 16px;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(131, 0, 23, 0.14);
+  text-wrap: pretty;
 }
 .anna-bubble {
   margin: 0 0 16px;
@@ -5537,7 +5542,7 @@ body.demo-pad .pad-head {
   align-self: center;
   font-weight: 800;
   font-style: italic;
-  font-size: 1.6em;
+  font-size: 1.25em;
   color: var(--brand-300);
 }
 .vcard {

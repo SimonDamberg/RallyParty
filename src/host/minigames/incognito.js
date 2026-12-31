@@ -36,16 +36,16 @@ const TUNING = {
 
 /** What stands on the green: [x, z, radius, what the phone calls it]. */
 const THINGS = [
-  [0, -0.4, 2.75, 'the maypole'],
-  [-9.8, -5, 1.75, 'the lemonade tent'],
-  [9.4, -5.1, 1.15, 'the hay'],
-  [11.2, -4.2, 1.1, 'the hay'],
-  [-10.4, 5, 1.1, 'the hay'],
-  [6.8, 5.3, 1.15, 'the long table'],
-  [8.6, 5.3, 1.15, 'the long table'],
-  [10.4, 5.3, 1.15, 'the long table'],
+  [0, -0.4, 2.75, 'midsommarstången'],
+  [-9.8, -5, 1.75, 'lemonadtältet'],
+  [9.4, -5.1, 1.15, 'höet'],
+  [11.2, -4.2, 1.1, 'höet'],
+  [-10.4, 5, 1.1, 'höet'],
+  [6.8, 5.3, 1.15, 'långbordet'],
+  [8.6, 5.3, 1.15, 'långbordet'],
+  [10.4, 5.3, 1.15, 'långbordet'],
 ];
-const PLACES = [[0, -0.4, 'the maypole'], [-9.8, -5, 'the lemonade tent'], [10.3, -4.6, 'the hay on the right'], [-10.4, 5, 'the hay on the left'], [8.6, 5.3, 'the long table'], [HATCH[0][0], HATCH[0][1], 'the left gate'], [HATCH[1][0], HATCH[1][1], 'the right gate'], [0, -Z, 'the top fence'], [0, Z, 'the bottom fence'], [-5.6, 0, 'the maypole'], [5.6, 0, 'the maypole']];
+const PLACES = [[0, -0.4, 'midsommarstången'], [-9.8, -5, 'lemonadtältet'], [10.3, -4.6, 'höet till höger'], [-10.4, 5, 'höet till vänster'], [8.6, 5.3, 'långbordet'], [HATCH[0][0], HATCH[0][1], 'vänstra grinden'], [HATCH[1][0], HATCH[1][1], 'högra grinden'], [0, -Z, 'staketet längst bort'], [0, Z, 'staketet närmast'], [-5.6, 0, 'midsommarstången'], [5.6, 0, 'midsommarstången']];
 
 const TAU = Math.PI * 2;
 const wrap = (a) => a - TAU * Math.round(a / TAU);
@@ -123,7 +123,7 @@ function buildFair(S) {
   const { kit: K, pen: p, C } = S;
   K.summer();
   S.table(-1.3, 90);
-  S.base([-25, 25, -19.5, 13.8], { plate: 'INCOGNITO' });
+  S.base([-25, 25, -19.5, 13.8], { plate: 'INKOGNITO' });
   K.lawn([-25, 25, -19.5, 13.8], { step: 2.5 });
   // trodden paths: in at one gate, round the maypole and out at the other
   const path = (pts, w) => pts.slice(1).forEach((b, i) => p.ink('#d9c596', { kind: KIND.snow }).quad(...[[pts[i], -1], [pts[i], 1], [b, 1], [b, -1]].map(([[x, z], s]) => [x + s * w * 0.12, 0.018, z - s * w * 0.5]).reverse()));
@@ -505,19 +505,19 @@ class Incognito {
     const d = Math.hypot(v.x - w.x, v.z - w.z) || 1;
     [v.kx, v.kz] = [((v.x - w.x) / d) * 11, ((v.z - w.z) / d) * 11];
     v.v = 0;
-    this.news = `${esc(by.p.name)} unmasked ${esc(r.p.name)}!`;
+    this.news = `${esc(by.p.name)} avslöjade ${esc(r.p.name)}!`;
     this.newsAt = this.time;
     sfx.crash();
     sfx.reveal();
     if (!wasBare) this.takeOff(r);
     r.car?.userData.sad?.(1.6);
     this.shake?.kick(0.55);
-    this.pops?.pop('UNMASKED!', { x: v.x, y: 3.4, z: v.z }, '#ffe08a', 1.7);
+    this.pops?.pop('AVSLÖJAD!', { x: v.x, y: 3.4, z: v.z }, '#ffe08a', 1.7);
     this.confetti?.burst({ x: v.x, y: 1.4, z: v.z }, [r.p.color, by.p.color, '#fffaf0'], 40, 5);
     this.sendView(r);
     this.sendView(by);
-    this.ctx.feel(by.p, `Got ${r.p.name}! +2`, 'great');
-    this.ctx.feel(r.p, 'Unmasked!', 'bad');
+    this.ctx.feel(by.p, `Du tog ${r.p.name}! +2`, 'great');
+    this.ctx.feel(r.p, 'Avslöjad!', 'bad');
   }
 
   /** That was somebody's grandfather. */
@@ -536,12 +536,12 @@ class Incognito {
     sfx.thud();
     sfx.horn?.();
     this.takeOff(r);
-    this.news = `${esc(r.p.name)} rammed an innocent van!`;
+    this.news = `${esc(r.p.name)} rammade en oskyldig buss!`;
     this.newsAt = this.time;
     this.shake?.kick(0.3);
-    this.pops?.pop(['HEY!', 'MY MOUSTACHE!', 'HOW RUDE!', 'I SELL CARPETS!', 'I HAVE A WIFE!'][Math.floor(Math.random() * 5)], { x: o.x, y: 3.2, z: o.z }, '#fffaf0', 1.35);
+    this.pops?.pop(['HALLÅ!', 'MIN MUSTASCH!', 'VAD OFÖRSKÄMT!', 'JAG SÄLJER MATTOR!', 'JAG HAR FRU OCH BARN!'][Math.floor(Math.random() * 5)], { x: o.x, y: 3.2, z: o.z }, '#fffaf0', 1.35);
     this.sendView(r);
-    this.ctx.feel(r.p, 'Wrong van!', 'bad');
+    this.ctx.feel(r.p, 'Fel buss!', 'bad');
   }
 
   /** The disguise flies off. */
@@ -669,7 +669,7 @@ class Incognito {
       if (c.m) c.m.visible = false;
       v.clue = Math.min(1, v.clue + 0.45);
       this.ctx.sfx.coin();
-      this.pops?.pop('NOM!', { x: c.x, y: 2.6, z: c.z }, '#fffaf0', 1.2);
+      this.pops?.pop('MUMS!', { x: c.x, y: 2.6, z: c.z }, '#fffaf0', 1.2);
       for (let k = 0; k < 9; k++) this.puffs?.emit({ pos: { x: c.x, y: 0.6, z: c.z }, vel: { x: Math.sin(k * 2.1) * 2, y: 3.2, z: Math.cos(k * 2.1) * 2 }, spread: 1.2, color: k % 2 ? '#fffaf0' : '#d8405a', size: 0.4, grow: 0.8, life: 0.6, gravity: 9 });
       if (v.r) {
         v.r.score++;
@@ -677,7 +677,7 @@ class Incognito {
         v.r.buzz++;
         v.r.bad = false;
         this.sendView(v.r);
-        this.ctx.feel(v.r.p, 'Cake! +1', 'good');
+        this.ctx.feel(v.r.p, 'Tårta! +1', 'good');
       }
     }
   }
@@ -697,12 +697,12 @@ class Incognito {
     const r = this.racers.find((x) => x.p === p);
     const lost = this.time - r.since < 5 || this.time < FIND;
     let text;
-    if (this.over) text = 'Hats off!';
-    else if (r.state === 'hit') text = `${r.lostTo.name} got you!`;
-    else if (r.state === 'bare') text = 'That van was innocent! Drive for it!';
-    else if (lost) text = `You’re near ${r.near}. Wiggle!`;
-    else text = 'Act natural. Ram the other drivers!';
-    return { screen: 'mg', controls: 'joystick-jump', name: 'Incognito', btn: 'RAM', cool: this.tune.ramCd, text, buzz: r.buzz, bad: r.bad };
+    if (this.over) text = 'Av med hattarna!';
+    else if (r.state === 'hit') text = `${r.lostTo.name} tog dig!`;
+    else if (r.state === 'bare') text = 'Den bussen var oskyldig! Fly!';
+    else if (lost) text = `Du är vid ${r.near}. Vicka lite!`;
+    else text = 'Se oskyldig ut. Ramma de andra förarna!';
+    return { screen: 'mg', controls: 'joystick-jump', name: 'Inkognito', btn: 'RAMMA', cool: this.tune.ramCd, text, buzz: r.buzz, bad: r.bad };
   }
   sendView(r) {
     const v = this.view(r.p);
@@ -802,7 +802,7 @@ class Incognito {
   board() {
     const left = this.time < FIND + 2 ? null : TIME - this.time;
     const scores = Object.fromEntries(this.racers.map((r) => [r.p.id, r.score]));
-    const head = this.time < FIND ? '<div class="mg-big">Which one are you?</div>' : this.time < FIND + 2 ? '<div class="mg-big">Happy hunting!</div>' : '';
+    const head = this.time < FIND ? '<div class="mg-big">Vilken är du?</div>' : this.time < FIND + 2 ? '<div class="mg-big">God jakt!</div>' : '';
     const news = this.news && this.time - this.newsAt < 3 ? `<div class="mg-news">${this.news}</div>` : '';
     return head + scoreHud(this.ctx.players, scores, left) + news;
   }
@@ -834,7 +834,7 @@ class Incognito {
           this.sendView(r);
         }
         sfx.reveal();
-        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.score - r.slips * 0.01, label: `${r.score} point${r.score === 1 ? '' : 's'}` })), true);
+        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.score - r.slips * 0.01, label: `${r.score} poäng` })), true);
         for (const r of this.racers)
           if (results.find((x) => x.id === r.p.id).place === 0) {
             r.car?.userData.cheer?.(8);
@@ -993,9 +993,9 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'incognito',
-  name: 'Incognito',
-  howTo: 'Every van here wears the same silly disguise, and you are in one of them. Find yourself without giving it away, then ram the other drivers: 2 points each. Ram an innocent van and your own disguise comes off. Cake is 1 point, if you dare.',
-  controlsText: 'Steer gently · RAM when you’re sure',
+  name: 'Inkognito',
+  howTo: 'Alla bussar här har samma fåniga förklädnad, och du sitter i en av dem. Hitta dig själv utan att avslöja dig och ramma sedan de andra förarna: 2 poäng styck. Rammar du en oskyldig buss åker din egen förklädnad av. Tårta ger 1 poäng, om du vågar.',
+  controlsText: 'Styr försiktigt · RAMMA när du är säker',
   practice: 20,
   create: (ctx) => new Incognito(ctx),
   bot,

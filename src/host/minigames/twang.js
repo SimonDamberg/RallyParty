@@ -20,9 +20,9 @@ const STEP = 1 / 120;
 const PULL = 2.7;
 const HILL = { z0: -10, z1: -15.6, z2: -23.8, w: 4.9, h: 1.35 }; // the ramp and the books
 const ROUNDS = [
-  { name: 'The bullseye', z: -17, tip: 'Pull back, aim, and hope' },
-  { name: 'Close to the edge', z: -24.3, tip: 'Too far and you’re in the basket' },
-  { name: 'Up on the books', z: -19.6, tip: 'Double points!', hill: true, times: 2 },
+  { name: 'Mitt i prick', z: -17, tip: 'Dra bakåt, sikta och hoppas' },
+  { name: 'Nära kanten', z: -24.3, tip: 'För långt, och du hamnar i papperskorgen' },
+  { name: 'Uppe på böckerna', z: -19.6, tip: 'Dubbla poäng!', hill: true, times: 2 },
 ];
 
 // lab:tuning:start
@@ -61,8 +61,8 @@ function buildClassroom(S, lanes) {
     });
     p.at(x, 0.014, z, ry, () => p.at(0, 0, 0, { rx: -Math.PI / 2 }, (q) => q.ink('#ffffff', { kind: CRAFT.paper }).picture(0, 0, 0, w, w / uv.aspect, uv)));
   };
-  label('ANNA WAS HERE', -6.3, -7.6, 3.4, 0.24);
-  label('MOOSE + VAN', 6.4, -12.4, 3, -0.3);
+  label('ANNA VAR HÄR', -6.3, -7.6, 3.4, 0.24);
+  label('ÄLG + BUSS', 6.4, -12.4, 3, -0.3);
   label('5 × 7 = 34', 6.5, -5, 2.5, 0.2);
   // the line everybody starts from, and two pencil stubs in erasers for every rubber band
   K.stripe([-SIDE + 0.5, 0], [SIDE - 0.5, 0], 0.1, 0.014, '#fdf3df');
@@ -418,9 +418,9 @@ class Twang {
     c.buzz++;
     c.bad = true;
     this.ctx.sfx.lose();
-    this.ctx.feel(c.p, 'Too far!', 'bad');
-    c.note = 'Into the basket!';
-    this.pops?.pop(['BYE!', 'OOPS!', 'WHEEE!', 'TOO FAR!'][Math.floor(Math.random() * 4)], { x: c.x, y: 1.6, z: c.z + 0.6 }, '#fffaf0', 1.5);
+    this.ctx.feel(c.p, 'För långt!', 'bad');
+    c.note = 'Ner i papperskorgen!';
+    this.pops?.pop(['HEJ DÅ!', 'HOPPSAN!', 'TJOHOO!', 'FÖR LÅNGT!'][Math.floor(Math.random() * 4)], { x: c.x, y: 1.6, z: c.z + 0.6 }, '#fffaf0', 1.5);
     this.sendView(c);
   }
 
@@ -446,12 +446,12 @@ class Twang {
       c.buzz++;
       c.bad = !c.pts;
       if (!c.falling && !c.out) {
-        c.note = c.pts ? `+${c.pts}!` : 'Missed!';
+        c.note = c.pts ? `+${c.pts}!` : 'Bom!';
         const bull = c.pts === 10 * (q.times || 1);
-        this.ctx.feel(c.p, bull ? 'Bullseye!' : c.note, bull ? 'win' : c.pts ? 'good' : 'bad');
+        this.ctx.feel(c.p, bull ? 'Mitt i prick!' : c.note, bull ? 'win' : c.pts ? 'good' : 'bad');
       }
       if (c.pts && (!best || c.pts > best.pts)) best = c;
-      if (!c.falling && !c.out) this.pops?.pop(c.pts === 10 * (q.times || 1) ? `BULLSEYE! ${c.pts}` : c.pts ? `+${c.pts}` : '0', { x: c.x, y: c.y + 2.6, z: c.z }, c.pts ? '#ffe08a' : '#d9cdb8', c.pts ? 1.5 : 1);
+      if (!c.falling && !c.out) this.pops?.pop(c.pts === 10 * (q.times || 1) ? `MITT I PRICK! ${c.pts}` : c.pts ? `+${c.pts}` : '0', { x: c.x, y: c.y + 2.6, z: c.z }, c.pts ? '#ffe08a' : '#d9cdb8', c.pts ? 1.5 : 1);
       this.sendView(c);
     }
     if (best) {
@@ -480,13 +480,13 @@ class Twang {
       const chalk = (text, x, y, W, size, color = '#f3f0e4') => lettering(g, text, x, y, W, size, color, FONT);
       // what to hit, and how long there is left
       const q = ROUNDS[this.round];
-      // (to the right of the logo)
-      chalk(`ROUND ${this.round + 1} OF ${ROUNDS.length}`, w * 0.21, h * 0.13, w * 0.22, h * 0.095, '#a9c2b4');
+      // (the top left corner is behind the game's logo: which round it is goes at the bottom)
       chalk(q.name.toUpperCase(), w * 0.21, h * 0.3, w * 0.222, h * 0.17, '#f2cf6a');
       if (this.phase === 'aim') {
         const left = Math.max(0, Math.ceil(this.tune.aim - this.t));
-        chalk(String(left), w * 0.21, h * 0.68, w * 0.2, h * 0.5, left <= 3 ? '#f2a0a8' : '#f3f0e4');
+        chalk(String(left), w * 0.21, h * 0.61, w * 0.2, h * 0.46, left <= 3 ? '#f2a0a8' : '#f3f0e4');
       }
+      chalk(`OMGÅNG ${this.round + 1} AV ${ROUNDS.length}`, w * 0.21, h * 0.89, w * 0.22, h * 0.1, '#a9c2b4');
       g.fillStyle = '#f3f0e4';
       g.fillRect(w * 0.335, h * 0.08, w * 0.0025, h * 0.84);
       // everybody's points so far
@@ -495,7 +495,7 @@ class Twang {
       const rh = Math.min(h * 0.19, (h * 0.74) / rows);
       const col = (k) => w * (0.625 + k * 0.095);
       ['1', '2', '3 (×2)'].forEach((t, k) => chalk(t, col(k), h * 0.11, w * 0.09, h * 0.09, k === this.round ? '#f2cf6a' : '#a9c2b4'));
-      chalk('TOTAL', w * 0.935, h * 0.11, w * 0.1, h * 0.09, '#a9c2b4');
+      chalk('SUMMA', w * 0.935, h * 0.11, w * 0.1, h * 0.09, '#a9c2b4');
       [...this.cars].forEach((c, i) => {
         const y = top + (i + 0.45) * rh;
         g.fillStyle = c.p.color;
@@ -506,7 +506,7 @@ class Twang {
         g.fill();
         g.stroke();
         chalk(c.p.name, w * 0.48, y, w * 0.18, rh * 0.68);
-        c.got.forEach((v, k) => chalk(v === 'x' ? 'OOPS' : String(v), col(k), y, w * 0.085, rh * (v === 'x' ? 0.52 : 0.74), v === 'x' ? '#f2a0a8' : '#f3f0e4'));
+        c.got.forEach((v, k) => chalk(v === 'x' ? 'OJ!' : String(v), col(k), y, w * 0.085, rh * (v === 'x' ? 0.52 : 0.74), v === 'x' ? '#f2a0a8' : '#f3f0e4'));
         chalk(String(c.score), w * 0.935, y, w * 0.1, rh * 0.84, '#f2cf6a');
       });
       g.globalAlpha = 1;
@@ -518,9 +518,9 @@ class Twang {
   view(p) {
     const c = this.cars.find((x) => x.p === p);
     const q = ROUNDS[this.round];
-    const base = { screen: 'mg', controls: 'sling', name: 'Twang!', buzz: c.buzz, bad: c.bad, k: this.round, rev: `r${this.round}` };
+    const base = { screen: 'mg', controls: 'sling', name: 'Slangbellan', buzz: c.buzz, bad: c.bad, k: this.round, rev: `r${this.round}` };
     if (this.phase === 'aim') return { ...base, phase: 'aim', secs: this.tune.aim, text: q.tip };
-    return { ...base, phase: 'watch', secs: this.tune.aim, text: c.note || 'Wheeee!' };
+    return { ...base, phase: 'watch', secs: this.tune.aim, text: c.note || 'Tjohoooo!' };
   }
   sendView(c) {
     const v = this.view(c.p);
@@ -642,7 +642,7 @@ class Twang {
         if (this.phase !== 'over') return;
         this.running = false;
         this.off();
-        const results = rankBy(this.cars.map((c) => ({ id: c.p.id, value: c.score - Math.min(0.9, c.near / 100), label: `${c.score} point${c.score === 1 ? '' : 's'}` })), true);
+        const results = rankBy(this.cars.map((c) => ({ id: c.p.id, value: c.score - Math.min(0.9, c.near / 100), label: `${c.score} poäng` })), true);
         const w = this.cars.find((c) => c.p.id === results.find((x) => x.place === 0).id);
         if (!w.out) {
           w.mesh.userData.cheer?.(8);
@@ -722,9 +722,9 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'twang',
-  name: 'Twang!',
-  howTo: 'Pull back the rubber band on your phone, aim, and let go to lock it in. Then everyone is launched at the same moment. Stop as close to the middle as you can, or knock somebody else out of it. Three targets, and the last one counts double.',
-  controlsText: 'Pull back, aim, let go',
+  name: 'Slangbellan',
+  howTo: 'Dra gummisnodden bakåt på mobilen, sikta och släpp för att låsa skottet. Sedan skjuts alla iväg samtidigt. Stanna så nära mitten du kan, eller knuffa bort någon annan. Tre måltavlor, och den sista räknas dubbelt.',
+  controlsText: 'Dra bakåt, sikta, släpp',
   practice: 18,
   create: (ctx) => new Twang(ctx),
   bot,

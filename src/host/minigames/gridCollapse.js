@@ -5,6 +5,7 @@ import { esc } from '../hud.js';
 import { makeLabel } from '../world/car.js';
 import { noise } from '../world/nye/util.js';
 import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
+import { num } from '../../shared/svenska.js';
 
 const N = 7;
 const SIZE = 2.6;
@@ -281,9 +282,9 @@ class GridCollapse {
       b.grounded = false;
       this.stats.hits++;
       sfx.boing();
-      feel(b.p, 'Hit!', 'bad');
-      feel(r.by.p, 'Bullseye!', 'great');
-      this.pops?.pop('BONK!', { x: b.pos.x, y: 3.2, z: b.pos.z }, r.by.p.color, 1.2);
+      feel(b.p, 'Aj!', 'bad');
+      feel(r.by.p, 'Fullträff!', 'great');
+      this.pops?.pop('DUNS!', { x: b.pos.x, y: 3.2, z: b.pos.z }, r.by.p.color, 1.2);
     }
   }
 
@@ -317,9 +318,9 @@ class GridCollapse {
   }
 
   view(p) {
-    const base = { screen: 'mg', controls: 'joystick-jump', name: 'Grid Collapse' };
-    if (this.bodies.find((b) => b.p === p)?.ghost) return { ...base, btn: 'SPIT', cool: this.T.spitCd, rev: 'ghost', text: 'You are the volcano now! Aim and spit rocks at them' };
-    return { ...base, text: 'Stay on the grid!' };
+    const base = { screen: 'mg', controls: 'joystick-jump', name: 'Rasrisk' };
+    if (this.bodies.find((b) => b.p === p)?.ghost) return { ...base, btn: 'SPOTTA', cool: this.T.spitCd, rev: 'ghost', text: 'Nu är du vulkanen! Sikta och spotta sten på de andra' };
+    return { ...base, text: 'Håll dig kvar på plattan!' };
   }
 
   input(p, msg) {
@@ -441,28 +442,28 @@ class GridCollapse {
             b.alive = false;
             b.mesh.visible = false;
             this.splash(b.pos.x, b.pos.z, true);
-            this.pops?.pop('OUT!', { x: b.pos.x, y: -1, z: b.pos.z }, b.p.color, 1.5);
+            this.pops?.pop('UTE!', { x: b.pos.x, y: -1, z: b.pos.z }, b.p.color, 1.5);
             this.eliminated.push({ id: b.p.id, time: this.time });
             sfx.lose();
             sfx.sizzle(1);
             this.shake.kick(0.3);
-            feel(b.p, 'Out!', 'out');
+            feel(b.p, 'Ute!', 'out');
             const left = this.bodies.filter((o) => o.alive).length;
             if (left > 1) {
               this.haunt(b);
-              this.shout(left === 2 ? 'Final two!' : `${b.p.name} is out!`);
+              this.shout(left === 2 ? 'Två kvar!' : `${b.p.name} är ute!`);
             }
           }
         }
 
         const alive = this.bodies.filter((b) => b.alive);
-        for (const b of alive) this.line(b.p, `Stay on the grid! ${alive.length} left`);
+        for (const b of alive) this.line(b.p, `Håll dig kvar på plattan! ${alive.length} kvar`);
         hud.mg(`
           <div class="mg-timer">${Math.ceil(Math.max(0, left))}</div>
           <div class="mg-scores">${players
             .map((p) => {
               const b = this.bodies.find((x) => x.p === p);
-              return `<div class="mg-score ${b.alive ? '' : 'out'}" style="--c:${p.color}"><span>${esc(p.name)}</span><b>${b.alive ? 'IN' : 'OUT'}</b></div>`;
+              return `<div class="mg-score ${b.alive ? '' : 'out'}" style="--c:${p.color}"><span>${esc(p.name)}</span><b>${b.alive ? 'KVAR' : 'UTE'}</b></div>`;
             })
             .join('')}</div>`);
 
@@ -479,7 +480,7 @@ class GridCollapse {
             return {
               id: b.p.id,
               value: e ? Math.round(e.time * 10) / 10 : 1e6,
-              label: e ? `Lasted ${e.time.toFixed(1)}s` : `Survived!`,
+              label: e ? `Klarade sig i ${num(e.time, 1)} s` : 'Överlevde!',
             };
           });
           const results = rankBy(entries, true);
@@ -568,9 +569,9 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'grid-collapse',
-  name: 'Grid Collapse',
-  howTo: 'The starting grid is crumbling into a molten pit! Slots flash yellow, then drop away. Keep moving, hop the gaps and nudge rivals over the edge. Fall in, and you spit rocks from the volcano! Last car standing wins.',
-  controlsText: 'Joystick to steer · A to hop',
+  name: 'Rasrisk',
+  howTo: 'Startplattan rasar ner i lavan! Rutorna blinkar gult innan de faller. Håll dig i rörelse, hoppa över hålen och knuffa ner de andra. Ramlar du i får du spotta sten från vulkanen! Sista bilen kvar vinner.',
+  controlsText: 'Styr med spaken · A hoppar',
   create: (ctx) => new GridCollapse(ctx),
   bot,
 };

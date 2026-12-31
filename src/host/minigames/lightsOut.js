@@ -8,7 +8,7 @@ const STARTS = 4; // the last one counts double
 const POINTS = [5, 3, 2, 1, 0, 0];
 const WINDOW = 2.2; // s: after that you have stalled
 const RUN = [-7.6, -6.2, -5, -4, -3.2, -2.5]; // how far the first, the second… shoot off the grid
-const WORDS = ['LIGHTS… ON!', 'STILL RED!', 'BANANA!', 'NOT YET!', 'NO!'];
+const WORDS = ['LAMPORNA ÄR… PÅ!', 'RÖTT ÄN!', 'BANAN!', 'INTE ÄN!', 'NEJ!'];
 const SLOT = 3.4;
 const GANTRY = 6; // how far in front of the grid the lights hang
 
@@ -25,7 +25,7 @@ function buildGrid(S, n) {
   // (drawn coming towards us along +z, and then turned round: the cars start towards -z)
   p.at(0, 0, 0, Math.PI, () => {
     S.table(-1.7, 150);
-    S.base([-54, 54, -66, front], { plate: 'LIGHTS OUT' });
+    S.base([-54, 54, -66, front], { plate: 'TJUVSTART' });
     // the road: wide at the grid, narrow through the town
     K.road(-W, W, -15, front, { lines: 0.6 });
     K.road(-4.6, 4.6, -33, -15, { lines: 0.5 });
@@ -222,11 +222,11 @@ class LightsOut {
 
   view(p) {
     const d = this.drivers.find((x) => x.p === p);
-    const base = { screen: 'mg', controls: 'lights', name: 'Lights Out', lights: 0 };
-    if (this.phase === 'idle') return { ...base, phase: 'idle', text: 'Get ready…' };
+    const base = { screen: 'mg', controls: 'lights', name: 'Tjuvstart', lights: 0 };
+    if (this.phase === 'idle') return { ...base, phase: 'idle', text: 'Gör dig redo…' };
     if (d.ms != null || this.phase === 'done') return { ...base, phase: 'result', text: d.text };
-    if (this.phase === 'go') return { ...base, phase: 'go', text: 'GO!' };
-    return { ...base, phase: 'wait', lights: this.lit, text: 'Wait for lights out…' };
+    if (this.phase === 'go') return { ...base, phase: 'go', text: 'KÖR!' };
+    return { ...base, phase: 'wait', lights: this.lit, text: 'Vänta…' };
   }
 
   /** Every phone gets what is new to it. */
@@ -251,11 +251,11 @@ class LightsOut {
       d.early = true;
       this.early = (this.early || 0) + 1;
       d.goal = -1.5;
-      d.text = this.fooled ? 'Fooled you!' : 'Jump start!';
+      d.text = this.fooled ? 'Lurad!' : 'Tjuvstart!';
       d.mesh.userData.sad(2.4);
       sfx.lose();
       sfx.gasp();
-      this.pop(d, this.fooled ? 'FOOLED!' : 'TOO EARLY!', '#ff6a5e', 1.1);
+      this.pop(d, this.fooled ? 'LURAD!' : 'FÖR TIDIGT!', '#ff6a5e', 1.1);
       feel(p, d.text, 'bad');
     } else {
       d.ms = Math.max(50, Math.min(WINDOW * 1000, Number(msg.ms) || 9e9));
@@ -297,13 +297,13 @@ class LightsOut {
       sfx.crowdCheer();
       const x = halfWidth(this.drivers.length) + 2;
       for (const s of [-1, 1]) this.confetti?.burst({ x: s * x, y: 3, z: -3 }, ['#eec064', '#fffaf0', '#c8402f', '#2f6f86'], 60, 7);
-      hud.countdown('POP!');
+      hud.countdown('POFF!');
       await engine.wait(0.8);
     } else {
-      // GO… AT!
-      hud.countdown('GO');
+      // GO… and do not run over the goat
+      hud.countdown('KÖR');
       await engine.wait(0.3);
-      hud.countdown('GOAT!');
+      hud.countdown('KÖR INTE PÅ BOCKEN!');
       sfx.bleat();
       this.trot = 0;
       await engine.wait(0.95);
@@ -320,10 +320,10 @@ class LightsOut {
   renderHud(extra = '') {
     // (all on one line: under it hang the lamps)
     this.ctx.hud.mg(`
-      <div class="mg-timer small">${this.round === STARTS ? 'Last start ×2' : `Start ${this.round}/${STARTS}`}</div>
+      <div class="mg-timer small">${this.round === STARTS ? 'Sista starten ×2' : `Start ${this.round}/${STARTS}`}</div>
       <div class="mg-scores">${this.drivers
         .map((d) => {
-          const now = d.early ? 'EARLY!' : d.ms != null ? `${Math.round(d.ms)} ms` : '';
+          const now = d.early ? 'TJUV!' : d.ms != null ? `${Math.round(d.ms)} ms` : '';
           return `<div class="mg-score" style="--c:${d.p.color}"><span>${esc(d.p.name)}</span><b>${d.points}${now ? ` · ${now}` : ''}</b></div>`;
         })
         .join('')}</div>${extra}`);
@@ -342,7 +342,7 @@ class LightsOut {
       this.setLights(0);
       this.renderHud();
       if (times > 1) {
-        hud.countdown('DOUBLE POINTS!');
+        hud.countdown('DUBBLA POÄNG!');
         sfx.fanfare();
       }
       await engine.wait(times > 1 ? 1.4 : 1.15);
@@ -363,7 +363,7 @@ class LightsOut {
       this.setLights(0);
       this.hum?.rev(1);
       sfx.go();
-      hud.countdown('LIGHTS OUT!');
+      hud.countdown('KÖR!');
       let waited = 0;
       while (waited < WINDOW && this.drivers.some((d) => d.ms == null)) {
         await engine.wait(0.1);
@@ -383,10 +383,10 @@ class LightsOut {
         if (d.gain) this.pop(d, `+${d.gain}`, i ? '#fffaf0' : '#ffd36a', i ? 1.1 : 1.5);
       });
       for (const d of this.drivers) if (d.ms == null) {
-        d.text = 'Stalled!';
+        d.text = 'Motorstopp!';
         d.mesh.userData.sad(2);
         this.pop(d, 'ZZZ…', '#c9d4dc', 1.1);
-        feel(d.p, 'Stalled!', 'bad');
+        feel(d.p, 'Motorstopp!', 'bad');
       }
       this.phase = 'done';
       this.sync();
@@ -397,7 +397,7 @@ class LightsOut {
         const { x, z } = best.mesh.position;
         this.puffs?.emit({ pos: { x, y: 1.6, z }, vel: { x: 0, y: 3.4, z: 0 }, spread: 2.6, color: '#ffc94d', size: 0.62, life: 1.1, gravity: 5, count: 16, additive: true });
       } else if (this.drivers.every((d) => d.early)) sfx.crowdBoo();
-      this.renderHud(best ? `<div class="mg-note">Best start: <b class="who" style="--c:${best.p.color}">${esc(best.p.name)}</b>, ${Math.round(best.ms)} ms</div>` : '<div class="mg-note">Nobody got away!</div>');
+      this.renderHud(best ? `<div class="mg-note">Bästa starten: <b class="who" style="--c:${best.p.color}">${esc(best.p.name)}</b>, ${Math.round(best.ms)} ms</div>` : '<div class="mg-note">Ingen kom iväg!</div>');
       await engine.wait(1.5);
     }
     this.running = false;
@@ -409,7 +409,7 @@ class LightsOut {
     const results = rankBy(
       this.drivers.map((d) => {
         const best = Math.min(9999, ...d.times);
-        return { id: d.p.id, value: d.points * 1e4 - best, label: `${d.points} pts${best < 9999 ? ` · best ${Math.round(best)} ms` : ''}` };
+        return { id: d.p.id, value: d.points * 1e4 - best, label: `${d.points} p${best < 9999 ? ` · snabbast ${Math.round(best)} ms` : ''}` };
       }),
       true,
     );
@@ -506,10 +506,10 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'lights-out',
-  name: 'Lights Out',
+  name: 'Tjuvstart',
   ownStart: true,
-  howTo: 'Four standing starts. Five red lights come on one by one. When they ALL go out, tap as fast as you can: the quickest scores most. Tap while they are still lit and you get nothing. Do not let anybody fool you! The last start counts double.',
-  controlsText: 'Tap the moment the lights go out',
+  howTo: 'Fyra starter. Fem röda lampor tänds en i taget. När ALLA släcks trycker du så fort du kan: snabbast får flest poäng. Trycker du medan de lyser får du ingenting. Och låt ingen lura dig! Sista starten räknas dubbelt.',
+  controlsText: 'Tryck så fort lamporna släcks',
   create: (ctx) => {
     const g = new LightsOut(ctx);
     g.offTick = ctx.engine.onUpdate((dt, t) => g.tick(dt, t));

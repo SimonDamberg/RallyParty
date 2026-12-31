@@ -4,6 +4,7 @@ import { createCar, makeLabel } from '../world/car.js';
 import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
 import { noise } from '../world/nye/util.js';
+import { count, num } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -391,9 +392,9 @@ class TurntableTumble {
 
   view(p) {
     const c = this.cars.find((x) => x.p === p);
-    const base = { screen: 'mg', controls: 'joystick-jump', name: 'Turntable Tumble', text: this.line(c) };
-    if (c && !c.alive && c.ghost) return { ...base, btn: 'DROP', cool: DROP_CD, rev: 'ghost' };
-    return { ...base, btn: 'BOOST', cool: this.T.boostCd, rev: 'car' };
+    const base = { screen: 'mg', controls: 'joystick-jump', name: 'Vändskivan', text: this.line(c) };
+    if (c && !c.alive && c.ghost) return { ...base, btn: 'SLÄPP', cool: DROP_CD, rev: 'ghost' };
+    return { ...base, btn: 'RUSA', cool: this.T.boostCd, rev: 'car' };
   }
   /** The ring under this car is about to go. */
   doomed(c) {
@@ -401,10 +402,10 @@ class TurntableTumble {
     return ring?.state === 'warn' && Math.hypot(c.x, c.z) > ring.inner - 0.4;
   }
   line(c) {
-    if (c && !c.alive) return c.ghost ? (c.hits ? `You’re a gull! ${c.hits} on the head so far` : 'You’re a gull now! Drop tyres on them') : 'Splash!';
-    if (c && this.doomed(c)) return 'Your ring is dropping! Get inside!';
-    if (this.suddenDeath) return 'The deck is shrinking! Hold on!';
-    return c?.knockouts ? `${c.knockouts} shoved off! Who is next?` : 'Shove them off the turntable!';
+    if (c && !c.alive) return c.ghost ? (c.hits ? `Du är en mås! ${count(c.hits, 'träff', 'träffar')} i huvudet hittills` : 'Nu är du en mås! Släpp däck på dem') : 'Plask!';
+    if (c && this.doomed(c)) return 'Din ring faller! In mot mitten!';
+    if (this.suddenDeath) return 'Skivan krymper! Håll dig kvar!';
+    return c?.knockouts ? `${c.knockouts} i plurret! Vem blir nästa?` : 'Knuffa ner dem från vändskivan!';
   }
 
   /** A word across the picture, for a moment. (After the finish the words are somebody else's.) */
@@ -466,7 +467,7 @@ class TurntableTumble {
       if (ring.state === 'up') {
         ring.state = 'warn';
         sfx.whistle();
-        for (const c of this.cars) if (c.alive && !c.falling && this.doomed(c)) this.ctx.feel(c.p, 'Get inside!', 'bad');
+        for (const c of this.cars) if (c.alive && !c.falling && this.doomed(c)) this.ctx.feel(c.p, 'In mot mitten!', 'bad');
       }
       if (this.time >= this.nextDrop) {
         ring.state = 'falling';
@@ -481,7 +482,7 @@ class TurntableTumble {
     if (this.dropIdx >= this.rings.length && this.time > this.nextDrop) {
       if (!this.suddenDeath) {
         this.suddenDeath = true;
-        this.shout('SUDDEN DEATH!', 1.2);
+        this.shout('SISTA STRIDEN!', 1.2);
       }
       this.radius = Math.max(1.2, this.radius - dt * 0.18);
       if (this.core) this.core.scale.setScalar(this.radius / CORE);
@@ -554,8 +555,8 @@ class TurntableTumble {
         if (recent) {
           recent.knockouts++;
           this.stats.pushFalls++;
-          this.ctx.feel(recent.p, `${c.p.name} is off!`, 'great');
-          this.ctx.float(new THREE.Vector3(c.x, 0.5, c.z), `${esc2(recent.p.name)} shoved ${esc2(c.p.name)}!`, recent.p.color);
+          this.ctx.feel(recent.p, `${c.p.name} åkte i!`, 'great');
+          this.ctx.float(new THREE.Vector3(c.x, 0.5, c.z), `${esc2(recent.p.name)} knuffade i ${esc2(c.p.name)}!`, recent.p.color);
         } else {
           const ringJustWent = this.rings.some((rg) => rg.state === 'falling' && rg.t < 0.6 && Math.hypot(c.x, c.z) > rg.inner - 0.2);
           if (ringJustWent) this.stats.ringFalls++;
@@ -669,8 +670,8 @@ class TurntableTumble {
               c.lastHit = { by: ty.by, t: this.time };
               this.stats.tyreHits++;
               ty.by.hits++;
-              this.ctx.feel(ty.by.p, `Got ${c.p.name}!`, 'good');
-              this.ctx.feel(c.p, 'Bonk!', 'bad');
+              this.ctx.feel(ty.by.p, `Du träffade ${c.p.name}!`, 'good');
+              this.ctx.feel(c.p, 'Duns!', 'bad');
             }
           }
           if (this.fx) this.fx.emit({ pos: { x: ty.x, y: 0.3, z: ty.z }, vel: { x: 0, y: 1.5, z: 0 }, spread: 3, color: '#cfc6bb', size: 0.8, grow: 2, life: 0.6, count: 10 });
@@ -729,8 +730,8 @@ class TurntableTumble {
       }
     }
     this.ctx.setView(c.p, this.view(c.p));
-    this.ctx.feel(c.p, 'SPLASH!', 'out');
-    if (left > 1) this.shout('SPLASH!', 0.7);
+    this.ctx.feel(c.p, 'PLASK!', 'out');
+    if (left > 1) this.shout('PLASK!', 0.7);
   }
 
   finish() {
@@ -741,7 +742,7 @@ class TurntableTumble {
       this.cars.map((c) => ({
         id: c.p.id,
         value: c.alive ? 1000 - r0(c) * 0.01 : c.outAt,
-        label: c.alive ? (c.knockouts ? `Last on the deck · ${c.knockouts} shoved off` : 'Last on the deck') : `Splashed at ${c.outAt.toFixed(1)}s${c.knockouts ? ` · ${c.knockouts} shoved off` : ''}`,
+        label: c.alive ? (c.knockouts ? `Sist kvar · knuffade i ${c.knockouts}` : 'Sist kvar på skivan') : `I plurret efter ${num(c.outAt, 1)} s${c.knockouts ? ` · knuffade i ${c.knockouts}` : ''}`,
       })),
       true,
     );
@@ -787,12 +788,12 @@ class TurntableTumble {
 
   hud() {
     const drop = this.dropIdx < this.rings.length ? Math.max(0, this.nextDrop - this.time) : null;
-    const note = this.suddenDeath ? 'SUDDEN DEATH: the deck is shrinking!' : drop != null && drop < WARN + 0.05 ? 'RING DROPPING!' : drop != null ? `Next ring drops in ${Math.ceil(drop)}` : '';
+    const note = this.suddenDeath ? 'SISTA STRIDEN: skivan krymper!' : drop != null && drop < WARN + 0.05 ? 'RINGEN FALLER!' : drop != null ? `Nästa ring faller om ${Math.ceil(drop)}` : '';
     this.ctx.hud.mg(`
       <div class="mg-timer">${Math.ceil(Math.max(0, TIME_LIMIT - this.time))}</div>
       ${chipsHud(this.ctx.players, (p) => {
         const c = this.cars.find((x) => x.p === p);
-        return c.alive ? (c.knockouts ? `✦${c.knockouts}` : 'ON') : 'GULL';
+        return c.alive ? (c.knockouts ? `✦${c.knockouts}` : 'KVAR') : 'MÅS';
       }, (p) => (this.cars.find((x) => x.p === p).alive ? '' : 'out'))}
       ${note ? `<div class="mg-note">${note}</div>` : ''}`);
   }
@@ -1066,11 +1067,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'turntable-tumble',
-  name: 'Turntable Tumble',
+  name: 'Vändskivan',
   ownStart: false,
   howTo:
-    'Everyone’s on the harbour’s spinning car-ferry turntable. Shove the others into the sea: steer with the joystick and BOOST to ram. The deck spins faster and drops its outer rings one by one. Fall in and you become a gull that drops tyres on whoever is left. Last car on the deck wins!',
-  controlsText: 'Joystick to drive · BOOST to ram',
+    'Alla står på hamnens snurrande vändskiva. Knuffa de andra i havet: styr med spaken och ramma med RUSA. Skivan snurrar allt fortare och tappar sina yttre ringar en efter en. Ramlar du i blir du en mås som släpper däck på dem som är kvar. Sista bilen på skivan vinner!',
+  controlsText: 'Styr med spaken · RUSA för att ramma',
   create: (ctx) => new TurntableTumble(ctx),
   bot,
   tuning: TUNING,

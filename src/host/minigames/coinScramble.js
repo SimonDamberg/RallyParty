@@ -134,7 +134,7 @@ class CoinScramble {
   }
 
   view() {
-    return { screen: 'mg', controls: 'joystick', name: 'Coin Scramble', text: 'Grab the coins!' };
+    return { screen: 'mg', controls: 'joystick', name: 'Myntregn', text: 'Plocka mynt!' };
   }
 
   input(p, msg) {
@@ -203,7 +203,7 @@ class CoinScramble {
         const rush = left < this.T.rush;
         if (rush && !this.rushing) {
           this.rushing = true;
-          hud.countdown('GOLD RUSH!');
+          hud.countdown('GULDRUSH!');
           sfx.lucky();
           engine.wait(0.9).then(() => hud.countdown(''));
         }
@@ -291,8 +291,8 @@ class CoinScramble {
           [this.leader] = tops;
           this.crown.give(this.leader.mesh);
           sfx.ding();
-          if (!first) this.pops?.pop('In the lead!', { x: this.leader.pos.x, y: 4.4, z: this.leader.pos.z }, this.leader.p.color, 0.9);
-          feel(this.leader.p, 'You lead!', 'good');
+          if (!first) this.pops?.pop('I ledningen!', { x: this.leader.pos.x, y: 4.4, z: this.leader.pos.z }, this.leader.p.color, 0.9);
+          feel(this.leader.p, 'Du leder!', 'good');
         }
         this.crown.update(dt, t);
         this.sparks?.update(dt);
@@ -300,7 +300,7 @@ class CoinScramble {
         this.camera.position.copy(this.home).add(this.shake.offset(dt));
         for (const b of this.bodies) {
           const place = this.bodies.filter((o) => o.score > b.score).length;
-          this.line(b.p, `${b.score} ${b.score === 1 ? 'coin' : 'coins'}${b.score ? ` · P${place + 1}` : ''}`);
+          this.line(b.p, `${b.score} mynt${b.score ? ` · P${place + 1}` : ''}`);
         }
         hud.mg(scoreHud(players, Object.fromEntries(this.bodies.map((b) => [b.p.id, b.score])), left, ' ' + icons.coin));
         if (left <= 0) {
@@ -309,7 +309,7 @@ class CoinScramble {
           this.sweep();
           this.crown.give(null);
           for (const b of this.bodies) b.mesh.userData.state.moving = 0;
-          const results = rankBy(this.bodies.map((b) => ({ id: b.p.id, value: b.score, label: `${b.score} ${b.score === 1 ? 'coin' : 'coins'}` })));
+          const results = rankBy(this.bodies.map((b) => ({ id: b.p.id, value: b.score, label: `${b.score} mynt` })));
           for (const r of results) {
             const b = this.bodies.find((x) => x.p.id === r.id);
             r.place === 0 ? b.mesh.userData.cheer(5) : b.mesh.userData.sad(5);
@@ -382,9 +382,9 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'coin-scramble',
-  name: 'Coin Scramble',
-  howTo: 'It is raining coins! Grab as many as you can in 30 seconds: burgundy ones are worth 3. Ram your rivals to shake coins out of them, most of all whoever wears the crown. At the end comes a gold rush!',
-  controlsText: 'Joystick to steer',
+  name: 'Myntregn',
+  howTo: 'Det regnar mynt! Ta så många du kan på 30 sekunder: de vinröda är värda 3. Ramma de andra så ramlar det mynt ur dem, allra mest ur den som bär kronan. På slutet blir det guldrush!',
+  controlsText: 'Styr med spaken',
   create: (ctx) => new CoinScramble(ctx),
   bot,
 };

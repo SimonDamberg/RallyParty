@@ -81,7 +81,7 @@ export default class AlpineWorld extends World {
   };
   // lab:look:end
 
-  ads = ['RALLYPARTY', 'ALPINE GP', 'GRAND PRIX', 'LAKESIDE', 'LIGHTS OUT', 'FASTEST LAP', 'PIT STOP', 'PEAK POWER'];
+  ads = ['RALLYPARTY', 'ALPERNAS GP', 'GRAND PRIX', 'SJÖUTSIKT', 'GASEN I BOTTEN', 'SNABBASTE VARV', 'DEPÅSTOPP', 'TOPPFART'];
   spaceRim = '#fbfcff';
 
   async preload() {
@@ -176,7 +176,7 @@ export default class AlpineWorld extends World {
     return {
       ...super.grandstandStyle(),
       concrete: '#dcdad4',
-      banner: '★ RALLYPARTY ALPINE GRAND PRIX ★',
+      banner: '★ RALLYPARTY ALPERNAS GRAND PRIX ★',
       crowd: ['#830017', '#D7263D', '#F6F1EC', '#2A6BE0', '#FFD000', '#00A86B', '#FF7A1A', '#7B3FE4', '#2A2024', '#3CCFCF'],
     };
   }

@@ -7,6 +7,7 @@ import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
 import { noise, rng } from '../world/nye/util.js';
 import { HillCar, makeTerrain, VEHICLE_PHYS, wrap } from './hillPhysics.js';
+import { num, nth } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -236,7 +237,7 @@ function buildHill(S, { terrain: ter, zFront, zBack, lanes }) {
     K.shine(0, 4, D / 2, { r: 9, power: 0.8 });
   });
   gate(7.5, 'START', 4);
-  gate(L, 'SUMMIT', 5);
+  gate(L, 'TOPPEN', 5);
   part(L);
   for (let i = 0; i < lanes; i++) p.at(0, h(L + 0.5) + 0.02, 0, 0, () => K.chequers(L - 0.1, L + 1.1, -i * LANE - 0.84, -i * LANE + 0.84, { size: 0.42 }));
   for (const q of ter.pits) {
@@ -250,11 +251,11 @@ function buildHill(S, { terrain: ter, zFront, zBack, lanes }) {
     for (let k = 0; k < 14; k++) K.orb(mix(q.x0, q.x1, R()), y - 0.02, mix(zBack, zFront - 0.3, R()), 0.1 + R() * 0.16, '#5c3b26', { sy: 0.55, gloss: 0.95, seg: 10 });
     const x = q.x0 - 13;
     on(x, zBack - 0.9, () => {
-      K.banner('JUMP!', { w: 3.4, h: 1.2, y: 1.5, bg: '#f0b92e', fg: '#4a1a10' });
+      K.banner('HOPP!', { w: 3.4, h: 1.2, y: 1.5, bg: '#f0b92e', fg: '#4a1a10' });
       for (let k = 0; k < 9; k++) K.bulb((k - 4) * 0.38, 2.84, 0.05, 0.08);
       K.shine(0, 1.8, 1, { r: 5, power: 0.6 });
     });
-    on(x, zFront + 0.4, () => K.banner('JUMP!', { w: 1.9, h: 0.72, y: 0.12, bg: '#f0b92e', fg: '#4a1a10', legs: false }));
+    on(x, zFront + 0.4, () => K.banner('HOPP!', { w: 1.9, h: 0.72, y: 0.12, bg: '#f0b92e', fg: '#4a1a10', legs: false }));
   }
   on(L + 9.5, back[0].z - 3.2, () => {
     K.bigTree({ x: 0, y: -0.1, z: 0, r: 2.6, h: 8.6 });
@@ -392,7 +393,7 @@ class HillClimb {
   }
 
   view() {
-    return { screen: 'mg', controls: 'pedals', name: 'Hill Climb', text: 'Hold GAS to climb!' };
+    return { screen: 'mg', controls: 'pedals', name: 'Uppförsbacke', text: 'Håll in GAS för att klättra!' };
   }
 
   input(p, msg) {
@@ -450,7 +451,7 @@ class HillClimb {
         const busy = this.racers.filter((r) => r.finish == null && !r.fly && r.crashT <= 0);
         this.hum?.rev(busy.length ? busy.reduce((s, r) => s + (r.gas ? 0.35 + Math.min(0.65, r.car.speed / 16) : 0.05), 0) / busy.length : 0);
         const order = this.order();
-        order.forEach((r, i) => this.line(r.p, r.finish != null ? `Summit! P${i + 1} in ${r.finish.toFixed(2)} s` : r.fly ? 'Up, up and away!' : r.crashT > 0 ? 'Crash! Back in a moment…' : `P${i + 1} · ${Math.round(Math.max(0, r.car.x))} m`));
+        order.forEach((r, i) => this.line(r.p, r.finish != null ? `Framme! P${i + 1} på ${num(r.finish, 2)} s` : r.fly ? 'Upp, upp och iväg!' : r.crashT > 0 ? 'Krasch! Strax tillbaka…' : `P${i + 1} · ${Math.round(Math.max(0, r.car.x))} m`));
         const left = this.deadline - this.time;
         hud.mg(this.hudHtml(left));
         if (left <= 0 || this.racers.every((r) => r.finish != null)) {
@@ -465,7 +466,7 @@ class HillClimb {
             this.racers.map((r) => ({
               id: r.p.id,
               value: r.finish != null ? 10000 - r.finish : Math.round(Math.min(r.car.maxX, this.terrain.length) * 10) / 10,
-              label: r.finish != null ? `Summit in ${r.finish.toFixed(2)}s` : `${Math.round(Math.max(0, r.car.maxX))} m up the hill`,
+              label: r.finish != null ? `Uppe på ${num(r.finish, 2)} s` : `Kom ${Math.round(Math.max(0, r.car.maxX))} m`,
             })),
             true,
           );
@@ -503,7 +504,7 @@ class HillClimb {
     r.lifts++;
     r.air = r.spinAcc = r.stuckT = 0;
     this.ctx.sfx.whoosh();
-    this.ctx.feel(r.p, 'Balloons!', 'good');
+    this.ctx.feel(r.p, 'Ballonger!', 'good');
     if (r.balloons) r.balloons.visible = true;
   }
 
@@ -517,7 +518,7 @@ class HillClimb {
     this.ctx.sfx.pop();
     if (!r.balloons) return;
     r.balloons.visible = false;
-    this.pops.pop('POP!', { x: car.x, y: car.y + 4, z: r.z }, r.p.color, 1.1);
+    this.pops.pop('POFF!', { x: car.x, y: car.y + 4, z: r.z }, r.p.color, 1.1);
     this.fx.emit({ pos: { x: car.x, y: car.y + 4.4, z: r.z }, vel: { x: 0, y: 2, z: 0 }, spread: 5, color: r.p.color, size: 0.34, gravity: 9, life: 0.9, count: 16 });
   }
 
@@ -541,10 +542,17 @@ class HillClimb {
       return;
     }
     if (r.finish != null) {
-      // roll onto the summit plateau and stop
+      // roll onto the summit plateau and stop there: once it stands still the brake is a reverse gear, and in
+      // the air it tips the nose down
       car.gas = 0;
-      car.brake = 1;
+      car.brake = car.vx > 0.6 && !car.airTime ? 1 : 0;
       car.step(dt);
+      if (car.crashed) {
+        // (a somersault over the line: back on its wheels)
+        car.crashed = false;
+        car.place(Math.max(car.x, this.terrain.length + 2));
+        r.fade = 1;
+      }
       return;
     }
     if (r.crashT > 0) {
@@ -570,13 +578,13 @@ class HillClimb {
       r.spinAcc += wrap(car.a - r.lastA);
     } else {
       if (wasAir && r.air > 0.9 && !car.crashed) {
-        float(new THREE.Vector3(car.x, car.y, r.z), `BIG AIR ${r.air.toFixed(1)}s`, palette.gold[300]);
-        feel(r.p, 'Big air!', 'great');
+        float(new THREE.Vector3(car.x, car.y, r.z), `LUFTFÄRD ${num(r.air, 1)} s`, palette.gold[300]);
+        feel(r.p, 'Luftfärd!', 'great');
         sfx.ding();
       }
       if (Math.abs(r.spinAcc) > Math.PI * 1.7 && !car.crashed) {
-        float(new THREE.Vector3(car.x, car.y + 0.6, r.z), r.spinAcc > 0 ? 'BACKFLIP!' : 'FRONTFLIP!', palette.gold[400]);
-        feel(r.p, r.spinAcc > 0 ? 'Backflip!' : 'Frontflip!', 'great');
+        float(new THREE.Vector3(car.x, car.y + 0.6, r.z), r.spinAcc > 0 ? 'BAKÅTVOLT!' : 'FRAMÅTVOLT!', palette.gold[400]);
+        feel(r.p, r.spinAcc > 0 ? 'Bakåtvolt!' : 'Framåtvolt!', 'great');
         sfx.lucky();
       }
       if (wasAir && r.air > 0.5) {
@@ -597,9 +605,9 @@ class HillClimb {
       r.crashes++;
       r.crashT = CRASH_TIME;
       sfx.crash();
-      feel(r.p, 'Crash!', 'bad');
+      feel(r.p, 'Krasch!', 'bad');
       this.shake.kick(0.6);
-      float(new THREE.Vector3(car.x, car.y, r.z), 'CRASH!', palette.flag.red);
+      float(new THREE.Vector3(car.x, car.y, r.z), 'KRASCH!', palette.flag.red);
       this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: car.vx * 0.2, y: 3, z: 0 }, spread: 3, color: '#a39a9c', size: 0.7, grow: 1.9, life: 1.1, count: 8 });
       this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: 0, y: 1.6, z: 0 }, spread: 3.4, color: '#f1e9dc', size: 0.7, grow: 1.8, life: 0.9, count: 7 });
       this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z + 0.4 }, vel: { x: 0, y: 3.4, z: 0.6 }, spread: 3.4, color: palette.gold[400], size: 0.5, grow: 1, life: 0.9, gravity: 6, count: 9, additive: true });
@@ -610,8 +618,8 @@ class HillClimb {
     if (pit) {
       r.pits++;
       sfx.splash();
-      feel(r.p, 'Splash!', 'bad');
-      float(new THREE.Vector3(car.x, car.y, r.z), 'SPLASH!', '#c9a27a');
+      feel(r.p, 'Plask!', 'bad');
+      float(new THREE.Vector3(car.x, car.y, r.z), 'PLASK!', '#c9a27a');
       this.fx.emit({ pos: { x: car.x, y: car.y, z: r.z }, vel: { x: 0, y: 5, z: 0 }, spread: 2.5, color: '#5a4128', size: 0.7, grow: 1.4, life: 1, gravity: 9, count: 22 });
       const times = (r.sunk.get(pit) || 0) + 1;
       r.sunk.set(pit, times);
@@ -634,14 +642,14 @@ class HillClimb {
       if (this.deadline > this.time + FINISH_GRACE) {
         // first to the top: everyone else gets a short last call
         this.deadline = this.time + FINISH_GRACE;
-        if (this.racers.length > 1) this.ctx.hud.toast?.(`<b>${FINISH_GRACE} seconds</b> to reach the summit!`, 2200);
+        if (this.racers.length > 1) this.ctx.hud.toast?.(`<b>${FINISH_GRACE} sekunder</b> kvar att nå toppen!`, 2200);
         sfx.whistle?.();
       }
       const place = this.racers.filter((o) => o !== r && o.finish != null).length;
-      feel(r.p, ['1st!', '2nd!', '3rd!'][place] || `${place + 1}th!`, place ? 'good' : 'great');
+      feel(r.p, `${nth(place + 1)}!`, place ? 'good' : 'great');
       if (place) sfx.ding();
       else sfx.fanfare();
-      float(new THREE.Vector3(car.x, car.y, r.z), `SUMMIT! ${this.time.toFixed(2)}s`, palette.gold[300]);
+      float(new THREE.Vector3(car.x, car.y, r.z), `TOPPEN! ${num(this.time, 2)} s`, palette.gold[300]);
       this.confetti.burst({ x: car.x, y: car.y + 2, z: r.z }, [r.p.color, palette.gold[400], palette.ivory], 70);
     }
   }
@@ -658,12 +666,12 @@ class HillClimb {
       <div class="mg-timer">${Math.ceil(Math.max(0, left))}</div>
       <div class="mg-progress">${this.racers
         .map((r) => `<i style="--c:${r.p.color};left:${(Math.min(1, Math.max(0, r.car.x) / L) * 100).toFixed(1)}%" title="${esc(r.p.name)}"></i>`)
-        .join('')}<b>SUMMIT</b></div>
+        .join('')}<b>TOPPEN</b></div>
       <div class="mg-scores">${order
         .map(
           (r) =>
             `<div class="mg-score" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${
-              r.finish != null ? r.finish.toFixed(2) + 's' : r.fly ? 'UP!' : r.crashT > 0 ? 'CRASH' : Math.round(Math.max(0, r.car.x)) + ' m'
+              r.finish != null ? num(r.finish, 2) + ' s' : r.fly ? 'UPP!' : r.crashT > 0 ? 'KRASCH' : Math.round(Math.max(0, r.car.x)) + ' m'
             }</b></div>`,
         )
         .join('')}</div>`;
@@ -758,10 +766,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'hill-climb',
-  name: 'Hill Climb',
+  name: 'Uppförsbacke',
+  endWord: 'I MÅL!',
   howTo:
-    'Race up a bumpy hillside in your own lane. Hold GAS to climb, but too much on a steep bit and you’ll flip! In the air, GAS tips your nose up and BRAKE tips it down: land on your wheels. Clear the mud pits. Too far behind? Balloons bring you back. First to the summit wins.',
-  controlsText: 'Hold GAS (right) · BRAKE (left) · tilt in the air',
+    'Kör ikapp uppför en guppig backe, var och en i sitt eget spår. Håll in GAS för att klättra, men för mycket gas i branten och du slår runt! I luften lyfter GAS nosen och BROMS sänker den: landa på hjulen. Hoppa över lergroparna. Hamnar du långt efter hämtar ballongerna dig. Först till toppen vinner.',
+  controlsText: 'Håll in GAS (höger) · BROMS (vänster) · luta bilen i luften',
   create: (ctx) => new HillClimb(ctx),
   bot,
   tuning: TUNING,

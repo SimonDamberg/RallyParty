@@ -12,8 +12,8 @@ import { carsAhead, botShop } from './bots.js';
 import { line } from './annaLines.js';
 
 const TWIST_WHEEL = [
-  { id: 'coins', label: '+10 coins' },
-  { id: 'tow', label: 'Trophy tow' },
+  { id: 'coins', label: '+10 mynt' },
+  { id: 'tow', label: 'Pokalbogsering' },
   { id: 'turbo', label: 'Turbo' },
 ];
 
@@ -33,7 +33,7 @@ export const turnRules = {
 
   async slipstream(p, slip) {
     const { hud, engine } = this;
-    hud.banner(`Slipstream! +${SLIPSTREAM}`, slip.why === 'last' ? `${p.name} is in last place` : `${p.name} is right behind ${slip.other.name}`);
+    hud.banner(`Slipstream! +${SLIPSTREAM}`, slip.why === 'last' ? `${p.name} ligger sist` : `${p.name} ligger i rygg på ${slip.other.name}`);
     sfx.whoosh();
     if (p.stats) p.stats.slipstreams++;
     this.floatAt(p.mesh.position, `+${SLIPSTREAM} slipstream`, palette.space.drs);
@@ -55,7 +55,7 @@ export const turnRules = {
     });
     const pool = near.length ? near : free;
     const next = pool[Math.floor(Math.random() * pool.length)];
-    hud.banner("Anna's trophy tow", `Off to just ahead of ${last.name}`);
+    hud.banner('Anna bogserar pokalen', `Den hamnar strax framför ${last.name}`);
     this.say('trophyTow', { name: last.name }, { pose: 'point' });
     await this.flyTrophy(next);
     // Show who it's for: the trophy and the last car in one shot.
@@ -89,7 +89,7 @@ export const turnRules = {
 
   async drsZone(p) {
     const { hud, engine } = this;
-    hud.banner('DRS open!', `${p.name} zooms ${DRS_SPACES} spaces on`);
+    hud.banner('DRS öppet!', `${p.name} susar ${DRS_SPACES} rutor till`);
     sfx.boost();
     p.mesh.userData.cheer(0.8);
     if (Math.random() < 0.6) this.say('drs', { name: p.name }, { pose: 'cheer' });
@@ -120,29 +120,29 @@ export const turnRules = {
     if (!it) return false;
     if (it.id === 'tow') {
       const target = carsAhead(board, this.players, p, 60)[0]?.o;
-      if (!target) return this.itemFizzle(p, 'Nobody ahead to tow!');
+      if (!target) return this.itemFizzle(p, 'Ingen framför att bogsera!');
       this.spendItem(p, it);
-      hud.banner(`${p.name} throws a tow rope!`, `${target.name} is pulled back 3 spaces`);
+      hud.banner(`${p.name} kastar en bogserlina!`, `${target.name} dras 3 rutor bakåt`);
       sfx.clunk();
       this.say('itemTow', { name: p.name, other: target.name }, { pose: 'shrug' });
       this.film(target, 'drive');
       await engine.wait(0.8);
       await this.reverse(target, 3);
       target.mesh.userData.sad(1.4);
-      this.floatAt(target.mesh.position, '−3 spaces', palette.brand[300]);
+      this.floatAt(target.mesh.position, '−3 rutor', palette.brand[300]);
       await engine.wait(1);
     } else if (it.id === 'magnet') {
       const path = board.trophyNode == null ? null : route(board, p.node, board.trophyNode);
-      if (!path?.length) return this.itemFizzle(p, 'The trophy is right here!');
+      if (!path?.length) return this.itemFizzle(p, 'Pokalen står ju precis här!');
       this.spendItem(p, it);
       const dest = path[Math.max(0, path.length - 1 - 4)];
-      hud.banner(`${p.name} switches on the Trophy magnet!`, 'The trophy jumps towards them');
+      hud.banner(`${p.name} slår på pokalmagneten!`, 'Pokalen hoppar närmare');
       this.say('itemMagnet', { name: p.name }, { pose: 'point' });
       await this.flyTrophy(dest, { height: 4, secs: 1.4 });
     } else {
       this.spendItem(p, it);
       p.turbo = true;
-      hud.banner(`${p.name} fires up the Turbo!`, 'An extra die this turn');
+      hud.banner(`${p.name} drar på turbon!`, 'En extra tärning den här turen');
       sfx.rev();
       p.mesh.userData.cheer(1);
       this.say('itemTurbo', { name: p.name }, { pose: 'cheer' });
@@ -160,7 +160,7 @@ export const turnRules = {
   },
 
   async itemFizzle(p, text) {
-    this.hud.banner(text, `${p.name} keeps the card`);
+    this.hud.banner(text, `${p.name} behåller kortet`);
     await this.engine.wait(1.4);
     this.hud.hideBanner();
     return false;
@@ -198,7 +198,7 @@ export const turnRules = {
     if (p.item || p.coins < Math.min(...ITEMS.map((i) => i.price))) return;
     const dice = this.dice.mesh.visible;
     this.dice.mesh.visible = false;
-    hud.banner('Pit-lane shop', `${p.name} is browsing the team radio cards`);
+    hud.banner('Depåbutiken', `${p.name} bläddrar bland teamradiokorten`);
     if (Math.random() < 0.5) this.say('shop', { name: p.name }, { pose: 'present' });
     const res = await this.ask(
       p,
@@ -210,8 +210,8 @@ export const turnRules = {
       this.addCoins(p, -it.price);
       this.giveItem(p, it.id);
       sfx.coin();
-      hud.banner(`${p.name} buys a ${it.name}`, it.text);
-    } else hud.banner('Just looking', `${p.name} drives on`);
+      hud.banner(`${p.name} köper en ${it.name.toLowerCase()}`, it.text);
+    } else hud.banner('Tittade bara', `${p.name} kör vidare`);
     await engine.wait(1.2);
     hud.hideBanner();
     this.dice.mesh.visible = dice;
@@ -232,7 +232,7 @@ export const turnRules = {
   async finalLapTwist() {
     const { hud, engine } = this;
     hud.setRound(this.round, this.settings.rounds, true);
-    hud.banner('Final-lap twist!', 'Boost spaces and the last minigame pay double');
+    hud.banner('Slutspurt!', 'Bonusrutorna och det sista minispelet ger dubbelt');
     sfx.fanfare();
     this.say('twist', {}, { pose: 'present' });
     await engine.wait(3);
@@ -246,7 +246,7 @@ export const turnRules = {
       await engine.wait(0.8);
       this.addCoins(last, 10, true, null, last.mesh.position);
       last.mesh.userData.cheer(1.5);
-      hud.banner(`${last.name} wins 10 coins!`, 'From the bonus wheel');
+      hud.banner(`${last.name} vinner 10 mynt!`, 'Från bonushjulet');
       await engine.wait(1.8);
     } else if (prize === 'tow') {
       await this.towTrophy(last);
@@ -255,7 +255,7 @@ export const turnRules = {
       this.film(last, 'close');
       sfx.rev();
       last.mesh.userData.cheer(1.5);
-      hud.banner(`${last.name} gets a Turbo!`, 'An extra die on the next roll');
+      hud.banner(`${last.name} får en turbo!`, 'En extra tärning i nästa slag');
       await engine.wait(1.8);
     }
     hud.hideBanner();

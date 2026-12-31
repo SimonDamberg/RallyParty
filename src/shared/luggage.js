@@ -70,7 +70,7 @@ const shades = (g, x, y, s) => {
 
 const LIST = {
   duck: {
-    name: 'the duck', map: ['x'], paper: '#6fb4cb',
+    name: 'ankan', map: ['x'], paper: '#6fb4cb',
     draw(g) {
       line(g, [[0.1, 0.84], [0.3, 0.78], [0.5, 0.85], [0.7, 0.78], [0.9, 0.84]], 0.035, '#cfe8ee');
       shape(g, [[0.14, 0.5], [0.34, 0.58], [0.3, 0.74]], '#e5a81f');
@@ -82,7 +82,7 @@ const LIST = {
     },
   },
   cheese: {
-    name: 'the cheese', map: ['x'], paper: '#b5473a',
+    name: 'osten', map: ['x'], paper: '#b5473a',
     draw(g) {
       shape(g, [[0.12, 0.52], [0.58, 0.2], [0.9, 0.46]], '#fbe08a');
       shape(g, [[0.12, 0.52], [0.9, 0.46], [0.9, 0.76], [0.12, 0.82]], '#f0bd3c');
@@ -91,7 +91,7 @@ const LIST = {
     },
   },
   goldfish: {
-    name: 'the goldfish', map: ['x'], paper: '#e7a55c',
+    name: 'guldfisken', map: ['x'], paper: '#e7a55c',
     draw(g) {
       oval(g, 0.5, 0.88, 0.26, 0.05, 'rgba(60,25,10,.3)');
       oval(g, 0.5, 0.54, 0.37, 0.34, '#d6eef2');
@@ -113,7 +113,7 @@ const LIST = {
     },
   },
   gnome: {
-    name: 'the gnome', map: ['x', 'x'], paper: '#93b57e',
+    name: 'trädgårdstomten', map: ['x', 'x'], paper: '#93b57e',
     draw(g) {
       box(g, 0.24, 1.72, 0.24, 0.15, 0.07, '#4a2f22');
       box(g, 0.53, 1.72, 0.24, 0.15, 0.07, '#4a2f22');
@@ -131,7 +131,7 @@ const LIST = {
     },
   },
   pineapple: {
-    name: 'the pineapple', map: ['x', 'x'], paper: '#e79a80',
+    name: 'ananasen', map: ['x', 'x'], paper: '#e79a80',
     draw(g) {
       for (const [a, l] of [[-0.9, 0.42], [0.9, 0.42], [-0.5, 0.56], [0.5, 0.56], [0, 0.66]]) shape(g, [[0.5 - 0.1, 0.72], [0.5 + Math.sin(a) * l * 0.55 - 0.05, 0.72 - l * 0.55], [0.5 + Math.sin(a) * l, 0.74 - Math.cos(a) * l], [0.5 + 0.1, 0.74]], a ? '#4f8a4f' : '#69a45c');
       oval(g, 0.5, 1.26, 0.35, 0.58, '#eab23a');
@@ -149,7 +149,7 @@ const LIST = {
     },
   },
   herring: {
-    name: 'the herring', map: ['xx'], paper: '#e9c766',
+    name: 'sillen', map: ['xx'], paper: '#e9c766',
     draw(g) {
       shape(g, [[1.52, 0.5], [1.86, 0.2], [1.78, 0.5], [1.86, 0.8]], '#5f7f92');
       shape(g, [[0.72, 0.3], [1.05, 0.14], [1.16, 0.34]], '#5f7f92');
@@ -168,7 +168,7 @@ const LIST = {
     },
   },
   welly: {
-    name: 'one wellington', map: ['x.', 'xx'], paper: '#c9d8c4',
+    name: 'en ensam stövel', map: ['x.', 'xx'], paper: '#c9d8c4',
     draw(g) {
       g.fillStyle = '#3f7a56';
       g.beginPath();
@@ -191,7 +191,7 @@ const LIST = {
     },
   },
   lamp: {
-    name: 'the floor lamp', map: ['x', 'x', 'x'], paper: '#5f4f78',
+    name: 'golvlampan', map: ['x', 'x', 'x'], paper: '#5f4f78',
     draw(g) {
       shape(g, [[0.2, 0.86], [0.8, 0.86], [1.0, 2.98], [0, 2.98]], 'rgba(255,214,120,.24)');
       line(g, [[0.5, 0.8], [0.5, 2.7]], 0.075, '#d9a441');
@@ -205,7 +205,7 @@ const LIST = {
     },
   },
   umbrella: {
-    name: 'the umbrella', map: ['xxx'], paper: '#cfd9d2',
+    name: 'paraplyet', map: ['xxx'], paper: '#cfd9d2',
     draw(g) {
       line(g, [[0.12, 0.5], [2.5, 0.5]], 0.07, '#8a5a34');
       line(g, [[2.42, 0.5], [2.86, 0.5], [2.84, 0.82], [2.56, 0.8]], 0.1, '#8a5a34');
@@ -217,7 +217,7 @@ const LIST = {
     },
   },
   skis: {
-    name: 'the skis', map: ['x', 'x', 'x', 'x'], paper: '#b8d3df',
+    name: 'skidorna', map: ['x', 'x', 'x', 'x'], paper: '#b8d3df',
     draw(g) {
       for (const [x, c, d] of [[0.31, '#d8472f', '#a92f1e'], [0.69, '#d8472f', '#a92f1e']]) {
         shape(g, [[x, 0.08], [x + 0.13, 0.34], [x + 0.12, 3.84], [x - 0.12, 3.84], [x - 0.13, 0.34]], c);
@@ -233,7 +233,7 @@ const LIST = {
     },
   },
   dachshund: {
-    name: 'the dachshund', map: ['xxxx'], paper: '#e6b469',
+    name: 'taxen', map: ['xxxx'], paper: '#e6b469',
     draw(g) {
       line(g, [[3.5, 0.5], [3.76, 0.42], [3.88, 0.14]], 0.085, '#8f5529');
       for (const x of [0.98, 1.2, 3.18, 3.4]) box(g, x, 0.62, 0.15, 0.26, 0.06, x === 1.2 || x === 3.4 ? '#6f3f1d' : '#8f5529');
@@ -248,11 +248,11 @@ const LIST = {
       line(g, [[0.24, 0.58], [0.36, 0.64], [0.48, 0.58]], 0.03, LINE);
       box(g, 1.08, 0.28, 0.12, 0.47, 0.05, '#c8322e');
       oval(g, 1.14, 0.77, 0.06, 0.06, '#f0c15a');
-      words(g, 'LONG', 2.3, 0.45, 0.2, 'rgba(255,240,214,.5)');
+      words(g, 'LÅNG', 2.3, 0.45, 0.2, 'rgba(255,240,214,.5)');
     },
   },
   sink: {
-    name: 'the kitchen sink', map: ['xx', 'xx'], paper: '#7fa9a6',
+    name: 'diskhon', map: ['xx', 'xx'], paper: '#7fa9a6',
     draw(g) {
       line(g, [[1.0, 0.78], [1.0, 0.22], [1.44, 0.18], [1.46, 0.5]], 0.13, '#b7c0c4');
       line(g, [[0.98, 0.74], [0.98, 0.28]], 0.035, '#eef2f3');
@@ -269,7 +269,7 @@ const LIST = {
     },
   },
   telly: {
-    name: 'the telly', map: ['xx', 'xx'], paper: '#d58a5c',
+    name: 'tjock-tv:n', map: ['xx', 'xx'], paper: '#d58a5c',
     draw(g) {
       line(g, [[1.0, 0.46], [0.62, 0.1]], 0.045, '#4a4245');
       line(g, [[1.0, 0.46], [1.36, 0.12]], 0.045, '#4a4245');
@@ -292,7 +292,7 @@ const LIST = {
     },
   },
   flamingo: {
-    name: 'the flamingo', map: ['x.', 'x.', 'xx'], paper: '#7cc7c4',
+    name: 'flamingon', map: ['x.', 'x.', 'xx'], paper: '#7cc7c4',
     draw(g) {
       line(g, [[0.08, 2.88], [0.5, 2.82], [1.0, 2.9], [1.5, 2.82], [1.92, 2.88]], 0.04, '#d6f0ee');
       oval(g, 1.02, 2.5, 0.82, 0.34, '#ef7f98');
@@ -308,7 +308,7 @@ const LIST = {
     },
   },
   stick: {
-    name: 'the hockey stick', map: ['.x', '.x', 'xx'], paper: '#dbe6ea',
+    name: 'hockeyklubban', map: ['.x', '.x', 'xx'], paper: '#dbe6ea',
     draw(g) {
       line(g, [[0.2, 2.3], [0.9, 2.92]], 0.02, '#a9c1cc');
       line(g, [[1.1, 1.0], [1.9, 1.5]], 0.02, '#a9c1cc');
@@ -319,11 +319,11 @@ const LIST = {
       for (const x of [0.4, 0.56, 0.72]) line(g, [[x, 2.58], [x - 0.04, 2.83]], 0.025, '#6a6063');
       oval(g, 0.5, 2.3, 0.2, 0.08, '#1f1a1c');
       oval(g, 0.5, 2.25, 0.2, 0.08, '#443b3e');
-      words(g, 'PENALTY', 1.5, 1.42, 0.15, '#7d4d20', -1.468);
+      words(g, 'UTVISAD', 1.5, 1.42, 0.15, '#7d4d20', -1.468);
     },
   },
   moose: {
-    name: 'the moose', map: ['xxx', '.x.'], paper: '#4f7a5c',
+    name: 'älgen', map: ['xxx', '.x.'], paper: '#4f7a5c',
     draw(g) {
       for (const k of [-1, 1]) {
         const at = (x, y) => [1.5 + k * x, y];
@@ -340,7 +340,7 @@ const LIST = {
     },
   },
   snake: {
-    name: 'the draught snake', map: ['.xx', 'xx.'], paper: '#e6a79b',
+    name: 'dragormen', map: ['.xx', 'xx.'], paper: '#e6a79b',
     draw(g) {
       const body = [[0.2, 1.5], [0.6, 1.24], [0.94, 1.72], [1.3, 1.46], [1.5, 1.0], [1.36, 0.5], [1.86, 0.26], [2.4, 0.5]];
       line(g, body, 0.34, '#4f8a4f');
@@ -357,7 +357,7 @@ const LIST = {
     },
   },
   hoover: {
-    name: 'the hoover', map: ['xx.', '.xx'], paper: '#d9c48f',
+    name: 'dammsugaren', map: ['xx.', '.xx'], paper: '#d9c48f',
     draw(g) {
       line(g, [[1.5, 0.5], [1.94, 0.36], [1.9, 0.9], [1.4, 1.2], [1.7, 1.6], [2.3, 1.42], [2.54, 1.62]], 0.13, '#4a4a52');
       g.save();
@@ -378,7 +378,7 @@ const LIST = {
     },
   },
   armchair: {
-    name: 'the armchair', map: ['x.', 'xx', 'xx'], paper: '#aebf9a',
+    name: 'fåtöljen', map: ['x.', 'xx', 'xx'], paper: '#aebf9a',
     draw(g) {
       for (const x of [0.3, 1.66]) box(g, x - 0.07, 2.6, 0.16, 0.28, 0.04, '#5d3a24');
       box(g, 0.14, 0.16, 0.74, 2.4, 0.3, '#3a6ea5');
@@ -401,7 +401,7 @@ const LIST = {
     },
   },
   bath: {
-    name: 'the bathtub', map: ['x.x', 'xxx'], paper: '#d79fae',
+    name: 'badkaret', map: ['x.x', 'xxx'], paper: '#d79fae',
     draw(g) {
       for (const x of [0.62, 2.38]) {
         oval(g, x, 1.84, 0.13, 0.08, '#d9a441');
@@ -423,11 +423,11 @@ const LIST = {
         oval(g, x - r * 0.3, y - r * 0.3, r * 0.3, r * 0.25, '#ffffff');
       }
       box(g, 0.08, 0.94, 2.84, 0.17, 0.085, '#ffffff');
-      words(g, 'DUCK GOES HERE', 1.5, 1.42, 0.17, '#b98a94');
+      words(g, 'HÄR BOR ANKAN', 1.5, 1.42, 0.17, '#b98a94');
     },
   },
   parasol: {
-    name: 'the parasol', map: ['xxx', '.x.', '.x.'], paper: '#f0d083',
+    name: 'parasollet', map: ['xxx', '.x.', '.x.'], paper: '#f0d083',
     draw(g) {
       line(g, [[1.5, 0.4], [1.5, 2.8]], 0.085, '#8a5a34');
       line(g, [[1.18, 2.84], [1.5, 2.74], [1.84, 2.84]], 0.16, '#d9b25c');
@@ -453,7 +453,7 @@ const LIST = {
     },
   },
   suitcase: {
-    name: 'the suitcase', map: ['xxx', 'xxx'], paper: '#c89a5b',
+    name: 'resväskan', map: ['xxx', 'xxx'], paper: '#c89a5b',
     draw(g) {
       line(g, [[1.16, 0.3], [1.2, 0.12], [1.8, 0.12], [1.84, 0.3]], 0.1, '#4a2c1c');
       box(g, 0.14, 0.26, 2.72, 1.58, 0.2, '#8a4f2c');
@@ -474,7 +474,7 @@ const LIST = {
     },
   },
   fridge: {
-    name: 'the fridge', map: ['xx', 'xx', 'xx'], paper: '#c98f86',
+    name: 'kylskåpet', map: ['xx', 'xx', 'xx'], paper: '#c98f86',
     draw(g) {
       for (const x of [0.4, 1.6]) box(g, x - 0.1, 2.76, 0.2, 0.14, 0.04, '#4a4245');
       box(g, 0.18, 0.14, 1.64, 2.66, 0.24, '#8cc6b4');
@@ -490,12 +490,12 @@ const LIST = {
       for (const x of [0.71, 0.93]) oval(g, x, 1.57, 0.05, 0.05, LINE);
       oval(g, 0.82, 1.17, 0.05, 0.05, '#e8b83c');
       box(g, 0.56, 1.98, 0.56, 0.26, 0.02, '#f0d083');
-      words(g, 'MILK!', 0.84, 2.115, 0.19, '#7a2a1c', -0.05);
+      words(g, 'MJÖLK!', 0.84, 2.115, 0.19, '#7a2a1c', -0.05);
       oval(g, 0.66, 0.6, 0.1, 0.1, '#e4715f');
     },
   },
   cactus: {
-    name: 'the cactus', map: ['.x', 'xx', '.x'], paper: '#efc79a',
+    name: 'kaktusen', map: ['.x', 'xx', '.x'], paper: '#efc79a',
     draw(g) {
       shape(g, [[1.14, 2.3], [1.86, 2.3], [1.74, 2.88], [1.26, 2.88]], '#c25e38');
       box(g, 1.08, 2.18, 0.84, 0.18, 0.04, '#d8744a');

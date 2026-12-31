@@ -5,6 +5,7 @@ import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 import { rng } from '../world/nye/util.js';
+import { count } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -99,8 +100,8 @@ function buildYard(S, win) {
   K.stripe([0, -6.3], [0, 6.3], 0.16, 0.03, CARD);
   for (const s of [-1, 1]) for (let k = 0; k < 3; k++) p.at(s * (win * (0.32 + k * 0.2)), 0.032, 4.9, 0, () => p.ink(CARD).quad([-0.3 * s, 0, 0.45 * s], [0.25 * s, 0, 0], [0.45 * s, 0, 0], [-0.1 * s, 0, 0.45 * s]).quad([0.25 * s, 0, 0], [-0.3 * s, 0, -0.45 * s], [-0.1 * s, 0, -0.45 * s], [0.45 * s, 0, 0]));
   // the wall behind it
-  K.hoarding([-24, -7.9], [-6.5, -7.9], ['HEAVE!', 'TIMBER', 'RALLYPARTY']);
-  K.hoarding([6.5, -7.9], [24, -7.9], ['PULL!', 'WINCH', 'TIMBER']);
+  K.hoarding([-24, -7.9], [-6.5, -7.9], ['HUGG I!', 'VIRKE', 'RALLYPARTY']);
+  K.hoarding([6.5, -7.9], [24, -7.9], ['DRA!', 'VINSCH', 'VIRKE']);
   for (let k = 0; k < 7; k++) K.tyres(-5.4 + k * 1.8, -7.9, { n: 2 + (k % 2), colors: k % 2 ? [C.brand, CARD] : ['#312c2e'], seed: k });
 
   // people, in the middle where everyone can see them
@@ -125,7 +126,7 @@ function buildYard(S, win) {
     K.block(6.6, 0.9, 1.3, C.wood, { y: 0.3, z: 0.9, kind: KIND.wood, bevel: 0.04 });
     p.at(-0.6, 1.62, 0.55, { rz: Math.PI / 2 }, () => K.turned([[0, -2.6], [0.4, -2.6], [0.4, 2.6], [0, 2.6]], C.bark, { seg: 13, kind: CRAFT.mache, crease: 0.4 }));
     for (const s of [-1, 1]) p.ink(C.woodLight, { kind: KIND.wood }).at(-0.6 + s * 2.61, 1.62, 0.55, { ry: (s * Math.PI) / 2 }, (q) => q.disc(0.36, 14, { up: false }));
-    p.at(0, 0, 2.72, 0, () => K.banner('SAWMILL', { w: 4.4, h: 0.86, y: 3.4, bg: '#2e4a63', legs: false }));
+    p.at(0, 0, 2.72, 0, () => K.banner('SÅGVERK', { w: 4.4, h: 0.86, y: 3.4, bg: '#2e4a63', legs: false }));
     K.shine(0, 3, 3.4, { r: 9, power: 1 });
     K.slab(9.4, 6, 0.95);
     K.person({ x: 2.8, y: 0.3, z: 2, ry: 0.3, s: 1.1, hue: 3, hat: '#e0a030' });
@@ -211,11 +212,11 @@ class TowTug {
     // (recoloured each round: the truck side wears the driver's colour)
     this.sides = {};
     for (const [x, col, label] of [
-      [-this.T.win, CREW_COLOR, 'CREW'],
-      [this.T.win, palette.flag.red, 'TRUCK'],
+      [-this.T.win, CREW_COLOR, 'LAGET'],
+      [this.T.win, palette.flag.red, 'BÄRGAREN'],
     ]) {
       const line = stage.solid((p) => p.ink('#ffffff').box(0.5, 0.05, 12.7), { at: [x, 0, 0], material: stage.tint(col) });
-      const sign = stage.sign(label, { w: 2.6, h: 0.8, bg: col, fg: '#fff', frame: C.woodDark });
+      const sign = stage.sign(label, { w: 2.6, h: 0.8, bg: col, fg: '#fff', frame: C.woodDark, like: 'BÄRGAREN' });
       sign.position.set(x, 0.72, 6.75);
       sign.rotation.x = -0.12;
       scene.add(sign);
@@ -344,8 +345,8 @@ class TowTug {
     const crewCol = this.duel ? this.team[0].p.color : CREW_COLOR;
     this.sideColors = { crew: crewCol, truck: truckCol };
     for (const [key, col, text] of [
-      ['CREW', crewCol, this.duel ? this.team[0].p.name.toUpperCase() : 'CREW'],
-      ['TRUCK', truckCol, 'TRUCK'],
+      ['LAGET', crewCol, this.duel ? this.team[0].p.name.toUpperCase() : 'LAGET'],
+      ['BÄRGAREN', truckCol, 'BÄRGAREN'],
     ]) {
       this.sides[key].line.material.color.set(col);
       this.sides[key].sign.userData.draw(text, { bg: col, fg: inkOn(col) });
@@ -358,13 +359,13 @@ class TowTug {
     const solo = pl === this.solo;
     const hasWinch = this.duel || solo;
     let text = '';
-    if (this.phase === 'intro') text = solo ? 'You’re in the tow truck! Pull them out!' : `${this.solo ? esc(this.solo.p.name) : ''} has the truck. Team up and pull!`;
-    else if (this.phase === 'pull') text = hasWinch ? (pl.charge >= 1 ? 'WINCH READY!' : 'Heave! Left, right, left…') : 'Heave! Left, right, left…';
+    if (this.phase === 'intro') text = solo ? 'Du kör bärgningsbilen! Dra upp dem!' : `${this.solo ? esc(this.solo.p.name) : ''} kör bärgningsbilen. Hjälps åt och dra!`;
+    else if (this.phase === 'pull') text = hasWinch ? (pl.charge >= 1 ? 'VINSCHEN ÄR LADDAD!' : 'Dra! Vänster, höger, vänster…') : 'Dra! Vänster, höger, vänster…';
     else if (this.phase === 'result') text = pl.lastText || '';
     return {
       screen: 'mg',
       controls: 'tug',
-      name: 'Tow Truck Tug',
+      name: 'Dragkampen',
       role: solo ? 'solo' : 'team',
       winch: hasWinch,
       charge: Math.round(Math.min(1, pl.charge) * 10) / 10,
@@ -398,7 +399,7 @@ class TowTug {
         this.ctx.sfx.rev?.();
         this.ctx.sfx.winch();
         this.shake.kick(0.35);
-        this.ctx.float(new THREE.Vector3(this.duel && pl !== this.solo ? -4 : 6.2, 3, 0), 'WINCH!', palette.gold[300]);
+        this.ctx.float(new THREE.Vector3(this.duel && pl !== this.solo ? -4 : 6.2, 3, 0), 'VINSCH!', palette.gold[300]);
         this.ctx.setView(p, this.phoneView(pl));
       }
     }
@@ -414,10 +415,10 @@ class TowTug {
       this.phase = 'intro';
       this.syncAll();
       this.hud();
-      hud.countdown(this.duel ? `ROUND ${this.round + 1}` : `${this.solo.p.name.toUpperCase()} vs ALL`);
+      hud.countdown(this.duel ? `OMGÅNG ${this.round + 1}` : `${this.solo.p.name.toUpperCase()} MOT ALLA`);
       sfx.whoosh();
       await engine.wait(1.6);
-      hud.countdown('HEAVE!');
+      hud.countdown('HUGG I!');
       sfx.gun?.();
       this.phase = 'pull';
       this.pullAt = engine.time;
@@ -456,7 +457,7 @@ class TowTug {
         this.stats.soloWins++;
         this.solo.points += SOLO_PTS;
         this.solo.roundsWon++;
-        hud.countdown(this.duel ? `${this.solo.p.name.toUpperCase()} WINS!` : 'TRUCK WINS!');
+        hud.countdown(this.duel ? `${this.solo.p.name.toUpperCase()} VINNER!` : 'BÄRGAREN VINNER!');
         sfx.fanfare();
         this.confetti.burst({ x: 6.2, y: 3, z: 0 }, [this.solo.p.color, palette.gold[400], palette.ivory], 60);
       } else if (teamWon) {
@@ -465,18 +466,18 @@ class TowTug {
           pl.points += this.duel ? SOLO_PTS : TEAM_PTS;
           pl.roundsWon++;
         }
-        hud.countdown(this.duel ? `${this.team[0].p.name.toUpperCase()} WINS!` : 'CREW WINS!');
+        hud.countdown(this.duel ? `${this.team[0].p.name.toUpperCase()} VINNER!` : 'LAGET VINNER!');
         sfx.fanfare();
         this.confetti.burst({ x: -4, y: 3, z: 0 }, this.team.map((pl) => pl.p.color).concat(palette.gold[400]), 60);
       } else {
         this.stats.draws++;
-        hud.countdown('DEAD HEAT!');
+        hud.countdown('OAVGJORT!');
         sfx.lose();
       }
       for (const pl of this.players) {
         const mine = pl === this.solo ? soloWon : teamWon;
-        if (soloWon || teamWon) this.ctx.feel(pl.p, mine ? `+${this.duel || pl === this.solo ? SOLO_PTS : TEAM_PTS}` : 'Dragged off!', mine ? 'great' : 'bad');
-        pl.lastText = soloWon || teamWon ? (mine ? 'You won the round!' : 'Pulled over the line!') : 'Dead heat!';
+        if (soloWon || teamWon) this.ctx.feel(pl.p, mine ? `+${this.duel || pl === this.solo ? SOLO_PTS : TEAM_PTS}` : 'Bortdragen!', mine ? 'great' : 'bad');
+        pl.lastText = soloWon || teamWon ? (mine ? 'Du vann omgången!' : 'Dragen över linjen!') : 'Oavgjort!';
       }
       // and off they go, over the line and further
       this.haul = soloWon ? this.T.win + HAUL : teamWon ? -this.T.win - HAUL : null;
@@ -492,13 +493,13 @@ class TowTug {
     }
     this.running = false;
     this.phase = 'end';
+    // ties go to whoever is behind on the board, like the truck picks
+    const worth = (pl) => pl.points * 1000 - (pl.p.trophies ?? 0) * 100 - Math.min(99, pl.p.coins ?? 0);
     return rankBy(
-      this.players.map((pl) => ({
-        id: pl.p.id,
-        // ties go to whoever is behind on the board, like the truck picks
-        value: pl.points * 1000 - (pl.p.trophies ?? 0) * 100 - Math.min(99, pl.p.coins ?? 0),
-        label: `${pl.points} pts · ${pl.roundsWon} round${pl.roundsWon === 1 ? '' : 's'} won${this.players.some((o) => o !== pl && o.points === pl.points) ? ' · tie → underdog' : ''}`,
-      })),
+      this.players.map((pl) => {
+        const helped = this.players.some((o) => o.points === pl.points && worth(o) < worth(pl));
+        return { id: pl.p.id, value: worth(pl), label: `${pl.points} p · ${count(pl.roundsWon, 'seger', 'segrar')}${helped ? ' · underdogbonus' : ''}` };
+      }),
       true,
     );
   }
@@ -514,7 +515,7 @@ class TowTug {
         if (pl.winchT > 0) pl.winchT = Math.max(0, pl.winchT - dt);
         else if (pl.charge < 1) {
           pl.charge = Math.min(1, pl.charge + dt / T.winchCharge);
-          if (pl.charge >= 1) this.ctx.feel(pl.p, 'Winch ready!', 'good');
+          if (pl.charge >= 1) this.ctx.feel(pl.p, 'Vinschen är laddad!', 'good');
         }
       }
     }
@@ -547,9 +548,9 @@ class TowTug {
     const pct = ((Math.max(-W, Math.min(W, this.x)) + W) / (2 * W)) * 100;
     const left = this.phase === 'pull' ? Math.max(0, this.T.roundTime - (this.ctx.engine.time - this.pullAt)) : null;
     const soloName = this.solo ? esc(this.solo.p.name) : '';
-    const teamName = this.duel ? esc(this.team?.[0]?.p.name || '') : 'CREW';
+    const teamName = this.duel ? esc(this.team?.[0]?.p.name || '') : 'LAGET';
     this.ctx.hud.mg(`
-      <div class="mg-big"><small>ROUND ${this.round + 1} OF ${this.rounds.length}${left != null ? ` · ${Math.ceil(left)}s` : ''}</small>${teamName} <span class="tug-vs">vs</span> ${soloName}</div>
+      <div class="mg-big"><small>OMGÅNG ${this.round + 1} AV ${this.rounds.length}${left != null ? ` · ${Math.ceil(left)} s` : ''}</small>${teamName} <span class="tug-vs">mot</span> ${soloName}</div>
       <div class="tug-meter" style="--crew:${this.sideColors?.crew || CREW_COLOR};--truck:${this.sideColors?.truck || this.solo?.p.color || palette.flag.red}"><i style="left:${pct.toFixed(1)}%"></i></div>
       <div class="mg-scores">${[...this.players]
         .sort((a, b) => b.points - a.points)
@@ -721,11 +722,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'tow-tug',
-  name: 'Tow Truck Tug',
+  name: 'Dragkampen',
   ownStart: false,
   howTo:
-    'One driver in the tow truck, everyone else hitched to the car stuck in the gravel. Tap LEFT and RIGHT in turn to heave. The truck has a WINCH that charges up for a huge pull, so use it well! Drag the rope flag over your line to win the round. The truck wins big; the crew shares smaller points. Tied on points? Whoever is behind on the board takes it.',
-  controlsText: 'Alternate LEFT and RIGHT to heave · WINCH when it’s charged',
+    'En förare i bärgningsbilen mot alla andra, som drar i bilen som sitter fast i gruset. Tryck VÄNSTER och HÖGER om vartannat. Bärgningsbilen har en VINSCH som laddas till ett jätteryck, så använd den smart! Dra repets flagga över er linje för att vinna omgången. Bärgaren vinner stort, laget får lite mindre var. Lika poäng? Då vinner den som ligger efter i loppet.',
+  controlsText: 'Tryck VÄNSTER och HÖGER om vartannat · VINSCH när den är laddad',
   create: (ctx) => new TowTug(ctx),
   bot,
   tuning: TUNING,

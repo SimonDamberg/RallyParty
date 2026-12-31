@@ -39,7 +39,7 @@ const NEARLY = ['TVÅ OCH EN HALV…', 'TVÅ OCH TRE KVART…', 'TVÅ… OCH LIT
 function buildStreet(S, { W, lanes }) {
   const { kit: K, pen: p, C } = S;
   S.table(-1.7, 120);
-  S.base([-30, 30, -LONG - 14, 8], { plate: "ANNA'S WATCHING" });
+  S.base([-30, 30, -LONG - 14, 8], { plate: 'ANNA SER DIG' });
   K.road(-W, W, -LONG - 12, 8, { color: '#5b5a66', lines: 0 });
   // trodden snow between the lanes, and dashes
   for (let i = 1; i < lanes; i++) for (let z = -LONG + 1; z < -1; z += 2.6) K.stripe([-W + 0.6 + i * WIDE, z], [-W + 0.6 + i * WIDE, z + 1.2], 0.09, 0.024, '#c9c4bd');
@@ -65,7 +65,7 @@ function buildStreet(S, { W, lanes }) {
   // "shh!"
   p.at(-W - 2.9, 0, 0.8, 0.34, () => {
     K.block(3.1, 2.3, 0.16, C.brand, { y: 0.9, bevel: 0.05 });
-    const uv = S.word('SHHH!', { bg: C.brand, h: 110 });
+    const uv = S.word('SCHH!', { bg: C.brand, h: 110 });
     p.ink('#ffffff').picture(0, 2.05, 0.09, 2.8, 2.8 / uv.aspect, uv);
     for (const s of [-1, 1]) K.pole(s * 1.2, 0, 3.4, { r: 0.09 });
   });
@@ -380,8 +380,8 @@ class AnnasWatching {
       // that was close
       for (const r of this.racers)
         if (r.state === 'go' && r.stopped > this.tune.warn - 0.18) {
-          this.pops?.pop('PHEW!', { x: r.x, y: 2.9, z: r.mesh.position.z }, r.p.color, 0.9);
-          this.ctx.feel(r.p, 'Phew!', 'good');
+          this.pops?.pop('PUH!', { x: r.x, y: 2.9, z: r.mesh.position.z }, r.p.color, 0.9);
+          this.ctx.feel(r.p, 'Puh!', 'good');
         }
     } else if (phase === 'back') u?.pose('hide');
     else if (phase === 'fake') u?.pose('idle');
@@ -400,9 +400,9 @@ class AnnasWatching {
     ctx.sfx.whistle();
     ctx.sfx.winch();
     this.shake?.kick(0.18);
-    this.pops?.pop(['DU DÄR!', 'STOPP!', 'I SEE YOU!', 'BUSTED!'][Math.floor(Math.random() * 4)], { x: r.x, y: 3, z: r.mesh.position.z }, r.p.color, 1.35);
+    this.pops?.pop(['DU DÄR!', 'STOPP!', 'JAG SÅG DIG!', 'ERTAPPAD!'][Math.floor(Math.random() * 4)], { x: r.x, y: 3, z: r.mesh.position.z }, r.p.color, 1.35);
     r.mesh.userData.sad?.(1);
-    ctx.feel(r.p, 'Caught!', 'bad');
+    ctx.feel(r.p, 'Ertappad!', 'bad');
   }
 
   // ------------------------------------------------------------------ screens
@@ -410,9 +410,9 @@ class AnnasWatching {
   view(p) {
     const r = this.racers.find((x) => x.p === p);
     const watch = this.phase === 'look' ? 2 : this.phase === 'turn' || this.phase === 'fake' ? 1 : 0;
-    const base = { screen: 'mg', controls: 'lever', name: "Anna's Watching", watch, buzz: r.caught, bad: true };
-    if (r.state === 'drag') return { ...base, text: 'Caught! Back you go…' };
-    return { ...base, text: watch === 2 ? 'Do not move!' : `${Math.max(1, Math.ceil(LONG - r.dist))} m to go` };
+    const base = { screen: 'mg', controls: 'lever', name: 'Anna ser dig', watch, buzz: r.caught, bad: true };
+    if (r.state === 'drag') return { ...base, text: 'Ertappad! Tillbaka med dig…' };
+    return { ...base, text: watch === 2 ? 'Rör dig inte!' : `${Math.max(1, Math.ceil(LONG - r.dist))} m kvar` };
   }
   sendView(r) {
     const v = this.view(r.p);
@@ -433,7 +433,7 @@ class AnnasWatching {
     const looking = this.phase === 'look';
     const loud = racers.reduce((a, r) => (r.share > a.share ? r : a));
     const heard = this.fill - this.still;
-    const blame = loud.share > 0.08 && loud.share > heard * (1.25 / racers.length) ? `Loudest: <b class="who" style="--c:${loud.p.color}">${esc(loud.p.name)}</b>` : looking ? 'Nobody move' : 'Shhh…';
+    const blame = loud.share > 0.08 && loud.share > heard * (1.25 / racers.length) ? `Mest oväsen: <b class="who" style="--c:${loud.p.color}">${esc(loud.p.name)}</b>` : looking ? 'Ingen rör sig' : 'Schh…';
     const bar = racers.map((r) => `<i style="width:${(Math.min(1, r.share) * 100).toFixed(1)}%;background:${r.p.color}"></i>`).join('');
     return `<div class="mg-call anna-count ${looking ? 'looking' : ''}"><div class="mg-call-main">${this.say}</div><small>${blame}</small></div>
       <div class="mg-noise"><i style="width:${(Math.min(1, this.still) * 100).toFixed(1)}%"></i>${bar}</div>`;
@@ -513,10 +513,10 @@ class AnnasWatching {
           this.pops?.pop('TUUUT!', { x: w.x, y: 3.4, z: 0 }, w.p.color, 2.2);
           this.confetti?.burst({ x: w.x, y: 2.5, z: 0.5 }, [w.p.color, '#eec064', '#fffaf0'], 120, 8);
           w.mesh.userData.cheer?.(8);
-          feel(w.p, 'BOO!', 'great');
-          hud.mg(`<div class="mg-call anna-count"><div class="mg-call-main">BOO!</div><small>${esc(w.p.name)} got her</small></div>`);
+          feel(w.p, 'BU!', 'great');
+          hud.mg(`<div class="mg-call anna-count"><div class="mg-call-main">BU!</div><small>${esc(w.p.name)} överraskade henne</small></div>`);
         }
-        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.dist, label: r === w ? 'Got her!' : `${Math.max(1, Math.round(LONG - r.dist))} m short` })), true);
+        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.dist, label: r === w ? 'Överraskade Anna!' : `${Math.max(1, Math.round(LONG - r.dist))} m ifrån` })), true);
         for (const r of this.racers) r.v = 0;
         this.off = engine.onUpdate((d, tt) => {
           for (const r of this.racers) r.loud = 0;
@@ -581,9 +581,9 @@ function bot(game, p, skill, rng) {
 export default {
   id: 'annas-watching',
   ownEnd: true, // (says itself how it ended)
-  name: "Anna's Watching",
-  howTo: 'Creep up behind Boten Anna while she counts. Driving fast is loud, and noise makes her count faster. Still rolling when she turns round? Back you go!',
-  controlsText: 'Push the lever: gently is quiet. Let go to stop',
+  name: 'Anna ser dig',
+  howTo: 'Smyg fram bakom Boten Anna medan hon räknar. Full gas låter mycket, och oväsen får henne att räkna fortare. Rullar du fortfarande när hon vänder sig om? Tillbaka med dig!',
+  controlsText: 'Skjut upp spaken: försiktigt är tyst. Släpp för att stanna',
   create: (ctx) => new AnnasWatching(ctx),
   bot,
   tuning: TUNING,

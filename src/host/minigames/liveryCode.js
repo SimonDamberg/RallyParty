@@ -5,6 +5,7 @@ import { clamp } from '../engine.js';
 import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
+import { num } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -16,16 +17,17 @@ const TUNING = {
 const RANGES = { timeLimit: [55, 100], lastCall: [8, 25], maxRows: [6, 10] };
 
 export const LIVERY_PAINTS = [
-  { id: 'R', letter: 'R', name: 'Red', hex: '#c8102e' },
+  { id: 'R', letter: 'R', name: 'Röd', hex: '#c8102e' },
   { id: 'O', letter: 'O', name: 'Orange', hex: '#ff7a1a' },
-  { id: 'Y', letter: 'Y', name: 'Yellow', hex: '#ffd000' },
-  { id: 'G', letter: 'G', name: 'Green', hex: '#00a86b' },
-  { id: 'B', letter: 'B', name: 'Blue', hex: '#1e5bff' },
-  { id: 'P', letter: 'P', name: 'Purple', hex: '#8b3fe4' },
-  { id: 'W', letter: 'W', name: 'White', hex: '#f4f1ec' },
+  { id: 'Y', letter: 'S', name: 'Solgul', hex: '#ffd000' },
+  { id: 'G', letter: 'G', name: 'Grön', hex: '#00a86b' },
+  { id: 'B', letter: 'B', name: 'Blå', hex: '#1e5bff' },
+  { id: 'P', letter: 'L', name: 'Lila', hex: '#8b3fe4' },
+  { id: 'W', letter: 'V', name: 'Vit', hex: '#f4f1ec' },
 ];
 const IDS = LIVERY_PAINTS.map((p) => p.id);
 const HEX = Object.fromEntries(LIVERY_PAINTS.map((p) => [p.id, p.hex]));
+const LETTER = Object.fromEntries(LIVERY_PAINTS.map((p) => [p.id, p.letter]));
 const SLOTS = 5;
 const STRIPE_GAP = 2.1;
 const SLOT = 3.3;
@@ -269,7 +271,7 @@ class LiveryCode {
         K.orb(0, 9.3, 0, 0.36, C.gold, { kind: KIND.metal, gloss: 0.8, seg: 16 });
       });
     }, { parent: panel });
-    const title = S.sign('MYSTERY LIVERY', { w: 7.4, h: 0.92, px: 1024, glow: 0.35, frame: C.frameWood });
+    const title = S.sign('HEMLIG LACKERING', { w: 7.4, h: 0.92, px: 1024, glow: 0.35, frame: C.frameWood });
     title.position.set(0, 3.52, 0.2);
     panel.add(title);
 
@@ -351,16 +353,16 @@ class LiveryCode {
   phoneView(pl) {
     const solved = pl.solved != null;
     const text = solved
-      ? `Cracked it in ${pl.rows.length}! 🎉`
+      ? `Knäckt på ${pl.rows.length} försök! 🎉`
       : pl.done
-        ? 'Out of tries. Watch the reveal!'
+        ? 'Slut på försök. Snart kommer svaret!'
         : this.firstSolve != null
-          ? `LAST CALL! ${Math.max(0, Math.ceil(this.deadline - this.time))}s left`
-          : 'Five stripes, seven paints, no repeats';
+          ? `SISTA CHANSEN! ${Math.max(0, Math.ceil(this.deadline - this.time))} s kvar`
+          : 'Fem ränder, sju färger, ingen färg två gånger';
     return {
       screen: 'mg',
       controls: 'livery',
-      name: 'Livery Code',
+      name: 'Färgkoden',
       slots: SLOTS,
       paints: LIVERY_PAINTS,
       rows: pl.rows,
@@ -408,25 +410,25 @@ class LiveryCode {
       pl.solved = this.time;
       pl.done = true;
       sfx.fanfare();
-      feel(p, 'Cracked it!', 'win');
-      float(car.position, `CRACKED IT in ${pl.rows.length}!`, palette.gold[300]);
+      feel(p, 'Knäckt!', 'win');
+      float(car.position, `KNÄCKT PÅ ${pl.rows.length}!`, palette.gold[300]);
       car.userData.cheer?.(3);
       this.confetti.burst(car.position.clone().setY(2.2), this.secret.map((id) => HEX[id]), 60);
       if (this.firstSolve == null) {
         this.firstSolve = this.time;
         this.deadline = Math.min(this.deadline, this.time + this.T.lastCall);
-        this.ctx.hud.toast?.(`<b>${esc(p.name)}</b> cracked it! <b>${this.T.lastCall}s</b> last call for everyone else`, 2600);
+        this.ctx.hud.toast?.(`<b>${esc(p.name)}</b> knäckte koden! <b>${this.T.lastCall} sekunder</b> kvar för alla andra`, 2600);
         sfx.whistle();
         for (const o of this.players)
           if (o !== pl) {
             this.ctx.setView(o.p, this.phoneView(o));
-            if (!o.done) feel(o.p, 'Last call!', 'bad');
+            if (!o.done) feel(o.p, 'Sista chansen!', 'bad');
           }
       } else this.lastCallSolves++;
     } else {
       if (pl.rows.length >= this.T.maxRows) {
         pl.done = true;
-        feel(p, 'Out of tries!', 'out');
+        feel(p, 'Slut på försök!', 'out');
       }
       if (fresh.length) sfx.rattle();
       else sfx.clunk();
@@ -456,7 +458,7 @@ class LiveryCode {
     this.running = false;
     for (const pl of this.players) {
       pl.done = true;
-      this.ctx.setView(pl.p, { ...this.phoneView(pl), text: pl.solved != null ? `Cracked it in ${pl.rows.length}!` : 'Time! Here’s the livery…', rev: 'end' });
+      this.ctx.setView(pl.p, { ...this.phoneView(pl), text: pl.solved != null ? `Knäckt på ${pl.rows.length} försök!` : 'Tiden är ute! Så här såg den ut…', rev: 'end' });
     }
     // Reveal the stripes one by one
     hud.countdown('');
@@ -464,7 +466,7 @@ class LiveryCode {
       if (this.blinds) {
         this.blinds[i].target = 1;
         this.stripes[i].paint.material.color.set(HEX[this.secret[i]]);
-        this.stripes[i].letter.userData.draw(roundel(this.secret[i]));
+        this.stripes[i].letter.userData.draw(roundel(LETTER[this.secret[i]]));
         this.fx.emit({ pos: { x: (i - (SLOTS - 1) / 2) * STRIPE_GAP, y: 5.6, z: -8 }, vel: { x: 0, y: 0, z: 3 }, spread: 2.5, color: HEX[this.secret[i]], size: 0.7, grow: 2, life: 0.9, count: 18 });
       }
       sfx.reveal();
@@ -476,7 +478,7 @@ class LiveryCode {
       this.players.map((pl) => ({
         id: pl.p.id,
         value: pl.solved != null ? 10000 - pl.solved : pl.best * 100 - Math.min(99, pl.bestAt),
-        label: pl.solved != null ? `Cracked in ${pl.solved.toFixed(1)}s · ${pl.rows.length} ${pl.rows.length === 1 ? 'guess' : 'guesses'}` : pl.rows.length ? `Best: ${'●'.repeat(Math.floor(pl.best / 2))}${pl.best % 2 ? '◐' : ''} after ${pl.rows.length}` : 'No guess',
+        label: pl.solved != null ? `Knäckt på ${num(pl.solved, 1)} s · ${pl.rows.length} försök` : pl.rows.length ? `Bäst: ${'●'.repeat(Math.floor(pl.best / 2))}${pl.best % 2 ? '◐' : ''} på ${pl.rows.length} försök` : 'Ingen gissning',
       })),
       true,
     );
@@ -491,7 +493,7 @@ class LiveryCode {
     const dots = (on) => `<span class="pegs">${Array.from({ length: SLOTS }, (_, i) => `<i class="${i < on ? 'on' : ''}"></i>`).join('')}</span>`;
     // (one line only: right below it hangs the sign over the mystery livery)
     this.ctx.hud.mg(`
-      <div class="mg-timer ${last ? 'last-call' : ''}">${revealed ? 'REVEAL' : `${last ? 'LAST CALL ' : ''}${Math.ceil(left)}`}</div>
+      <div class="mg-timer ${last ? 'last-call' : ''}">${revealed ? 'FACIT' : `${last ? 'SISTA CHANSEN ' : ''}${Math.ceil(left)}`}</div>
       <div class="lv-boards">${this.players
         .map(
           (pl) => `<div class="lv-card ${pl.solved != null ? 'solved' : pl.done ? 'out' : ''}" style="--c:${pl.p.color}">
@@ -571,11 +573,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'livery-code',
-  name: 'Livery Code',
+  name: 'Färgkoden',
   ownStart: false,
   howTo:
-    'Crack the mystery livery: five stripes, seven paints, no paint used twice. Build a guess on your phone and send it. ✓ means right paint, right stripe; ↔ means the paint is in it but on another stripe; ✕ means it isn’t in it. First to crack it wins, and starts a short last call for everyone else!',
-  controlsText: 'Tap paints to build a livery, then send',
+    'Knäck den hemliga lackeringen: fem ränder, sju färger och ingen färg två gånger. Bygg en gissning på mobilen och skicka den. ✓ betyder rätt färg på rätt plats, ↔ att färgen finns med men på en annan plats, ✕ att den inte är med alls. Den som knäcker koden först vinner, och sedan får de andra en sista chans!',
+  controlsText: 'Tryck på färgerna och skicka din gissning',
   create: (ctx) => new LiveryCode(ctx),
   bot,
   tuning: TUNING,

@@ -31,16 +31,16 @@ const TUNING = {
 // lab:tuning:end
 
 const REMARKS = {
-  none: ['A misunderstood genius.', 'Nobody saw that coming.', 'Very modern.', 'Bold. Wrong, but bold.', 'My eyes. I only have two.'],
-  some: ['Half a masterpiece.', 'If you squint, yes.', 'Art divides people.', 'I would drive past it.'],
-  all: ['Hang it in a museum!', 'Crystal clear!', 'Finally, a real artist.', 'I would buy that sign.'],
+  none: ['Ett missförstått geni.', 'Det såg ingen komma.', 'Väldigt modernt.', 'Modigt. Fel, men modigt.', 'Mina ögon. Jag har bara två.'],
+  some: ['Ett halvt mästerverk.', 'Om man kisar, så.', 'Kritikerna är oense.', 'Jag hade kört förbi.'],
+  all: ['Häng upp den på museum!', 'Glasklart!', 'Äntligen en riktig konstnär.', 'Den skylten hade jag köpt.'],
 };
 
 function buildDriveIn(S, { n, gap }) {
   const { kit: K, pen: p, C } = S;
   K.summer();
   S.table(-1.3, 90);
-  S.base([-27, 27, -15, 11.5], { plate: 'SKETCHY SIGNS' });
+  S.base([-27, 27, -15, 11.5], { plate: 'SKUMMA SKYLTAR' });
   K.lawn([-27, 27, -15, 11.5], { step: 3, colors: ['#66804f', '#5f794a'] });
   // tarmac with a bay for every car
   p.ink('#5b5663', { kind: CRAFT.board }).quad([-17, 0.02, 9.6], [17, 0.02, 9.6], [17, 0.02, -4.6], [-17, 0.02, -4.6]);
@@ -81,7 +81,7 @@ function buildDriveIn(S, { n, gap }) {
     p.ink('#f0b429', { gloss: 0.6 }).tube(Array.from({ length: 17 }, (_, i) => [-1.4 + i * 0.175, 0.37 + 0.03 * (i - 8) ** 2 * 0.1, Math.sin(i * 1.6) * 0.17]), 0.06, 6);
   });
   K.crowd(12.4, -0.4, { n: 4, spread: 1.2, fx: 0.6, fz: -1, seed: 4 });
-  const old = [['FREE HOLES', '#2f6f86', -14.4, -2.4, 0.5, 0.1], ['LOST: 1 MOOSE', '#96142a', -17.8, -0.4, 0.75, -0.12], ['FRESH-ISH FISH', '#4f7a5c', -20.8, 2.6, 0.95, 0.06]];
+  const old = [['GRATIS HÅL', '#2f6f86', -14.4, -2.4, 0.5, 0.1], ['BORTSPRUNGEN ÄLG', '#96142a', -17.8, -0.4, 0.75, -0.12], ['NÄSTAN FÄRSK FISK', '#4f7a5c', -20.8, 2.6, 0.95, 0.06]];
   for (const [text, bg, x, zz, ry, rz] of old) p.at(x, 0, zz, { ry }, () => p.at(0, 0, 0, { rz }, () => {
     for (const s of [-1, 1]) K.block(0.16, 2.6, 0.16, C.woodDark, { x: s * 1.2, kind: KIND.wood });
     const uv = S.word(text, { bg, h: 64, line: false });
@@ -226,10 +226,10 @@ class SketchySigns {
     g.strokeStyle = 'rgba(150,20,42,0.85)';
     g.lineWidth = w * 0.012;
     g.strokeRect(w * 0.04, w * 0.04, w * 0.92, w * 0.92);
-    lettering(g, 'COMING', w / 2, w * 0.27, w * 0.8, w * 0.17, '#96142a', FONT);
-    lettering(g, 'SOON', w / 2, w * 0.45, w * 0.8, w * 0.17, '#96142a', FONT);
-    lettering(g, 'PLEASE DO NOT', w / 2, w * 0.68, w * 0.8, w * 0.07, '#5a4338', FONT);
-    lettering(g, 'LICK THE SIGNS', w / 2, w * 0.77, w * 0.8, w * 0.07, '#5a4338', FONT);
+    lettering(g, 'KOMMER', w / 2, w * 0.27, w * 0.8, w * 0.17, '#96142a', FONT);
+    lettering(g, 'SNART', w / 2, w * 0.45, w * 0.8, w * 0.17, '#96142a', FONT);
+    lettering(g, 'VAR GOD SLICKA INTE', w / 2, w * 0.68, w * 0.8, w * 0.07, '#5a4338', FONT);
+    lettering(g, 'PÅ SKYLTARNA', w / 2, w * 0.77, w * 0.8, w * 0.07, '#5a4338', FONT);
     g.restore();
   }
 
@@ -275,7 +275,7 @@ class SketchySigns {
       g.fillRect(0, 0, w, h);
       const line = (text, y, size, color, o = {}) => lettering(g, text, o.x ?? w / 2, y, o.w ?? w * 0.88, size, color, FONT);
       if (this.phase === 'draw') {
-        line('PAINTING NOW', h * 0.08, h * 0.06, '#f2cf6a');
+        line('NU RITAS DET', h * 0.08, h * 0.06, '#f2cf6a');
         const step = Math.min(0.14, 0.8 / this.racers.length);
         this.racers.forEach((r, i) => {
           const y = h * (0.21 + i * step);
@@ -284,7 +284,7 @@ class SketchySigns {
           line(r.p.name, y, h * 0.058, '#fdf3df', { x: w * 0.4, w: w * 0.56 });
           // a dab of every colour they used
           const used = [...new Set(r.strokes.map((s) => s.c))].slice(0, 5);
-          if (r.done) line('DONE', y, h * 0.045, '#8fd08a', { x: w * 0.84, w: w * 0.24 });
+          if (r.done) line('KLAR', y, h * 0.045, '#8fd08a', { x: w * 0.84, w: w * 0.24 });
           else used.forEach((c, k) => {
             g.fillStyle = INKS[c];
             g.beginPath();
@@ -297,8 +297,8 @@ class SketchySigns {
       if (!a) return;
       g.fillStyle = a.p.color;
       g.fillRect(0, 0, w, h * 0.17);
-      line(`BY ${a.p.name.toUpperCase()}`, h * 0.09, h * 0.085, inkOn(a.p.color));
-      line(this.phase === 'show' ? 'It was meant to be…' : 'What is it?', h * 0.225, h * 0.05, '#f2cf6a');
+      line(`AV ${a.p.name.toUpperCase()}`, h * 0.09, h * 0.085, inkOn(a.p.color));
+      line(this.phase === 'show' ? 'Det ska föreställa…' : 'Vad är det här?', h * 0.225, h * 0.05, '#f2cf6a');
       a.options.forEach((word, i) => {
         const y = h * (0.335 + i * 0.137);
         const right = word === a.word;
@@ -421,8 +421,8 @@ class SketchySigns {
       r.slow += r.pick == null ? this.guess : r.at;
       r.buzz++;
       r.bad = !ok;
-      this.ctx.feel(r.p, ok ? `+${r.gain}` : r.pick == null ? 'Too slow!' : 'Nope!', ok ? (right[0] === r ? 'great' : 'good') : 'bad');
-      r.note = ok ? `Right! +${r.gain}${right[0] === r && others.length > 1 ? ' · first!' : ''}` : r.pick == null ? `Too slow! It was: ${a.word}` : `No! It was: ${a.word}`;
+      this.ctx.feel(r.p, ok ? `+${r.gain}` : r.pick == null ? 'För långsam!' : 'Nix!', ok ? (right[0] === r ? 'great' : 'good') : 'bad');
+      r.note = ok ? `Rätt! +${r.gain}${right[0] === r && others.length > 1 ? ' · först!' : ''}` : r.pick == null ? `För långsam! Det var: ${a.word}` : `Nix! Det var: ${a.word}`;
       if (ok) r.mesh.userData.cheer?.(1.6);
       else r.mesh.userData.sad?.(1.6);
       if (r.bubble) {
@@ -436,8 +436,8 @@ class SketchySigns {
     a.rights += right.length;
     a.buzz++;
     a.bad = !right.length;
-    this.ctx.feel(a.p, right.length ? `+${a.gain}` : 'Nobody!', right.length ? 'great' : 'bad');
-    a.note = right.length ? `${right.length} got it! +${a.gain}` : 'Nobody got it. Art is hard.';
+    this.ctx.feel(a.p, right.length ? `+${a.gain}` : 'Ingen!', right.length ? 'great' : 'bad');
+    a.note = right.length ? `${right.length} förstod! +${a.gain}` : 'Ingen förstod. Konst är svårt.';
     const list = REMARKS[!right.length ? 'none' : right.length === others.length ? 'all' : 'some'];
     this.remark = list[Math.floor(Math.random() * list.length)];
     if (right.length) {
@@ -457,12 +457,12 @@ class SketchySigns {
 
   view(p) {
     const r = this.racers.find((x) => x.p === p);
-    const base = { screen: 'mg', controls: 'sketch', name: 'Sketchy Signs', buzz: r.buzz, bad: !!r.bad, k: this.turn };
+    const base = { screen: 'mg', controls: 'sketch', name: 'Skumma skyltar', buzz: r.buzz, bad: !!r.bad, k: this.turn };
     if (this.phase === 'draw') return { ...base, phase: 'draw', rev: 'draw', word: r.word, not: r.options.filter((w) => w !== r.word), secs: this.draw, text: '' };
     const a = this.artist;
     const show = this.phase !== 'guess';
-    if (r === a) return { ...base, phase: 'wait', rev: `w${this.turn}`, word: r.word, text: show ? r.note : 'They are guessing yours!' };
-    return { ...base, phase: 'guess', rev: `g${this.turn}`, options: a.options, secs: this.guess, answer: show ? a.options.indexOf(a.word) : null, text: show ? r.note : `What did ${a.p.name} paint?` };
+    if (r === a) return { ...base, phase: 'wait', rev: `w${this.turn}`, word: r.word, text: show ? r.note : 'Nu gissar de på din!' };
+    return { ...base, phase: 'guess', rev: `g${this.turn}`, options: a.options, secs: this.guess, answer: show ? a.options.indexOf(a.word) : null, text: show ? r.note : `Vad har ${a.p.name} ritat?` };
   }
   sendView(r) {
     const v = this.view(r.p);
@@ -500,7 +500,7 @@ class SketchySigns {
       r.hop = 1;
       this.ctx.sfx.click();
       if (r.bubble) {
-        r.bubble.say(['GOT IT!', 'EASY!', 'I KNOW!', 'OH!'][Math.floor(Math.random() * 4)], '#fdf3df');
+        r.bubble.say(['AHA!', 'LÄTT!', 'JAG VET!', 'JAHA!'][Math.floor(Math.random() * 4)], '#fdf3df');
         r.bubble.g.visible = true;
         r.bubble.t = 0;
       }
@@ -539,7 +539,7 @@ class SketchySigns {
     const chips = `<div class="mg-scores">${this.racers.map((r) => `<div class="mg-score" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${r.score}</b></div>`).join('')}</div>`;
     if (this.phase === 'draw') {
       const left = Math.max(0, Math.ceil(this.draw - this.t));
-      return `<div class="mg-row"><div class="mg-timer small${left <= 5 ? ' last-call' : ''}">${left}</div><div class="mg-big">Paint your sign!</div></div>`;
+      return `<div class="mg-row"><div class="mg-timer small${left <= 5 ? ' last-call' : ''}">${left}</div><div class="mg-big">Rita din skylt!</div></div>`;
     }
     return chips + (this.phase === 'show' ? `<div class="mg-news">${this.remark}</div>` : '');
   }
@@ -560,7 +560,7 @@ class SketchySigns {
         if (this.phase !== 'over') return;
         this.running = false;
         this.off();
-        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.score - Math.min(0.9, r.slow / 100), label: `${r.score} point${r.score === 1 ? '' : 's'}` })), true);
+        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.score - Math.min(0.9, r.slow / 100), label: `${r.score} poäng` })), true);
         const w = this.racers.find((r) => r.p.id === results.find((x) => x.place === 0).id);
         w.mesh.userData.cheer?.(8);
         this.confetti?.burst({ x: w.x, y: 3, z: 4 }, [w.p.color, '#eec064', '#fffaf0'], 120, 7);
@@ -623,9 +623,9 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'sketchy-signs',
-  name: 'Sketchy Signs',
-  howTo: `You have ${DRAW} seconds to paint a secret word on your phone. Then the signs go up on the billboard one by one, and everyone else guesses. A right guess gives 2 points, the fastest one more, and the artist gets 1 for everyone who got it.`,
-  controlsText: 'Paint with your finger, then guess',
+  name: 'Skumma skyltar',
+  howTo: `Du har ${DRAW} sekunder på dig att rita ett hemligt ord på mobilen. Sedan sätts skyltarna upp en i taget, och alla andra gissar. Rätt gissning ger 2 poäng, den snabbaste får 1 till, och konstnären får 1 för varje som förstod.`,
+  controlsText: 'Rita med fingret och gissa sedan',
   practice: 22,
   create: (ctx) => new SketchySigns(ctx),
   bot,

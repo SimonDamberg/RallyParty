@@ -3,22 +3,26 @@
 **The Grand Prix party board game.** A laptop (or TV) hosts the race and shows the circuit;
 everyone else drives from their **phone**. No app install, no accounts.
 
+**The game speaks Swedish.** This page is in English; words in quotes or bold with quotes are what the
+screens say. Where the game puts a sentence together by itself (whose turn, how many, a list of names),
+`src/shared/svenska.js` gets the endings right: `whose()`, `count()`, `nth()`, `num()` and `listed()`.
+
 - A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with
   hairpins, esses and infield loops, plus a **pit-lane shortcut** you can choose at the fork.
   Grandstands, start lights, tyre smoke and real-time shadows
 - **Seven worlds to race in**, picked in the lobby. Three are **clay maps**: everything, from the
   track and the spaces to the cars, Anna and the dice, looks hand-made from modelling clay, and
   each has its own circuit shape:
-  - **Meadow** (the default): a farm island floating in the sky, with a red barn, a silo, a
+  - **Meadow**, ”Ängen” (the default): a farm island floating in the sky, with a red barn, a silo, a
     windmill, haybales, a duck pond, a sheep paddock, orchards, hot-air balloons and little
     islands drifting by. An H-shaped circuit with the pit lane down the west side
-  - **Bay**: an island in the sea, with a lighthouse, a harbour row, beach huts, parasols and
+  - **Bay**, ”Bukten”: an island in the sea, with a lighthouse, a harbour row, beach huts, parasols and
     sandcastles, a pier, bobbing boats and palm islets. The only anticlockwise circuit, with a
     pier loop and a diagonal pit lane
-  - **Frost**: a snowy valley ringed by mountains, with a frozen lake full of penguins, log
+  - **Frost**, ”Frost”: a snowy valley ringed by mountains, with a frozen lake full of penguins, log
     cabins with smoking chimneys, igloos, snowmen, sleds and pine woods. The start is on the back
     straight, there's a zigzag of switchbacks, and the pit lane runs along the front
-- **Uppsala NYE** is a **model town**: New Year's Eve in Uppsala, handmade on a table and seen
+- **Uppsala NYE**, ”Nyår i Uppsala”, is a **model town**: New Year's Eve in Uppsala, handmade on a table and seen
   through a close-up lens. The houses are printed card with their white cut edges showing, the snow
   is felt, the trees are bottle brushes, the townsfolk are peg dolls, and paper stars hang on
   threads in front of a painted sky. The cathedral, the castle on its hill, Gunillaklockan, Fyrisån
@@ -32,10 +36,10 @@ everyone else drives from their **phone**. No app install, no accounts.
   (see [Minigames](#minigames))
 - The other three are the original worlds, which share the classic circuit and keep the glossier
   look with bloom:
-  - **Riviera**: a harbour front with a marina of bobbing yachts, pastel houses climbing both
+  - **Riviera**, ”Rivieran”: a harbour front with a marina of bobbing yachts, pastel houses climbing both
     hills, a striped lighthouse on its islet, speedboats with wakes, a liner on the horizon,
     palms, parasols and a sparkling sea
-  - **Alpine**: a glacier lake under snowy peaks, chalets and a church tower, a mountain railway
+  - **Alpine**, ”Alperna”: a glacier lake under snowy peaks, chalets and a church tower, a mountain railway
     with a train running through tunnels, a cable car, jetties with rowing boats and a campsite
   - **Uppsala**: Fyrisån with quays and bridges, the Gothic cathedral, the castle on its ridge,
     an old town of textured facades, the Gamla Uppsala mounds, fields, farms and woods. All
@@ -63,52 +67,52 @@ everyone else drives from their **phone**. No app install, no accounts.
   [board lab](#board-lab) (see [Party rules](#party-rules))
 - Synthesised music: an original main-menu theme in the lobby, moods for the board, the minigames
   and the podium, and an engine hum while the cars drive
-- 2–6 drivers, four game modes (Quick race, Grand Prix, Endurance, Minigame rush), 22 minigames,
+- 2–6 drivers, four game modes (”Snabblopp”, ”Grand Prix”, ”Långlopp”, ”Minispelsfest”), 22 minigames,
   each tuned for fun in a headless [fun lab](#fun-lab) of skill-varied bots
 
 ## How to play
 
-1. On the laptop, open the site and click **Host a race**. A room code and QR code appear.
-2. Everyone scans the QR code (or opens the site, taps **Join a race** and enters the code)
+1. On the laptop, open the site and click **”Starta ett lopp”**. A room code and QR code appear.
+2. Everyone scans the QR code (or opens the site, taps **”Gå med i ett lopp”** and enters the code)
    and picks a name. They land in the **garage**, where they build their ride:
    | Garage tab | Options |
    | --- | --- |
-   | Vehicle | Formula car, Camper van, Classic estate, Bicycle or E-scooter |
-   | Paint / Frame | 10 body colours. Each driver's paint is unique; taken colours are crossed out |
-   | Accent (Roof, Trim, Kit) | Wings and livery details, the van's upper body, the estate's trim, the rider's kit |
-   | Livery | Formula car: Solid, Stripe, Two-tone, Arrow. Van: Two-tone, Solid, Stripe, Surf (with a board on the roof). Estate: Solid, Stripe |
-   | Number | 0–99, shown on the nose, doors or number plate |
-   | Tyres | Formula car only: Soft, Medium, Hard, Inter or Wet (coloured sidewalls) |
-   | Helmet | Formula car, bicycle and e-scooter |
+   | ”Fordon” | Formula car, camper van, classic estate, bicycle or e-scooter |
+   | ”Lack” / ”Ram” | 10 body colours. Each driver's paint is unique; taken colours are crossed out |
+   | ”Detaljer” (”Tak”, ”Lister”, ”Kläder”) | Wings and livery details, the van's upper body, the estate's trim, the rider's kit |
+   | ”Mönster” | Formula car: solid, stripe, two-tone, arrow. Van: two-tone, solid, stripe, surf (with a board on the roof). Estate: solid, stripe |
+   | ”Nummer” | 0–99, shown on the nose, doors or number plate |
+   | ”Däck” | Formula car only: soft, medium, hard, inter or wet (coloured sidewalls) |
+   | ”Hjälm” | Formula car, bicycle and e-scooter |
    The tabs change with the vehicle. Changes show up live on the big screen.
 3. The big screen runs the race: pick the world and the game mode on the laptop and click
-   **Start race** (or press <kbd>Enter</kbd>). Phones only build cars and play; nobody has to be
+   **”Starta loppet”** (or press <kbd>Enter</kbd>). Phones only build cars and play; nobody has to be
    the host. Five red lights come on… and it's lights out!
    | Mode | Rounds | About (4 drivers) |
    | --- | --- | --- |
-   | Quick race | 8 | 22 min |
-   | Grand Prix | 15 | 40 min |
-   | Endurance | 20 | 54 min |
-   | Minigame rush | 8 minigames, no board | 10 min |
+   | ”Snabblopp” (quick race) | 8 | 22 min |
+   | ”Grand Prix” | 15 | 40 min |
+   | ”Långlopp” (endurance) | 20 | 54 min |
+   | ”Minispelsfest” (minigame rush) | 8 minigames, no board | 10 min |
    The estimates change with the number of drivers, and Anna recommends a mode: a Grand Prix for
-   up to four drivers, a Quick race for five or six.
-4. Each round, every driver taps **ROLL** on their phone to hit the dice block (1–10) and
+   up to four drivers, a quick race for five or six.
+4. Each round, every driver taps **”SLÅ”** on their phone to hit the dice block (1–10) and
    drives around the circuit:
    | Space | Effect |
    | --- | --- |
-   | Green `+` (Boost) | +3 coins (+6 in the final-lap twist) |
-   | Red `−` (Penalty) | −3 coins |
-   | Blue `?` (Team radio) | Good news: a new sponsor, a fan-zone party, the undercut, a free team radio card… |
-   | Yellow `!` (Hazard) | Bad luck: a puncture, a spin-out, team orders, a pit-stop fee… |
+   | Green `+` (”Bonus!”) | +3 coins (+6 in the final-lap twist) |
+   | Red `−` (”Straff!”) | −3 coins |
+   | Blue `?` (team radio) | Good news: a new sponsor, a fan-zone party, the undercut, a free team radio card… |
+   | Yellow `!` (”Olycka!”) | Bad luck: a puncture, a spin-out, team orders, a pit-stop fee… |
    | Teal chevrons (DRS zone) | DRS opens: zoom 3 spaces further and land again |
-   | Violet Anna (Anna's quiz) | A 10-second question for everyone; the fastest right answer wins 5 coins |
+   | Violet Anna (”Annas frågesport”) | A 10-second question for everyone; the fastest right answer wins 5 coins |
    | Trophy | Pass or land here with **20 coins** to buy the trophy. Anna then tows it to just ahead of the driver in last place. |
    At the fork, pick the racing line or the risky pit-lane shortcut, where the pit-lane shop is:
    the two buttons have the colours of the arrows on the big screen, and say how far the trophy is.
 5. After everyone has moved, everyone votes on the next minigame. Prizes by finishing place:
    10 / 6 / 3 / 1 coins. A minigame that at least half of the drivers (not counting bots) have
    never played starts with a **practice lap**: up to 16 seconds of the real thing where nothing
-   counts (<kbd>Space</kbd> ends it early), then "Now for real!". Phones remember which
+   counts (<kbd>Space</kbd> ends it early), then ”Nu på riktigt!”. Phones remember which
    minigames they have played.
 6. After the final lap, Anna presents her two awards (a trophy each), then most trophies wins
    the championship (coins break ties). Save the race report as a picture for the group chat.
@@ -117,12 +121,12 @@ Host keyboard: <kbd>Enter</kbd> starts the race from the lobby (and goes back to
 podium), <kbd>Space</kbd> skips waits (e.g. starts a minigame before everyone is ready),
 <kbd>P</kbd> pauses the race, <kbd>M</kbd> mutes all sound, <kbd>N</kbd> turns the music on or
 off, <kbd>F</kbd> goes full screen. The pause, speaker, note and full-screen buttons in the top
-corner do the same. While paused, Anna holds up a "Race paused" card on the big screen and on
+corner do the same. While paused, Anna holds up a ”Loppet är pausat” card on the big screen and on
 every phone, the game clock and every timer stop, and the music dips; the race also pauses by
-itself when the big screen's tab is hidden. During a minigame the card also has a **Skip this
-minigame** button: no prizes, and on with the race. Browsers hold sound back until you click the page: if
+itself when the big screen's tab is hidden. During a minigame the card also has a **”Hoppa över
+minispelet”** button: no prizes, and on with the race. Browsers hold sound back until you click the page: if
 they do (or pause it later, e.g. after the laptop sleeps or the audio output changes), a
-**Click for sound** button shows until a click brings it back, and the host keeps waking the
+**”Klicka för ljud”** button shows until a click brings it back, and the host keeps waking the
 audio up while the tab is visible. A race is about as loud as a TV programme (-20 LUFS or so), with a
 limiter for when a lot happens at once. Muting it lasts until the tab is closed.
 
@@ -136,16 +140,16 @@ text and the cards grow with it (`host/scale.js`), so they are as readable from 
 a desk. If the host page reloads, it opens the same room code again, so the phones find it and rejoin.
 
 **Race resume:** the big screen saves the race in its browser before every turn and every
-minigame (`host/resume.js`). If it reloads or crashes mid-race, it comes back to a **Back on
-track?** card with the round, the world and who is back: the phones rejoin by themselves (or
+minigame (`host/resume.js`). If it reloads or crashes mid-race, it comes back to a **”Ska vi köra
+vidare?”** card with the round, the world and who is back: the phones rejoin by themselves (or
 join the same room code with the same name). It carries on 4 seconds after everyone is back,
-or at once with **Carry on racing** (<kbd>Enter</kbd>); **New race** drops it. Coins, trophies,
+or at once with **”Fortsätt loppet”** (<kbd>Enter</kbd>); **”Nytt lopp”** drops it. Coins, trophies,
 cards, places, the trophy, the twist and the minigame queue all come back, and the race picks
 up at the turn, minigame or round it was on. A save is kept for 6 hours and cleared at the
 podium. One that is damaged, or was saved by an older version, is forgotten.
 
 **Nobody holds up the race:** when a driver takes more than 10 seconds over their turn, their phone
-buzzes and the big screen says "Press Space to play on for them". When a phone is locked or gone, the
+buzzes and the big screen says that <kbd>Space</kbd> (”Mellanslag”) plays on for them. When a phone is locked or gone, the
 race waits 12 seconds for it, then plays that turn by itself; 8 seconds the next time, and 3 from then
 on, until the phone is back.
 
@@ -181,20 +185,20 @@ by itself and the race picks up where it was.
 | **Phone reactions** | Cheer, laugh, gasp or boo from your phone during other turns, one every 3 seconds. They pop up over the driver's car; Anna answers some, and the crowd cheers or boos every trophy decision. |
 | **Minigame vote** | Two minigames, a teaser from Anna for each, 8 seconds to vote. A tie goes to the driver in last place. |
 | **Final-lap twist** | The last three rounds: Anna spins a bonus wheel for whoever is last (+10 coins, a trophy tow or a Turbo), boost spaces pay double and the last minigame pays double. |
-| **Anna's awards** | At the start Anna names four awards (Minigame ace, Hazard magnet, Marathon driver, Unlucky star). Two of them count, a trophy each, revealed at the end. Ties share. |
+| **Anna's awards** | At the start Anna names four awards (”Minispelsesset”, ”Olycksfågeln”, ”Maratonföraren” and ”Hål i fickan”: the most coins from minigames, the most hazards, the longest way, the most coins lost). Two of them count, a trophy each, revealed at the end. Ties share. |
 | **Race report** | On the final classification and every phone: the biggest comeback, the best minigame streak, the unluckiest moment and the awards, saved as a 1080×1350 picture (the share sheet on phones, a download elsewhere). |
 
 ## Demo
 
-**Try the demo** on the landing page (or open `/?demo`) plays a whole Grand Prix on one device:
+**”Provkör”** on the landing page (or open `/?demo`) plays a whole Grand Prix on one device:
 you against 1–5 bot drivers, with the big screen and your controller on the same screen. On a
 phone held upright the screen sits on top and the controller below, and the controller grows
 when it needs room (the garage, minigames) and shrinks to a strip while you watch. On a laptop,
 a tablet or a phone on its side, the controller is a column on the right.
 
-- The garage gets a **Race** tab: your name, number of bots, their level (Easy, Normal, Hard),
-  the world and the game mode (a Quick race by default). The device remembers them. Press
-  **Start race** and the bots roll, pick their way at the fork, buy trophies, shop for and play
+- The garage gets a **”Lopp”** tab: your name, number of bots, their level (”Lätt”, ”Lagom”, ”Svår”),
+  the world and the game mode (a quick race by default). The device remembers them. Press
+  **”Starta loppet”** and the bots roll, pick their way at the fork, buy trophies, shop for and play
   team radio cards, answer Anna's quiz, vote on minigames, bet on the pit wall, react to what
   happens and play every minigame.
 - Bots are ordinary players with `bot: true` and a skill from 0 to 1, spread over the level's
@@ -229,7 +233,7 @@ Every minigame opens and closes behind the same curtain, pulled by a car, so nob
 built. The last five seconds tick, and it ends with the winner's moment (`src/host/showtime.js`): the
 camera glides in on the winner's own car as a paper crown drops onto its roof, and the prizes come in
 beside it. On the phones, whatever happens to you on the big screen also buzzes and flashes a word
-("+3!", "Caught!", "Get inside!"), so you know which one you are without looking for your car. Phones
+(”+3!”, ”Ertappad!”, ”In mot mitten!”), so you know which one you are without looking for your car. Phones
 are best held upright; on its side a phone puts the drawing or the board on the left and its buttons
 on the right.
 
@@ -237,28 +241,28 @@ on the right.
 
 | Minigame | Phone controls | Goal |
 | --- | --- | --- |
-| **Coin Scramble** | Joystick | Grab falling coins for 30 s; burgundy ones are worth 3. Ram the others to shake coins out of them, most of all whoever wears the crown. It ends in a gold rush |
-| **Grid Collapse** | Joystick + hop | Grid slots drop into a molten pit; be the last car standing. Whoever falls in spits rocks from the volcano at the ones who are left |
-| **Drag Race** | Tap the throttle | Every tap warms the engine up. Keep the needle in the gold for full power; too hot and it blows. First over the line, with a parachute |
-| **Lights Out** | Tap screen | Five red lights, then lights out: tap the instant they go out. Four starts, most points for the quickest, none for a jump start, and the last one counts double. From the second start on something tries to fool you, such as a goat |
-| **Turntable Tumble** | Joystick + BOOST | Shove each other off a spinning car-ferry turntable that drops its outer rings. Fall in and you become a gull dropping tyres on the survivors. Last car on the deck wins |
-| **Marshal Says** | Five flag buttons | Raise the flag the marshal waves, but only when the board says MARSHAL SAYS. Gets sneaky: two flags, "anything but…", shuffled buttons, slowest flag out. Whoever is out waves wrong flags to fool the rest. Last driver standing |
-| **Livery Code** | Paint picker | Crack the mystery livery (five stripes, seven paints) with word-game marks per stripe. Everyone guesses at once; the first to crack it starts a 15 s last call |
-| **Pit Stop Panic** | Crew buttons + lollipop | Three pit stops: wheel gun (hold), tyre off, tyre on for each wheel, jack down, go on green. Fumbles and unsafe releases cost time; points per stop, the last counts double. Pairs share a car with 4 or 6 players |
-| **Hill Climb** | GAS / BRAKE pedals | A side-view physics climb with jumps and mud pits; the pedals tilt you in the air. Every vehicle handles differently, and balloons bring back whoever is far behind. Fastest to the summit; 10 s last call after the first |
-| **Pace Notes** | Four note pads | The co-driver reads a stage (crest, left, right, hairpin) while the car acts it out; tap it back. Stages get longer, and every wrong note costs a life |
-| **Photo Finish** | Slider / blind stopwatch | Quick-fire estimates: speed-trap speed, coins in a pile, corner angle, a blind stopwatch, laps of the gold car. Closest scores most, bullseyes score a bonus |
-| **Tow Truck Tug** | Alternate LEFT/RIGHT + WINCH | One player in the tow truck against everyone hitched to a stuck car. Heave by alternating taps; the truck's winch charges for a big pull. Whoever is behind on the board gets the truck first |
-| **Racing Line** | Draw with a finger | Draw your line through a corner, and your car drives exactly that, with speed from a cornering-grip model. Cutting the corner means gravel, and a line that misses the finish gets lost. The ideal line is shown afterwards |
-| **Slot Car Sprint** | Hold a trigger | Somebody has built a slot track on their desk. Hold to go, let go before the bends: too fast and you fly off, and a clothes peg has to put you back. Then the cat wants to play. First to finish four laps |
-| **Anna's Watching** | Lever | Creep up behind Boten Anna while she counts. Driving fast is loud, noise makes her count faster, and anyone still rolling when she turns round goes back a bit. First to reach her |
-| **Overpacked** | Tap to let go | Drop the swinging luggage onto your roof rack: suitcases, armchairs, a piano, a moose. After 32 s everyone drives over a speed bump, and only what stays on counts |
-| **Incognito** | Joystick + RAM | Every van wears the same hat, glasses and moustache, and you are in one of them. Find yourself without giving it away, then ram the other drivers (2 points). Ram an innocent van and your own disguise comes off. Cake is 1 point, if you dare |
-| **Sketchy Signs** | Paint, then guess | Paint a road sign for a secret word in 25 s. Then the signs go up on the billboard, and everyone guesses what the others meant. Points for guessing right, for guessing fastest, and for being understood |
-| **Twang!** | Pull back, aim, let go | Rubber bands launch everyone along a school desk at the same moment. Stop as close to the middle as you can, or knock somebody else out of it. Three targets, and the last one counts double |
-| **Paint the Town** | Joystick | Tow a paint roller through a perfectly white town, over everybody else's colour too. Paint all around a house and it is yours; the moose statue counts double. Halfway through, Anna sends for the street sweeper |
-| **Boiling Over** | Joystick | Somebody has stuck a whistling kettle to a roof, with jam. Bump into another car and it's theirs. Whoever wears it when it blows ends up head first in the porridge and comes back as a wasp. Last dry driver wins |
-| **Pack the Boot** | Drag, then swipe | Grandma throws your luggage out of the window. Fit everything into the boot like a puzzle, then swipe down to slam the lid. ("One more thing!") The first to shut three boots is on holiday |
+| **”Myntregn”** (Coin Scramble) | Joystick | Grab falling coins for 30 s; burgundy ones are worth 3. Ram the others to shake coins out of them, most of all whoever wears the crown. It ends in a gold rush |
+| **”Rasrisk”** (Grid Collapse) | Joystick + hop | Grid slots drop into a molten pit; be the last car standing. Whoever falls in spits rocks from the volcano at the ones who are left |
+| **”Dragrace”** (Drag Race) | Tap the throttle | Every tap warms the engine up. Keep the needle in the gold for full power; too hot and it blows. First over the line, with a parachute |
+| **”Tjuvstart”** (Lights Out) | Tap screen | Five red lights, then lights out: tap the instant they go out. Four starts, most points for the quickest, none for a jump start, and the last one counts double. From the second start on something tries to fool you, such as a goat |
+| **”Vändskivan”** (Turntable Tumble) | Joystick + ”RUSA” | Shove each other off a spinning car-ferry turntable that drops its outer rings. Fall in and you become a gull dropping tyres on the survivors. Last car on the deck wins |
+| **”Flaggvakten säger”** (Marshal Says) | Five flag buttons | Raise the flag the marshal waves, but only when the board says ”FLAGGVAKTEN SÄGER”. Gets sneaky: two flags, ”allt utom…”, shuffled buttons, slowest flag out. Whoever is out waves wrong flags to fool the rest. Last driver standing |
+| **”Färgkoden”** (Livery Code) | Paint picker | Crack the mystery livery (five stripes, seven paints) with word-game marks per stripe. Everyone guesses at once; the first to crack it starts a 15 s last call |
+| **”Depåstopp”** (Pit Stop Panic) | Crew buttons + lollipop | Three pit stops: wheel gun (hold), tyre off, tyre on for each wheel, jack down, go on green. Fumbles and unsafe releases cost time; points per stop, the last counts double. Pairs share a car with 4 or 6 players |
+| **”Uppförsbacke”** (Hill Climb) | ”GAS” / ”BROMS” pedals | A side-view physics climb with jumps and mud pits; the pedals tilt you in the air. Every vehicle handles differently, and balloons bring back whoever is far behind. Fastest to the summit; 10 s last call after the first |
+| **”Kartläsaren”** (Pace Notes) | Four note pads | The co-driver reads a stage (crest, left, right, hairpin) while the car acts it out; tap it back. Stages get longer, and every wrong note costs a life |
+| **”Målfoto”** (Photo Finish) | Slider / blind stopwatch | Quick-fire estimates: speed-trap speed, coins in a pile, corner angle, a blind stopwatch, laps of the gold car. Closest scores most, bullseyes score a bonus |
+| **”Dragkampen”** (Tow Truck Tug) | Alternate ”VÄNSTER”/”HÖGER” + ”VINSCH” | One player in the tow truck against everyone hitched to a stuck car. Heave by alternating taps; the truck's winch charges for a big pull. Whoever is behind on the board gets the truck first |
+| **”Idealspåret”** (Racing Line) | Draw with a finger | Draw your line through a corner, and your car drives exactly that, with speed from a cornering-grip model. Cutting the corner means gravel, and a line that misses the finish gets lost. The ideal line is shown afterwards |
+| **”Bilbanan”** (Slot Car Sprint) | Hold a trigger | Somebody has built a slot track on their desk. Hold to go, let go before the bends: too fast and you fly off, and a clothes peg has to put you back. Then the cat wants to play. First to finish four laps |
+| **”Anna ser dig”** (Anna's Watching) | Lever | Creep up behind Boten Anna while she counts. Driving fast is loud, noise makes her count faster, and anyone still rolling when she turns round goes back a bit. First to reach her |
+| **”Överlastad”** (Overpacked) | Tap to let go | Drop the swinging luggage onto your roof rack: suitcases, armchairs, a piano, a moose. After 32 s everyone drives over a speed bump, and only what stays on counts |
+| **”Inkognito”** (Incognito) | Joystick + ”RAMMA” | Every van wears the same hat, glasses and moustache, and you are in one of them. Find yourself without giving it away, then ram the other drivers (2 points). Ram an innocent van and your own disguise comes off. Cake is 1 point, if you dare |
+| **”Skumma skyltar”** (Sketchy Signs) | Paint, then guess | Paint a road sign for a secret word in 25 s. Then the signs go up on the billboard, and everyone guesses what the others meant. Points for guessing right, for guessing fastest, and for being understood |
+| **”Slangbellan”** (Twang!) | Pull back, aim, let go | Rubber bands launch everyone along a school desk at the same moment. Stop as close to the middle as you can, or knock somebody else out of it. Three targets, and the last one counts double |
+| **”Måla stan”** (Paint the Town) | Joystick | Tow a paint roller through a perfectly white town, over everybody else's colour too. Paint all around a house and it is yours; the moose statue counts double. Halfway through, Anna sends for the street sweeper |
+| **”Det kokar över”** (Boiling Over) | Joystick | Somebody has stuck a whistling kettle to a roof, with jam. Bump into another car and it's theirs. Whoever wears it when it blows ends up head first in the porridge and comes back as a wasp. Last dry driver wins |
+| **”Packa bagaget”** (Pack the Boot) | Drag, then swipe | Grandma throws your luggage out of the window. Fit everything into the boot like a puzzle, then swipe down to slam the lid. (”En sak till!”) The first to shut three boots is on holiday |
 
 Turntable Tumble to Racing Line came from [`docs/minigame-ideas.md`](docs/minigame-ideas.md), a
 ranked list of original ideas based on research into the most-loved Mario Party and LEGO Party!
@@ -278,8 +282,8 @@ top-hatted banker plays: she runs the show and talks to the players.
   head only, with CSS animations for blinking, waving and the talking mouth. Used on the host's
   panels and on the phones.
 - **Lines** (`src/host/annaLines.js`): what she says, in pools per moment (joins, the start,
-  rolls, trophies, spaces, minigames, the finale), English with a few Swedish touches. Edit or add
-  lines there; `{name}`-style slots are filled in.
+  rolls, trophies, spaces, minigames, the finale), in Swedish. Edit or add lines there; `{name}`-style
+  slots are filled in.
 - **On the host** `HostGame.say(key, vars, {pose, pinned})` shows a line. When the 3D Anna is in
   shot (lobby, race start, podium) the speech bubble is pinned over her head and she animates;
   otherwise the 2D Anna pops up in the bottom-right corner. She also presents the rules on every
@@ -362,6 +366,7 @@ src/
     palette.js            brand colour tokens
     constants.js          car paints, liveries, tyres, prizes, limits, car validation
     carSvg.js             2D side-view car (avatars, garage preview) + UI icons
+    svenska.js            Swedish endings: whose, how many, which place, numbers and lists of names
     store.js              what the browser remembers, also where it isn't allowed to
     polyfills.js          the few things that older phones don't know
     annaSvg.js            Boten Anna as SVG: every pose, or head only
@@ -379,7 +384,7 @@ src/
                           minigame vote (mixed into the game)
     raceStats.js          what each driver did, for Anna's awards and the race report (mixed in)
     resume.js             race resume: saves the race before every turn and minigame, the
-                          Back on track? card, restores it after a reload (mixed in)
+                          card that asks whether to go on, restores it after a reload (mixed in)
     practice.js           practice laps for minigames most drivers haven't played (mixed in)
     late.js               drivers who join while the race is on (mixed in)
     company.js            is anybody there? The race waits when every phone is away (mixed in)
@@ -765,7 +770,7 @@ something happens to a driver, call `ctx.feel(player, 'Got X!', 'good')`: their 
 flashes the word (`good`, `great`, `bad`, `out`, `win`, or `tick` for a small buzz without a word).
 
 Optional hooks: `onCountdown(k)` runs during the 3-2-1-GO, and `ownStart: true` skips it.
-`ownEnd: true` skips the "FINISH!" at the end. The winner's moment finds the winner's car by itself;
+`ownEnd: true` skips the ”KLART!” at the end (`endWord` says something else there). The winner's moment finds the winner's car by itself;
 `victory(winners)` can return the cars to film instead, or `{ cars, box, turn, tilt, come }`, where
 `come(k)` brings them where they should be as k goes from 0 to 1 (a car with `userData.enter` drives in
 from that many metres away). Phone control layouts: `joystick`, `joystick-jump` (with `btn` and `cool` for a labelled button with a

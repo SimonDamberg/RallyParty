@@ -67,7 +67,7 @@ export const practiceRules = {
     const seconds = def.practice ?? PRACTICE_SECONDS;
     const skip = !this.demo;
     this.phase = 'practice';
-    hud.banner('Practice lap!', 'Nothing counts: try the controls');
+    hud.banner('Övningsvarv!', 'Inget räknas: prova kontrollerna');
     this.say('practice', { name: def.name }, { pose: 'present' });
     this.sendAll((p) => {
       const v = mg.view(p);
@@ -87,7 +87,7 @@ export const practiceRules = {
           mg.onCountdown?.(i + 1);
           await sb.wait(0.7);
         }
-        hud.countdown('GO!');
+        hud.countdown('KÖR!');
         sfx.go();
         mg.onCountdown?.(4);
         sb.wait(0.7).then(() => hud.countdown(''));

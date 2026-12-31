@@ -54,6 +54,20 @@ export class TownWorld extends World {
     glow: 1.5,
     wrap: 0.35,
   };
+  /**
+   * The lobby (board.gridView) is at the far bend in the east, where the cathedral and the castle stand behind the
+   * cars. at: where on the circuit they wait. The camera, for the big screen (its card covers the left of the
+   * picture) and for the demo; it only sways a little, or the cathedral would slide out of the picture, and the
+   * lens is gentler than for the race, so that one sees what stands there.
+   */
+  lobby = {
+    at: [57, -21],
+    view: { from: [68.11, 4.6, -11.68], look: [55.88, 4.36, -17.64] },
+    demoView: { from: [67.72, 4.7, -11.68], look: [57, 3.94, -20.06] },
+    sway: 0.06,
+    soft: 0.6,
+    anna: { at: [52, -20.9], face: [66, -14] },
+  };
   /** Framing of the overview (board.overview): what it looks at, from how far, and how much higher it aims. */
   framing = { target: [0, -12], dist: 113, lift: 9 };
 
@@ -222,6 +236,7 @@ export class TownWorld extends World {
     this.camAvoid = [{ x: clock.x, z: clock.z, r: 1.8 }]; // too tall to film through
     // where the last lap starts: under the clock, as it strikes twelve (see host/midnight.js)
     this.midnight = { look: new THREE.Vector3(clock.x - 3.7, 5.5, clock.z - 1.5), from: new THREE.Vector3(clock.x - 6.9, 4.2, clock.z + 11.6), anna: [clock.x - 5.9, clock.z + 1.1], year: NEW_YEAR };
+    this.clearLobby(this.plan);
     this.editPlan(this.plan);
     this.fields = bakeFields(this.plan, this.lightOptions());
     this.uni = townUniforms(this.fields, detailTexture(), this.look);
@@ -236,6 +251,19 @@ export class TownWorld extends World {
     this.applyLook();
     this.buildTerrain(board);
     this.buildRiver(board);
+  }
+  /** No lamp post stands between the lobby's camera and the cars. */
+  clearLobby(plan) {
+    const { at, view, demoView } = this.lobby;
+    for (const { from } of [view, demoView]) {
+      const to = { x: at[0] - from[0], z: at[1] - from[2] };
+      const len = Math.hypot(to.x, to.z);
+      plan.lamps = plan.lamps.filter((l) => {
+        const [x, z] = [l.x - from[0], l.z - from[2]];
+        const deep = (x * to.x + z * to.z) / len;
+        return deep < -1 || deep > len || Math.abs(x * to.z - z * to.x) / len > 1.2 + deep * 0.45;
+      });
+    }
   }
   /** A look may move or leave out things before they are built. */
   editPlan() {}
@@ -632,9 +660,11 @@ export class TownWorld extends World {
     let before = 75;
     let cheered = false;
     if (this.look.dof)
-      board.updaters.push(() => {
+      board.updaters.push((dt) => {
         const z = Math.max(1, board.camera.position.distanceTo(board._camLook));
-        board.scene.userData.focus = z;
+        const set = board.scene.userData;
+        set.focus = z;
+        set.soft = (set.soft ?? board.soft) + (board.soft - (set.soft ?? board.soft)) * Math.min(1, dt * 2);
         this.focusDepth.value = focusDepth(z, board.camera);
       });
     board.updaters.push((dt) => {

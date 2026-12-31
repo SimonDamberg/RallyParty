@@ -10,17 +10,17 @@ import {
   glowTexture,
 } from './textures.js';
 import { CameraRig, CarShot } from './boardCamera.js';
-import { buildCircuit, insidePolygon, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
+import { buildCircuit, insidePolygon, nearestU, TRACK_W, PIT_W, MAIN_SPACES } from './circuit.js';
 import { sceneryTime } from './scenery/textures.js';
 
 export const SPACE_STYLE = {
   start: { color: '#f4f1ec', icon: '', name: 'Start' },
-  boost: { color: palette.flag.green, icon: '+', name: 'Boost' },
-  penalty: { color: palette.flag.red, icon: '−', name: 'Penalty' },
-  radio: { color: palette.flag.blue, icon: '?', name: 'Team radio' },
-  hazard: { color: palette.flag.yellow, icon: '!', name: 'Hazard' },
-  drs: { color: palette.space.drs, icon: '', name: 'DRS zone' },
-  quiz: { color: palette.space.quiz, icon: '', name: "Anna's quiz" },
+  boost: { color: palette.flag.green, icon: '+', name: 'Bonus' },
+  penalty: { color: palette.flag.red, icon: '−', name: 'Straff' },
+  radio: { color: palette.flag.blue, icon: '?', name: 'Teamradio' },
+  hazard: { color: palette.flag.yellow, icon: '!', name: 'Olycka' },
+  drs: { color: palette.space.drs, icon: '', name: 'DRS-zon' },
+  quiz: { color: palette.space.quiz, icon: '', name: 'Annas frågesport' },
 };
 const TYPE_CODES = { S: 'start', B: 'boost', R: 'penalty', L: 'radio', U: 'hazard', D: 'drs', Q: 'quiz' };
 
@@ -32,6 +32,7 @@ const MAIN_TYPES = ('SDBRBLBRQB' + 'UBLBDRBQLB' + 'UBRBDLBRBQ' + 'BLBUQRBDLB' + 
 const PIT_TYPES = 'RLURLR';
 export const BOARD_CAR_SCALE = 0.8;
 const UP = new THREE.Vector3(0, 1, 0);
+const SWAY = 0.25; // how far the lobby's camera sways to either side (radians)
 
 /**
  * Flat strip following a path. `pts` are sample points, `a`/`b` lateral
@@ -106,6 +107,9 @@ export class Board {
     this.push = 0; // how far the camera creeps in while it holds a shot, 0..1
     this._held = 0;
     this.orbit = 0; // >0 slowly sways the camera (lobby / overview)
+    this.sway = SWAY; // how far it goes to either side, in radians
+    this.soft = 1; // how soft what's out of focus is, for worlds with a lens (see lens.js)
+    this.wide = 0; // the shape (width / height) this shot needs: a narrower window gets a smaller picture
     this._look = new THREE.Vector3();
     this._pos = new THREE.Vector3();
     this.occluders = []; // tall props that fade out when they block the view
@@ -155,7 +159,7 @@ export class Board {
     });
     const fork = this.nodes[FORK];
     fork.next = [FORK + 1, firstPit];
-    fork.choices = ['Racing line', 'Pit lane shortcut'];
+    fork.choices = ['Stora banan', 'Genväg genom depån'];
     this.startNode = 0;
     this.forkNode = FORK;
     this.mergeNode = MERGE;
@@ -383,7 +387,7 @@ export class Board {
     garage.add(glassRoof);
     const sign = new THREE.Mesh(
       new THREE.PlaneGeometry(len * 0.6, 0.9),
-      new THREE.MeshStandardMaterial({ map: bannerTexture('PIT LANE', { bg: palette.carbon[900] }), roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.15, emissiveMap: bannerTexture('PIT LANE', { bg: palette.carbon[900] }) }),
+      new THREE.MeshStandardMaterial({ map: bannerTexture('DEPÅ', { bg: palette.carbon[900] }), roughness: 0.5, emissive: '#ffffff', emissiveIntensity: 0.15, emissiveMap: bannerTexture('DEPÅ', { bg: palette.carbon[900] }) }),
     );
     sign.position.set(0, 3.6, -PIT_W / 2 - 0.8 + 1.42);
     garage.add(sign);
@@ -642,6 +646,9 @@ export class Board {
     this.focus = this.fadeTags = null;
     this.filming = false;
     this.push = this._held = 0;
+    this.sway = SWAY;
+    this.soft = 1;
+    this.wide = 0;
     this.clear.goal = 0;
     this.rig.cue(secs);
   }
@@ -672,10 +679,12 @@ export class Board {
   /**
    * Lobby: across the grid from its front corner, with every car in the picture and Anna behind them.
    * The join card is on the left, so the cars stand to the right of it. In the demo (`centred`) there is
-   * no card, and the first car on the grid, yours, is in the middle.
+   * no card, and the first car on the grid, yours, is in the middle. A world can have its lobby somewhere
+   * else on the circuit, with something worth seeing behind the cars (world.lobby).
    */
   gridView(centred = false) {
     this._place();
+    if (this.world.lobby) return this._lobbyView(this.world.lobby, centred);
     const n = this.nodes[0];
     const out = this._startOutward();
     const ahead = n.dir.clone().multiplyScalar(-9.5).addScaledVector(out, -7).setY(0).normalize();
@@ -691,6 +700,47 @@ export class Board {
     // The cars sit off-centre (right of the lobby panel): keep them clear of occluders too.
     this.focus = [n.pos.clone().setY(0.6), n.pos.clone().addScaledVector(n.dir, -2.5).setY(0.6)];
     this.fadeTags = new Set(['gantry']);
+  }
+
+  /** The lobby of a world that has a place of its own for it: { at, view, demoView, sway, soft }, see nye/town.js. */
+  _lobbyView({ view, demoView = view, sway = SWAY, soft = 1 }, centred) {
+    const { from, look } = centred ? demoView : view;
+    this.camTarget.set(...look);
+    this.camOffset.set(...from).sub(this.camTarget);
+    this.sway = sway;
+    this.soft = soft;
+    if (!centred) this.wide = 16 / 9;
+    this.focus = [0, 5].map((i) => this.lobbySlot(i, 6).pos.setY(0.6));
+  }
+
+  /** Where the `index`-th of `count` cars waits in the lobby: as on the grid, wherever this world has its lobby. */
+  lobbySlot(index, count) {
+    return this.world.lobby ? this.formation(0, index, count) : this.slot(this.startNode, index, count);
+  }
+
+  /**
+   * On the way from the lobby to the grid, k = 0..1, when those are two places: where the `index`-th of
+   * `count` cars is, all of them in formation round the circuit. Returns { pos, yaw }.
+   */
+  formation(k, index, count) {
+    const { curve, length } = this.circuit;
+    const start = this.nodes[this.startNode];
+    const u0 = (this._lobbyU ??= nearestU(curve, this.world.lobby.at));
+    const home = this.slot(this.startNode, index, count);
+    const off = home.pos.clone().sub(start.pos).setY(0);
+    const side = new THREE.Vector3(-start.dir.z, 0, start.dir.x);
+    // (in the lobby they stand further apart, for all to be seen, and close up on the way)
+    const apart = 1 + 0.35 * (1 - k);
+    const u = u0 + ((start.u - u0 + 1) % 1) * k + (off.dot(start.dir) * apart) / length;
+    const at = ((u % 1) + 1) % 1;
+    const dir = curve.getTangentAt(at).setY(0).normalize();
+    const pos = curve.getPointAt(at).setY(home.pos.y);
+    pos.add(new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(off.dot(side) * Math.min(apart, 1.2)));
+    // (the grid is dead straight, the road there not quite: they line up as they arrive)
+    const near = THREE.MathUtils.smoothstep(k, 0.86, 1);
+    const turn = Math.atan2(dir.x, dir.z);
+    const rest = Math.atan2(Math.sin(home.yaw - turn), Math.cos(home.yaw - turn));
+    return { pos: pos.lerp(home.pos, near), yaw: turn + rest * near };
   }
 
   /** Race start: from behind the grid, over the cars, looking up the straight at the start lights. */
@@ -750,7 +800,7 @@ export class Board {
     else {
       look.copy(this.camTarget);
       pos.copy(this.camOffset);
-      if (this.orbit) pos.applyAxisAngle(UP, Math.sin(this._orbitAngle) * 0.25);
+      if (this.orbit) pos.applyAxisAngle(UP, Math.sin(this._orbitAngle) * this.sway);
       pos.add(look);
     }
     if (this.push) pos.lerp(look, this.push * (1 - Math.exp(-this._held / 5)));
@@ -759,6 +809,18 @@ export class Board {
   snapCamera() {
     this.wanted(this._look, this._pos);
     this.rig.snap(this._look, this._pos);
+  }
+
+  /** A window that is narrower than the shot needs shows all of its width, only smaller. */
+  _keepWide() {
+    const { camera } = this;
+    const want = this.wide ? Math.min(1, camera.aspect / this.wide) : 1;
+    const g = this.rig.glide;
+    if (g) g.zoom ??= camera.zoom;
+    const zoom = g ? THREE.MathUtils.lerp(g.zoom, want, g.done) : want;
+    if (zoom === camera.zoom) return;
+    camera.zoom = zoom;
+    camera.updateProjectionMatrix();
   }
 
   /** What stands between the camera and the car it films makes way, once the camera is nearly there. */
@@ -880,6 +942,7 @@ export class Board {
     this.rig.step(dt, this._look, this._pos);
     this.camera.position.copy(this.rig.pos);
     this.camera.lookAt(this.rig.look);
+    this._keepWide();
     this._keepClear(dt);
     this._updateOccluders(dt);
     this._updateShadows();

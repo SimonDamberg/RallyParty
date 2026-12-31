@@ -14,7 +14,7 @@ import { Taken } from './props.js';
 
 export default class UppsalaWorld extends World {
   static id = 'uppsala';
-  ads = ['RALLYPARTY', 'UPPSALA GP', 'FULL THROTTLE', 'PIT STOP', 'GRAND PRIX', 'VALBORG', 'LIGHTS OUT', 'FASTEST LAP'];
+  ads = ['RALLYPARTY', 'UPPSALA GP', 'FULL GAS', 'DEPÅSTOPP', 'GRAND PRIX', 'VALBORG', 'GASEN I BOTTEN', 'SNABBASTE VARV'];
 
   /** Uppsala keeps its original late-afternoon sky and lighting. */
   setupEnvironment(b) {

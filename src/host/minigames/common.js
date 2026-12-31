@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { clamp } from '../engine.js';
 import { createCar, faceTowards } from '../world/car.js';
 import { esc } from '../hud.js';
+import { num, tight } from '../../shared/svenska.js';
 
 /**
  * Turn scores into finishing places (ties share a place).
@@ -12,7 +13,7 @@ export function rankBy(entries, higherIsBetter = true) {
   let place = 0;
   return sorted.map((e, i) => {
     if (i > 0 && Math.abs(e.value - sorted[i - 1].value) > 1e-6) place = i;
-    return { id: e.id, place, label: e.label };
+    return { id: e.id, place, label: tight(e.label || '') };
   });
 }
 
@@ -224,15 +225,15 @@ export function pairTeams(players) {
 }
 
 /** Spread placements for "points" games: [{ id, value, label }] → ranked with ties on equal points. */
-export function rankPoints(players, points, tiebreak = () => 0, label = (p) => `${points[p.id]} pts`) {
+export function rankPoints(players, points, tiebreak = () => 0, label = (p) => `${points[p.id]} p`) {
   return rankBy(
     players.map((p) => ({ id: p.id, value: (points[p.id] || 0) * 1000 + tiebreak(p), label: label(p) })),
     true,
   );
 }
 
-/** Seconds as "3.42s". */
-export const secs = (t) => `${t.toFixed(2)}s`;
+/** Seconds as "3,42 s". */
+export const secs = (t) => `${num(t, 2)}\u00a0s`;
 
 /** Driver chips for the HUD with a custom value per player. */
 export function chipsHud(players, value, cls = () => '') {

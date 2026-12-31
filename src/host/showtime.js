@@ -5,9 +5,7 @@ import * as THREE from 'three';
 import { clamp, ease } from './engine.js';
 import { palette } from '../shared/palette.js';
 import { sfx } from './sfx.js';
-
-/** "Ada", "Ada & Bo", "Ada, Bo & Cleo". */
-export const nameList = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}` : names[0] || '');
+import { listed } from '../shared/svenska.js';
 
 /** Is everything around this object on show too? */
 function onShow(o) {
@@ -358,8 +356,8 @@ export const showtime = {
 
     sfx.fanfare();
     sfx.crowdCheer();
-    hud.winner(everybody ? 'A dead heat!' : `${nameList(winners.map((p) => p.name))} ${winners.length > 1 ? 'win' : 'wins'}!`, winners.length === 1 ? rows.find((r) => r.place === 0).label : '', winners[0]?.color);
-    for (const p of winners) this.feel(p, everybody ? 'Dead heat!' : 'You win!', 'win');
+    hud.winner(everybody ? 'Dött lopp!' : `${listed(winners.map((p) => p.name))} vinner!`, winners.length === 1 ? rows.find((r) => r.place === 0).label : '', winners[0]?.color);
+    for (const p of winners) this.feel(p, everybody ? 'Dött lopp!' : 'Du vann!', 'win');
     await engine.wait(2.5);
     return {
       aside: (k) => (shiftTo = k),

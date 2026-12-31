@@ -19,10 +19,10 @@ const TUNING = {
 const RANGES = { start: [3, 5], lives: [1, 3], gap0: [0.45, 0.8], gapMin: [0.25, 0.45], perNote: [0.5, 1.1], maxLen: [9, 16] };
 
 export const NOTES = [
-  { id: 'crest', label: 'CREST', icon: '▲', color: palette.gold[500] },
-  { id: 'left', label: 'LEFT', icon: '◀', color: palette.flag.blue },
-  { id: 'right', label: 'RIGHT', icon: '▶', color: palette.flag.green },
-  { id: 'hairpin', label: 'HAIRPIN', icon: '▼', color: palette.flag.red },
+  { id: 'crest', label: 'KRÖN', icon: '▲', color: palette.gold[500] },
+  { id: 'left', label: 'VÄNSTER', icon: '◀', color: palette.flag.blue },
+  { id: 'right', label: 'HÖGER', icon: '▶', color: palette.flag.green },
+  { id: 'hairpin', label: 'HÅRNÅL', icon: '▼', color: palette.flag.red },
 ];
 
 /**
@@ -105,7 +105,7 @@ function buildWoods(S) {
       on(side * 11.5, 27, () => K.cottage(0, 0, side > 0 ? -1.1 : 1.1, { w: 5.4, d: 4.4, floors: 1, hue: 1, seed: 61 }));
       on(side * 7.6, 24, () => K.lamp(0, 0, 3.2, 1.1));
       keep.push([side * 11.5, 27, 4.6], [side * 7.6, 24, 1]);
-      p.at(0, 0, at(38), 0, () => K.gateway('SPECIAL STAGE', { w: 11, y: 5.2, h: 1.2 }));
+      p.at(0, 0, at(38), 0, () => K.gateway('SPECIALSTRÄCKA', { w: 11, y: 5.2, h: 1.2 }));
       keep.push([5.5, 38, 1], [-5.5, 38, 1]);
     } else if (i === 1) {
       on(-side * 9.4, 13, () => K.tent(0, 0, side > 0 ? 1 : -1, { w: 4.4, d: 3.6 }));
@@ -231,11 +231,11 @@ class PaceNotes {
   phoneView(pl, extra = {}) {
     let phase = pl.state === 'out' ? 'out' : this.phase === 'input' ? (pl.state === 'ok' ? 'input' : 'wait') : 'watch';
     let text = '';
-    if (pl.state === 'out') text = `Out of lives · ${pl.best} notes`;
-    else if (this.phase === 'watch') text = 'Listen to your co-driver…';
-    else if (this.phase === 'input') text = pl.state === 'done' ? 'Spot on! ✓' : pl.state === 'miss' ? 'Wrong note! ♥ lost' : `Your turn! ${this.len} notes`;
-    else if (this.phase === 'intro') text = 'Get ready…';
-    return { screen: 'mg', controls: 'notes', name: 'Pace Notes', phase, round: this.round, len: this.len, got: pl.got, lives: pl.lives, maxLives: this.T.lives, text, flash: this.flash, flashK: this.flashK, rev: `r${this.round}`, ...extra };
+    if (pl.state === 'out') text = `Slut på liv · ${pl.best} noter`;
+    else if (this.phase === 'watch') text = 'Lyssna på kartläsaren…';
+    else if (this.phase === 'input') text = pl.state === 'done' ? 'Klockrent! ✓' : pl.state === 'miss' ? 'Fel not! Ett ♥ borta' : `Din tur! ${this.len} noter`;
+    else if (this.phase === 'intro') text = 'Gör dig redo…';
+    return { screen: 'mg', controls: 'notes', name: 'Kartläsaren', phase, round: this.round, len: this.len, got: pl.got, lives: pl.lives, maxLives: this.T.lives, text, flash: this.flash, flashK: this.flashK, rev: `r${this.round}`, ...extra };
   }
 
   view(p) {
@@ -262,16 +262,16 @@ class PaceNotes {
         pl.time += pl.roundTime;
         pl.best = this.len;
         this.ctx.sfx.ding();
-        this.ctx.feel(p, 'Spot on!', 'great');
+        this.ctx.feel(p, 'Klockrent!', 'great');
       } else this.ctx.sfx.tok(4 - Math.min(5, pl.got * 0.6)); // (higher and higher, whichever note it was)
     } else {
       pl.state = 'miss';
       pl.lives--;
       this.ctx.sfx.buzz();
       this.ctx.sfx.whoosh();
-      this.ctx.feel(p, pl.lives > 0 ? 'Wrong note!' : 'Out!', pl.lives > 0 ? 'bad' : 'out');
+      this.ctx.feel(p, pl.lives > 0 ? 'Fel not!' : 'Ute!', pl.lives > 0 ? 'bad' : 'out');
       if (!this.carFx.spin) this.carFx.spin = 1; // round it goes
-      this.ctx.float?.(this.car.position, `${esc(p.name)}: wrong note!`, palette.flag.red);
+      this.ctx.float?.(this.car.position, `${esc(p.name)}: fel not!`, palette.flag.red);
       if (pl.lives <= 0) {
         pl.state = 'out';
         pl.outRound = this.round;
@@ -318,7 +318,7 @@ class PaceNotes {
       for (const s of this.liveSigns || []) s.userData.fall ??= 0;
       this.inputAt = engine.time;
       sfx.whistle();
-      hud.countdown('GO!');
+      hud.countdown('KÖR!');
       this.syncAll();
       const limit = 1.5 + this.len * T.perNote;
       while (engine.time - this.inputAt < limit && alive().some((pl) => pl.state === 'ok')) {
@@ -332,7 +332,7 @@ class PaceNotes {
         if (pl.state === 'ok') {
           pl.lives--;
           pl.state = 'miss';
-          this.ctx.feel(pl.p, pl.lives > 0 ? 'Too slow!' : 'Out!', pl.lives > 0 ? 'bad' : 'out');
+          this.ctx.feel(pl.p, pl.lives > 0 ? 'För långsam!' : 'Ute!', pl.lives > 0 ? 'bad' : 'out');
           if (pl.lives <= 0) {
             pl.state = 'out';
             pl.outRound = this.round;
@@ -347,7 +347,7 @@ class PaceNotes {
           pl.lives = 1;
           pl.outRound = null;
         }
-        hud.countdown('Reprieve!');
+        hud.countdown('Ny chans!');
       }
       this.phase = 'result';
       this.syncAll();
@@ -366,7 +366,7 @@ class PaceNotes {
       this.players.map((pl) => ({
         id: pl.p.id,
         value: (pl.state !== 'out' ? 1e6 : 0) + pl.best * 1000 + (pl.state === 'out' ? pl.outGot * 50 : 0) + (pl.lives * 100) - Math.min(99, pl.time),
-        label: pl.state !== 'out' ? `Survived · ${pl.best} notes` : `${pl.best} notes · out on stage ${pl.outRound}`,
+        label: pl.state !== 'out' ? `Klarade sig · ${pl.best} noter` : `${pl.best} noter · ute på sträcka ${pl.outRound}`,
       })),
       true,
     );
@@ -398,11 +398,11 @@ class PaceNotes {
     const watch = this.phase === 'watch';
     const call = watch && shown ? NOTES[this.seq[shown - 1]] : null;
     this.ctx.hud.mg(`
-      <div class="mg-big"><small>STAGE ${this.round} · ${this.len} NOTES</small>${call ? `<span style="color:${onDark(call.color)}">${call.icon} ${call.label}</span>` : watch ? 'LISTEN…' : this.phase === 'input' ? 'REPEAT IT!' : '&nbsp;'}</div>
+      <div class="mg-big"><small>STRÄCKA ${this.round} · ${this.len} NOTER</small>${call ? `<span style="color:${onDark(call.color)}">${call.icon} ${call.label}</span>` : watch ? 'LYSSNA…' : this.phase === 'input' ? 'UPPREPA!' : '&nbsp;'}</div>
       <div class="mg-scores">${this.players
         .map((pl) => {
           const dots = this.phase === 'input' || this.phase === 'result' ? `<span class="pn-dots ${this.len > 8 ? 'many' : ''}">${Array.from({ length: this.len }, (_, i) => `<i class="${i < pl.got ? 'on' : ''}"></i>`).join('')}</span>` : '';
-          const st = pl.state === 'out' ? 'OUT' : pl.state === 'done' ? '✓' : pl.state === 'miss' ? '✕' : '';
+          const st = pl.state === 'out' ? 'UTE' : pl.state === 'done' ? '✓' : pl.state === 'miss' ? '✕' : '';
           return `<div class="mg-score ${pl.state === 'out' ? 'out' : ''}" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b class="pn-lives">${'♥'.repeat(Math.max(0, pl.lives))}</b>${dots}<b>${st}</b></div>`;
         })
         .join('')}</div>`);
@@ -516,11 +516,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'pace-notes',
-  name: 'Pace Notes',
+  name: 'Kartläsaren',
   ownStart: false,
   howTo:
-    'Your co-driver reads the stage: CREST, LEFT, RIGHT, HAIRPIN. Watch the car, listen to the notes, then tap them back in order on your phone. Every stage is new and longer. A wrong note (or running out of time) costs a life. Last co-driver standing wins!',
-  controlsText: 'Repeat the notes on the four pads',
+    'Kartläsaren läser upp sträckan: KRÖN, VÄNSTER, HÖGER, HÅRNÅL. Titta på bilen, lyssna på noterna och tryck dem sedan i samma ordning på mobilen. Varje sträcka är ny och längre. Fel not eller slut på tid kostar ett liv. Sista förare kvar vinner!',
+  controlsText: 'Upprepa noterna på de fyra knapparna',
   create: (ctx) => new PaceNotes(ctx),
   bot,
   tuning: TUNING,

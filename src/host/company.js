@@ -1,6 +1,7 @@
 // Is anybody there? A party has breaks: dinner, a toast, the fireworks at midnight. The race plays on for a
 // phone that is away, so with all of them in pockets it would drive itself to the podium. It pauses
 // instead, and waits. Mixed into HostGame (see game.js), so `this` is the game.
+import { listed } from '../shared/svenska.js';
 
 /** Every phone has been gone for this long (seconds). A reload only takes one two or three. */
 const ALL_AWAY = 5;
@@ -24,9 +25,9 @@ export const company = {
     else this.aloneAt ??= now;
     if (this.aloneAt != null && now - this.aloneAt > ALL_AWAY) {
       const who = this.players.filter((p) => !p.bot && now - (p.disconnectedAt || 0) / 1000 < JUST_LEFT);
-      this.waitFor({ title: 'Where is everybody?', text: `Every phone is away, so the race waits for ${names(who)}.`, who });
+      this.waitFor({ title: 'Var är alla?', text: `Ingen mobil är uppkopplad, så loppet väntar på ${names(who)}.`, who });
     } else if (now - this.touchedAt > UNTOUCHED) {
-      this.waitFor({ title: 'Is anybody there?', text: 'Nobody has touched a phone for a while, so the race waits.', who: [] });
+      this.waitFor({ title: 'Är det någon där?', text: 'Ingen har rört sin mobil på ett tag, så loppet väntar.', who: [] });
     }
   },
 
@@ -45,12 +46,11 @@ export const company = {
     const missing = who.filter((p) => !p.connected && this.players.includes(p));
     if (missing.length) {
       this.waits.left = AUTO_GO;
-      if (missing.length < who.length) this.hud.pauseText(`Still waiting for ${names(missing)}.`);
+      if (missing.length < who.length) this.hud.pauseText(`Väntar fortfarande på ${names(missing)}.`);
     } else if (document.hidden) this.waits.left = AUTO_GO; // (somebody is choosing the music in front of it)
     else if (this.waits.left <= 0) this.togglePause(false);
-    else this.hud.pauseText(`Everyone is back. Carrying on in ${this.waits.left--}…`);
+    else this.hud.pauseText(`Alla är tillbaka. Fortsätter om ${this.waits.left--}…`);
   },
 };
 
-/** "Ada", "Ada and Bo", "Ada, Bo and Cleo". */
-const names = (list) => list.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+const names = (list) => listed(list.map((p) => p.name));

@@ -6,6 +6,7 @@ import { esc } from '../hud.js';
 import { BRASS, CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 import { LUGGAGE } from '../world/model/luggage.js';
 import { noise } from '../world/nye/util.js';
+import { count } from '../../shared/svenska.js';
 
 /**
  * Overpacked: the queue for the ferry, and everybody stacks their holiday on the roof rack. A bag
@@ -157,7 +158,7 @@ function buildQuay(S, { bumpAt, end }) {
     p.at(0, 2.55, 0.12, { rz: Math.PI / 4 }, () => K.block(1.5, 1.5, 0.1, C.gold, { y: -0.75, bevel: 0.05, gloss: 0.4 }));
     K.upright([[0.62, 0], [0.3, 0.02], [0.18, 0.2], [0, 0.27], [-0.18, 0.2], [-0.3, 0.02], [-0.62, 0], [-0.62, -0.1], [0.62, -0.1]].map(([a, b]) => [a, b + 2.42]), 0.18, 0.04, '#2a2527');
   });
-  p.at(end + 7, 0, -2.7, 0, () => K.banner('FERRY', { w: 4.2, h: 1.3, y: 2.9 }));
+  p.at(end + 7, 0, -2.7, 0, () => K.banner('FÄRJA', { w: 4.2, h: 1.3, y: 2.9 }));
   // on threads: clouds, the sun, gulls
   for (const [x, y, w, s] of [[-19, 13.4, 7, 2], [2, 15.6, 8, 5], [23, 13.2, 6.4, 3], [44, 14.8, 7, 7], [62, 13, 6, 9]]) K.paperCloud(x, y, -24, { w, h: w * 0.38, seed: s, thread: 14 });
 }
@@ -392,7 +393,7 @@ class Overpacked {
       r.over = over;
       if (over === 1) {
         sfx.thud();
-        feel(r.p, 'BUMP!', 'bad');
+        feel(r.p, 'GUPP!', 'bad');
         this.shake?.kick(0.22);
       } else sfx.bump(0.7);
     }
@@ -400,8 +401,8 @@ class Overpacked {
     r.past = true;
     if (!r.count || r.shed) return;
     sfx.ding();
-    this.pops?.pop(pick(['STILL ALL THERE!', 'GLUE!', 'TA-DA!']), { x: r.x, y: RACK + r.top + 0.9, z: 1 }, '#ffe08a', 1.2);
-    feel(r.p, 'Still all there!', 'great');
+    this.pops?.pop(pick(['ALLT ÄR KVAR!', 'LIM!', 'TADA!']), { x: r.x, y: RACK + r.top + 0.9, z: 1 }, '#ffe08a', 1.2);
+    feel(r.p, 'Allt är kvar!', 'great');
   }
 
   physics(r, dt, push) {
@@ -456,12 +457,12 @@ class Overpacked {
     // (one word is enough for a whole avalanche)
     if (this.time - (r.told ?? -9) > 0.8) {
       r.told = this.time;
-      this.ctx.feel(r.p, 'Oh no!', 'bad');
+      this.ctx.feel(r.p, 'Åh nej!', 'bad');
     }
     if (!o.mesh) return;
     const b = o.body;
     this.debris.push({ m: o.mesh, r: LUGGAGE[o.kind].r || 0, w: b.w, h: b.h, x: r.x + b.x, y: RACK + b.y, z: 0.9, vx: b.vx + this.v * 0.9, vy: Math.min(0, b.vy), stop: 6.4 + Math.random() * 3.6, a: b.a, va: b.va + (Math.random() - 0.5) * 2 });
-    this.pops?.pop(['NOT THE ' + LUGGAGE[o.kind].name.replace(/^Grandma's /, '').toUpperCase() + '!', 'OOPS!', 'CRASH!'][r.lost % 3], { x: r.x + b.x, y: RACK + 1, z: 1.5 }, r.p.color, 1.1);
+    this.pops?.pop([`INTE ${LUGGAGE[o.kind].the.toUpperCase()}!`, 'HOPPSAN!', 'KRASCH!'][r.lost % 3], { x: r.x + b.x, y: RACK + 1, z: 1.5 }, r.p.color, 1.1);
   }
 
   /** Things that fell off lie about on the quay. */
@@ -495,10 +496,10 @@ class Overpacked {
   view(p) {
     const r = this.racers.find((x) => x.p === p);
     const n = r.count;
-    const base = { screen: 'mg', controls: 'trigger', name: 'Overpacked', buzz: r.buzz, bad: true, text: n ? `${n} thing${n > 1 ? 's' : ''} on the roof` : 'An empty roof' };
-    if (this.phase !== 'load') return { ...base, label: 'HOLD ON!', sub: 'here comes the bump', wait: true };
+    const base = { screen: 'mg', controls: 'trigger', name: 'Överlastad', buzz: r.buzz, bad: true, text: n ? `${count(n, 'sak', 'saker')} på taket` : 'Tomt på taket' };
+    if (this.phase !== 'load') return { ...base, label: 'HÅLL I DIG!', sub: 'här kommer guppet', wait: true };
     const L = LUGGAGE[this.queue[r.next % this.queue.length]];
-    return { ...base, label: 'DROP', sub: L.name, wait: r.wait > 0 };
+    return { ...base, label: 'SLÄPP', sub: L.name, wait: r.wait > 0 };
   }
   sendView(r) {
     const v = this.view(r.p);
@@ -574,7 +575,7 @@ class Overpacked {
 
   board() {
     const left = Math.max(0, Math.ceil(LOAD - this.time));
-    const head = this.phase === 'load' ? `<div class="mg-timer${left <= 5 ? ' last-call' : ''}">${left}</div>` : `<div class="mg-big">${this.phase === 'ready' ? 'Hold on!' : 'Speed bump!'}</div>`;
+    const head = this.phase === 'load' ? `<div class="mg-timer${left <= 5 ? ' last-call' : ''}">${left}</div>` : `<div class="mg-big">${this.phase === 'ready' ? 'Håll i er!' : 'Fartgupp!'}</div>`;
     return `${head}<div class="mg-scores">${this.racers.map((r) => `<div class="mg-score" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${r.count}</b></div>`).join('')}</div>`;
   }
 
@@ -592,7 +593,7 @@ class Overpacked {
         this.running = false;
         this.off();
         this.hum?.stop();
-        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.count + Math.min(0.9, r.top / 20), label: `${r.count} thing${r.count === 1 ? '' : 's'}${r.things.some((o) => o.kind === 'moose' && o.landed) ? ', moose included' : ''}` })), true);
+        const results = rankBy(this.racers.map((r) => ({ id: r.p.id, value: r.count + Math.min(0.9, r.top / 20), label: `${count(r.count, 'sak', 'saker')}${r.things.some((o) => o.kind === 'moose' && o.landed) ? ', älgen inräknad' : ''}` })), true);
         const w = this.racers.find((r) => r.p.id === results.find((x) => x.place === 0).id);
         sfx.crowdCheer();
         this.confetti?.burst({ x: w.x, y: RACK + w.top + 1.5, z: 0 }, [w.p.color, '#eec064', '#fffaf0'], 130, 7);
@@ -721,9 +722,9 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'overpacked',
-  name: 'Overpacked',
-  howTo: `You are off on holiday, and everything is coming with you. Tap to drop the bags onto your roof rack. After ${LOAD} seconds everyone drives over a speed bump, and only what stays on counts.`,
-  controlsText: 'Tap to let go of the bag',
+  name: 'Överlastad',
+  howTo: `Du ska på semester, och allt ska med. Tryck för att släppa ner packningen på takräcket. Efter ${LOAD} sekunder kör alla över ett fartgupp, och bara det som ligger kvar räknas.`,
+  controlsText: 'Tryck för att släppa packningen',
   create: (ctx) => new Overpacked(ctx),
   bot,
   tuning: TUNING,

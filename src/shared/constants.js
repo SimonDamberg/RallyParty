@@ -6,30 +6,30 @@ export const START_COINS = 10;
 
 /** Car paint options. Each driver's main paint color must be unique in a room. */
 export const CAR_COLORS = [
-  { name: 'Burgundy', hex: '#830017' },
+  { name: 'Vinröd', hex: '#830017' },
   { name: 'Papaya', hex: '#FF7A1A' },
-  { name: 'Racing Blue', hex: '#1E5BFF' },
-  { name: 'Emerald', hex: '#00A86B' },
-  { name: 'Sunburst', hex: '#FFD000' },
-  { name: 'Teal', hex: '#00C2B2' },
-  { name: 'Violet', hex: '#7B3FE4' },
-  { name: 'Hot Pink', hex: '#FF4FA3' },
+  { name: 'Racerblå', hex: '#1E5BFF' },
+  { name: 'Smaragdgrön', hex: '#00A86B' },
+  { name: 'Solgul', hex: '#FFD000' },
+  { name: 'Turkos', hex: '#00C2B2' },
+  { name: 'Lila', hex: '#7B3FE4' },
+  { name: 'Chockrosa', hex: '#FF4FA3' },
   { name: 'Silver', hex: '#D9DDE3' },
-  { name: 'Carbon', hex: '#1F1F24' },
+  { name: 'Kolsvart', hex: '#1F1F24' },
 ];
 
 /** Accent (wings, livery details) and helmet colors: paints plus gold and ivory. */
 export const ACCENT_COLORS = [
   ...CAR_COLORS,
-  { name: 'Gold', hex: palette.gold[500] },
-  { name: 'Ivory', hex: palette.ivory },
+  { name: 'Guld', hex: palette.gold[500] },
+  { name: 'Elfenben', hex: palette.ivory },
 ];
 
 export const LIVERIES = [
-  { id: 'solid', name: 'Solid' },
-  { id: 'stripe', name: 'Stripe' },
-  { id: 'split', name: 'Two-tone' },
-  { id: 'arrow', name: 'Arrow' },
+  { id: 'solid', name: 'Enfärgad' },
+  { id: 'stripe', name: 'Rand' },
+  { id: 'split', name: 'Tvåfärgad' },
+  { id: 'arrow', name: 'Pil' },
   { id: 'surf', name: 'Surf' },
 ];
 
@@ -39,11 +39,11 @@ export const LIVERIES = [
  * colour paints on it.
  */
 export const VEHICLES = [
-  { id: 'f1', name: 'Formula car', accent: 'Accent', liveries: ['solid', 'stripe', 'split', 'arrow'], tabs: ['paint', 'accent', 'livery', 'number', 'tyre', 'helmet'] },
-  { id: 'van', name: 'Camper van', accent: 'Roof', liveries: ['split', 'solid', 'stripe', 'surf'], tabs: ['paint', 'accent', 'livery', 'number'] },
-  { id: 'estate', name: 'Classic estate', accent: 'Trim', liveries: ['solid', 'stripe'], tabs: ['paint', 'accent', 'livery', 'number'] },
-  { id: 'bike', name: 'Bicycle', accent: 'Kit', liveries: ['solid'], tabs: ['paint', 'accent', 'number', 'helmet'] },
-  { id: 'scooter', name: 'E-scooter', accent: 'Kit', liveries: ['solid'], tabs: ['paint', 'accent', 'number', 'helmet'] },
+  { id: 'f1', name: 'Formelbil', accent: 'Detaljer', liveries: ['solid', 'stripe', 'split', 'arrow'], tabs: ['paint', 'accent', 'livery', 'number', 'tyre', 'helmet'] },
+  { id: 'van', name: 'Campingbuss', accent: 'Tak', liveries: ['split', 'solid', 'stripe', 'surf'], tabs: ['paint', 'accent', 'livery', 'number'] },
+  { id: 'estate', name: 'Klassisk kombi', accent: 'Lister', liveries: ['solid', 'stripe'], tabs: ['paint', 'accent', 'livery', 'number'] },
+  { id: 'bike', name: 'Cykel', accent: 'Kläder', liveries: ['solid'], tabs: ['paint', 'accent', 'number', 'helmet'] },
+  { id: 'scooter', name: 'Elsparkcykel', accent: 'Kläder', liveries: ['solid'], tabs: ['paint', 'accent', 'number', 'helmet'] },
 ];
 
 export function vehicleOf(car) {
@@ -51,11 +51,11 @@ export function vehicleOf(car) {
 }
 
 export const TYRES = [
-  { id: 'soft', name: 'Soft', hex: palette.flag.red },
+  { id: 'soft', name: 'Mjuk', hex: palette.flag.red },
   { id: 'medium', name: 'Medium', hex: palette.flag.yellow },
-  { id: 'hard', name: 'Hard', hex: '#F2F2F2' },
+  { id: 'hard', name: 'Hård', hex: '#F2F2F2' },
   { id: 'inter', name: 'Inter', hex: palette.flag.green },
-  { id: 'wet', name: 'Wet', hex: palette.flag.blue },
+  { id: 'wet', name: 'Regn', hex: palette.flag.blue },
 ];
 
 const hexes = (list) => list.map((c) => c.hex);
@@ -109,21 +109,21 @@ export const MINIGAME_PRIZES = [10, 6, 3, 1, 0, 0];
 
 /** Race flags used by Marshal Says (phone buttons and the marshal's flags). */
 export const FLAGS = [
-  { id: 'green', name: 'Green', hex: palette.flag.green },
-  { id: 'yellow', name: 'Yellow', hex: palette.flag.yellow },
-  { id: 'red', name: 'Red', hex: palette.flag.red },
-  { id: 'blue', name: 'Blue', hex: palette.flag.blue },
-  { id: 'chequered', name: 'Chequered', hex: '#f4f1ec' },
+  { id: 'green', name: 'Grön', hex: palette.flag.green },
+  { id: 'yellow', name: 'Gul', hex: palette.flag.yellow },
+  { id: 'red', name: 'Röd', hex: palette.flag.red },
+  { id: 'blue', name: 'Blå', hex: palette.flag.blue },
+  { id: 'chequered', name: 'Rutig', hex: '#f4f1ec' },
 ];
 
 // --- Game modes (picked in the lobby) ------------------------------------------------------
 
 /** `rounds` is the number of board rounds, or of minigames in a rush. */
 export const MODES = [
-  { id: 'quick', name: 'Quick race', rounds: 8, blurb: '8 rounds' },
-  { id: 'gp', name: 'Grand Prix', rounds: 15, blurb: '15 rounds' },
-  { id: 'endurance', name: 'Endurance', rounds: 20, blurb: '20 rounds' },
-  { id: 'rush', name: 'Minigame rush', rounds: 8, rush: true, blurb: '8 minigames, no board' },
+  { id: 'quick', name: 'Snabblopp', rounds: 8, blurb: '8 rundor' },
+  { id: 'gp', name: 'Grand Prix', rounds: 15, blurb: '15 rundor' },
+  { id: 'endurance', name: 'Långlopp', rounds: 20, blurb: '20 rundor' },
+  { id: 'rush', name: 'Minispelsfest', rounds: 8, rush: true, blurb: '8 minispel, ingen spelplan' },
 ];
 
 export function modeById(id) {
@@ -175,9 +175,9 @@ export const REACT_COOLDOWN = 3;
 
 /** Team radio cards: hold one at a time, play it from the phone before rolling. */
 export const ITEMS = [
-  { id: 'turbo', name: 'Turbo', price: 6, text: 'Roll an extra die this turn.' },
-  { id: 'tow', name: 'Tow rope', price: 8, text: 'Pull the car ahead of you back 3 spaces.' },
-  { id: 'magnet', name: 'Trophy magnet', price: 10, text: 'The trophy moves 4 spaces towards you.' },
+  { id: 'turbo', name: 'Turbo', price: 6, text: 'Slå en extra tärning den här turen.' },
+  { id: 'tow', name: 'Bogserlina', price: 8, text: 'Dra bilen framför dig 3 rutor bakåt.' },
+  { id: 'magnet', name: 'Pokalmagnet', price: 10, text: 'Pokalen flyttar sig 4 rutor mot dig.' },
 ];
 
 export function itemById(id) {
@@ -186,16 +186,16 @@ export function itemById(id) {
 
 /** Phone reactions, shown over the cars on the big screen. */
 export const REACTIONS = [
-  { id: 'cheer', emoji: '🎉', name: 'Cheer' },
-  { id: 'laugh', emoji: '😂', name: 'Laugh' },
-  { id: 'gasp', emoji: '😮', name: 'Gasp' },
-  { id: 'boo', emoji: '👎', name: 'Boo' },
+  { id: 'cheer', emoji: '🎉', name: 'Jubla' },
+  { id: 'laugh', emoji: '😂', name: 'Skratta' },
+  { id: 'gasp', emoji: '😮', name: 'Häpna' },
+  { id: 'boo', emoji: '👎', name: 'Bua' },
 ];
 
 /** Anna's awards: two of these four are worth a bonus trophy at the end. */
 export const AWARDS = [
-  { id: 'ace', name: 'Minigame ace', text: 'most coins won in minigames', unit: 'coins in minigames', one: 'coin in minigames' },
-  { id: 'magnet', name: 'Hazard magnet', text: 'most penalty and hazard spaces', unit: 'penalties and hazards', one: 'penalty or hazard' },
-  { id: 'marathon', name: 'Marathon driver', text: 'most spaces driven', unit: 'spaces driven', one: 'space driven' },
-  { id: 'unlucky', name: 'Unlucky star', text: 'most coins lost', unit: 'coins lost', one: 'coin lost' },
+  { id: 'ace', name: 'Minispelsesset', text: 'flest mynt från minispelen', unit: 'mynt från minispelen', one: 'mynt från minispelen' },
+  { id: 'magnet', name: 'Olycksfågeln', text: 'flest straff- och olycksrutor', unit: 'straff- och olycksrutor', one: 'straff- eller olycksruta' },
+  { id: 'marathon', name: 'Maratonföraren', text: 'flest körda rutor', unit: 'körda rutor', one: 'körd ruta' },
+  { id: 'unlucky', name: 'Hål i fickan', text: 'flest förlorade mynt', unit: 'förlorade mynt', one: 'förlorat mynt' },
 ];

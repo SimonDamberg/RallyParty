@@ -72,7 +72,7 @@ export default class RivieraWorld extends World {
   };
   // lab:look:end
 
-  ads = ['RALLYPARTY', 'RIVIERA GP', 'GRAND PRIX', 'HARBOUR HAIRPIN', 'LIGHTS OUT', 'FASTEST LAP', 'PIT STOP', 'DOLCE VITA'];
+  ads = ['RALLYPARTY', 'RIVIERANS GP', 'GRAND PRIX', 'HAMNHÅRNÅLEN', 'GASEN I BOTTEN', 'SNABBASTE VARV', 'DEPÅSTOPP', 'DOLCE VITA'];
   spaceRim = '#fff6e8';
 
   async preload() {
@@ -170,7 +170,7 @@ export default class RivieraWorld extends World {
     return {
       ...super.grandstandStyle(),
       concrete: '#ece4d6',
-      banner: '★ RALLYPARTY RIVIERA GRAND PRIX ★',
+      banner: '★ RALLYPARTY RIVIERANS GRAND PRIX ★',
       crowd: ['#830017', '#A8102E', '#F6F1EC', '#F2C46D', '#2F7FD0', '#FF7A1A', '#00A86B', '#F1A7A1', '#FFD000', '#3FC1C9'],
     };
   }

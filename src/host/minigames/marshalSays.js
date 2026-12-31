@@ -6,6 +6,7 @@ import { palette } from '../../shared/palette.js';
 import { FLAGS } from '../../shared/constants.js';
 import { flagTexture } from '../world/textures.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
+import { num } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -31,7 +32,7 @@ function buildCrossing(S, n) {
   const { pen: p, kit: K, C } = S;
   const W = (Math.max(5, n) * SLOT + 6) / 2;
   S.table(-1.7, 120);
-  S.base([-46, 46, -47, 8.5], { plate: 'MARSHAL SAYS' });
+  S.base([-46, 46, -47, 8.5], { plate: 'FLAGGVAKTEN SÄGER' });
   K.road(-W, W, -11.4, 8.5, { lines: 0.6 });
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * SLOT;
@@ -163,8 +164,8 @@ class MarshalSays {
 
     // The MARSHAL SAYS board in two halves, one on either side of him, with bulbs round them.
     // They light up only when the marshal says.
-    this.boards = ['MARSHAL', 'SAYS'].map((word, i) => {
-      const board = stage.sign(word, { w: 4.5, h: 1.5, glow: 0.55, frame: C.woodDark });
+    this.boards = ['FLAGGVAKTEN', 'SÄGER'].map((word, i) => {
+      const board = stage.sign(word, { w: 4.5, h: 1.5, glow: 0.55, frame: C.woodDark, like: 'FLAGGVAKTEN' });
       board.position.set(i ? 4.75 : -4.75, 5.05, -10.8);
       scene.add(board);
       const bulbs = stage.lamp((p, K) => {
@@ -241,19 +242,19 @@ class MarshalSays {
     return {
       screen: 'mg',
       controls: 'flags',
-      name: 'Marshal Says',
+      name: 'Flaggvakten säger',
       call: c ? c.k : 0,
       open: this.open,
       order: c?.order || IDS,
       state: d.alive ? 'in' : 'decoy',
-      text: d.alive ? '' : 'Out! Now wave wrong flags to fool the rest',
+      text: d.alive ? '' : 'Ute! Vifta med fel flaggor och lura de andra',
       ...extra,
     };
   }
 
   view(p) {
     const d = this.drivers.find((x) => x.p === p);
-    return this.phoneView(d, { text: 'Watch the marshal!' });
+    return this.phoneView(d, { text: 'Titta på flaggvakten!' });
   }
 
   input(p, msg) {
@@ -301,9 +302,9 @@ class MarshalSays {
   caption(c) {
     const f = (id) => `<b class="fl-${id}">${NAME[id]}</b>`;
     if (c.kind === 'trick') return `<span class="mg-call-main">${f(c.flags[0])}!</span>`;
-    if (c.kind === 'double') return `<small>Marshal says</small><span class="mg-call-main">${f(c.flags[0])} + ${f(c.flags[1])}</span>`;
-    if (c.kind === 'not') return `<small>Marshal says</small><span class="mg-call-main">anything but ${f(c.flags[0])}</span>`;
-    return `<small>Marshal says</small><span class="mg-call-main">${f(c.flags[0])}</span>`;
+    if (c.kind === 'double') return `<small>Flaggvakten säger</small><span class="mg-call-main">${f(c.flags[0])} + ${f(c.flags[1])}</span>`;
+    if (c.kind === 'not') return `<small>Flaggvakten säger</small><span class="mg-call-main">allt utom ${f(c.flags[0])}</span>`;
+    return `<small>Flaggvakten säger</small><span class="mg-call-main">${f(c.flags[0])}</span>`;
   }
 
   /** Did this driver follow the call? Returns { ok, rt, cause }. */
@@ -323,12 +324,12 @@ class MarshalSays {
     const c = this.call;
     const bar = this.open ? Math.max(0, 1 - (this.ctx.engine.time - this.openedAt) / c.window) : 0;
     this.ctx.hud.mg(`
-      ${c ? `<div class="mg-call ${c.kind === 'trick' ? 'trick' : ''}">${this.caption(c)}</div>` : '<div class="mg-call"><span class="mg-call-main">Watch the marshal…</span></div>'}
+      ${c ? `<div class="mg-call ${c.kind === 'trick' ? 'trick' : ''}">${this.caption(c)}</div>` : '<div class="mg-call"><span class="mg-call-main">Titta på flaggvakten…</span></div>'}
       <div class="mg-bar"><i style="width:${(bar * 100).toFixed(0)}%"></i></div>
       <div class="mg-scores">${this.drivers
         .map(
           (d) =>
-            `<div class="mg-score ${d.alive ? '' : 'out'}" style="--c:${d.p.color}"><span>${esc(d.p.name)}</span><b>${d.alive ? (d.verdict || 'IN') : 'OUT'}</b></div>`,
+            `<div class="mg-score ${d.alive ? '' : 'out'}" style="--c:${d.p.color}"><span>${esc(d.p.name)}</span><b>${d.alive ? (d.verdict || 'KVAR') : 'UTE'}</b></div>`,
         )
         .join('')}</div>${extra}`);
   }
@@ -367,14 +368,14 @@ class MarshalSays {
       let note = '';
       if (out.length && out.length === verdicts.length) {
         out = [];
-        note = 'Everyone got it wrong — nobody’s out!';
+        note = 'Alla gjorde fel, så ingen åker ut!';
       } else if (!out.length && k >= this.T.slowFrom && c.kind !== 'trick' && verdicts.length > 1) {
         const slowest = verdicts.filter((v) => v.rt != null).sort((a, b) => b.rt - a.rt)[0];
         if (slowest) {
           slowest.ok = false;
           slowest.cause = 'slow';
           out = [slowest];
-          note = `Slowest flag: ${esc(slowest.d.p.name)}`;
+          note = `Långsammast: ${esc(slowest.d.p.name)}`;
         }
       }
       for (const v of verdicts) {
@@ -383,8 +384,8 @@ class MarshalSays {
           v.d.rtN++;
         }
         v.d.verdict = v.ok ? '✓' : '';
-        if (v.ok) this.ctx.feel(v.d.p, v.rt != null ? `${v.rt.toFixed(2)} s` : c.kind === 'trick' ? 'Phew!' : 'Lucky!', 'good');
-        else if (!out.includes(v)) this.ctx.feel(v.d.p, 'Oops!', 'bad');
+        if (v.ok) this.ctx.feel(v.d.p, v.rt != null ? `${num(v.rt, 2)} s` : c.kind === 'trick' ? 'Puh!' : 'Tur!', 'good');
+        else if (!out.includes(v)) this.ctx.feel(v.d.p, 'Hoppsan!', 'bad');
       }
       // (the black flag is up again)
       for (const d of this.drivers) if (!d.alive && d.decoy) this.showFlag(d, 'black');
@@ -397,17 +398,17 @@ class MarshalSays {
         this.showFlag(d, 'black');
         d.pop = 1;
         d.mesh.userData.sad(3);
-        this.ctx.feel(d.p, 'Black flag!', 'out');
-        this.ctx.float(d.mesh.position, v.cause === 'trick' ? 'Didn’t say!' : v.cause === 'slow' ? 'Too slow!' : v.cause === 'late' ? 'Missed it!' : 'Wrong flag!', palette.flag.red);
+        this.ctx.feel(d.p, 'Svart flagg!', 'out');
+        this.ctx.float(d.mesh.position, v.cause === 'trick' ? 'Det sa ingen!' : v.cause === 'slow' ? 'För långsam!' : v.cause === 'late' ? 'Missade!' : 'Fel flagga!', palette.flag.red);
       }
       if (out.length) {
         sfx.lose();
-        hud.countdown(out.length === 1 ? `${out[0].d.p.name} is out!` : `${out.length} drivers out!`);
+        hud.countdown(out.length === 1 ? `${out[0].d.p.name} är ute!` : `${out.length} förare ute!`);
       } else if (c.kind === 'trick') {
         sfx.ding();
-        hud.countdown('NICE!');
+        hud.countdown('SNYGGT!');
       }
-      for (const d of this.drivers) this.ctx.setView(d.p, this.phoneView(d, d.alive ? { text: note.startsWith('Everyone') ? 'Everyone got that wrong. Lucky!' : c.kind === 'trick' ? 'Phew! The marshal didn’t say' : 'Good flag!' } : {}));
+      for (const d of this.drivers) this.ctx.setView(d.p, this.phoneView(d, d.alive ? { text: note.startsWith('Alla') ? 'Alla gjorde fel. Vilken tur!' : c.kind === 'trick' ? 'Puh! Flaggvakten sa ju inget' : 'Rätt flagga!' } : {}));
       this.marshal.lower();
       this.setBoard(false);
       this.hud(note ? `<div class="mg-note">${note}</div>` : '');
@@ -422,7 +423,7 @@ class MarshalSays {
       this.drivers.map((d) => ({
         id: d.p.id,
         value: d.alive ? 1000 - avg(d) : d.outCall * 10 - Math.min(9, d.outRt ?? 9),
-        label: d.alive ? `Survived · ${avg(d).toFixed(2)}s avg` : `Out on call ${d.outCall}`,
+        label: d.alive ? `Klarade sig · snitt ${num(avg(d), 2)} s` : `Ute i omgång ${d.outCall}`,
       })),
       true,
     );
@@ -631,11 +632,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'marshal-says',
-  name: 'Marshal Says',
+  name: 'Flaggvakten säger',
   ownStart: false,
   howTo:
-    'Raise the flag the marshal waves, before the beep, but only when the board says MARSHAL SAYS. If it doesn’t, don’t touch anything! Later it gets sneaky: two flags at once, "anything but…", shuffled buttons, and the slowest flag is out. If you’re out, wave wrong flags to fool the others! Last driver standing wins.',
-  controlsText: 'Tap the matching flag on your phone',
+    'Visa samma flagga som flaggvakten före pipet, men bara när tavlan säger FLAGGVAKTEN SÄGER. Gör den inte det, rör ingenting! Efter hand blir det lurigare: två flaggor på en gång, ”allt utom…”, knappar som byter plats, och långsammast åker ut. Är du ute? Vifta med fel flaggor och lura de andra! Sista förare kvar vinner.',
+  controlsText: 'Tryck på rätt flagga på mobilen',
   create: (ctx) => new MarshalSays(ctx),
   bot,
   tuning: TUNING,

@@ -5,51 +5,51 @@ export const WORLDS = [
   // the clay maps, each with its own circuit
   {
     id: 'meadow',
-    name: 'Meadow',
-    blurb: 'Clay farm island floating in the sky',
+    name: 'Ängen',
+    blurb: 'En bondgård i lera som svävar bland molnen',
     colors: ['#74c24c', '#c9473d', '#f4e7d3'],
     load: () => import('./meadow.js'),
   },
   {
     id: 'bay',
-    name: 'Bay',
-    blurb: 'Clay island with beaches, a lighthouse and boats',
+    name: 'Bukten',
+    blurb: 'En ö i lera med stränder, fyr och båtar',
     colors: ['#4fb3e3', '#efd29c', '#e0503f'],
     load: () => import('./bay.js'),
   },
   {
     id: 'frost',
     name: 'Frost',
-    blurb: 'Clay snow valley with mountains and a frozen lake',
+    blurb: 'En snötäckt dal i lera med berg och en frusen sjö',
     colors: ['#f3f6fa', '#4b86c7', '#2f7a55'],
     load: () => import('./frost.js'),
   },
   {
     id: 'nye',
-    name: 'Uppsala NYE',
-    blurb: "New Year's Eve in a handmade model of Uppsala: fireworks and a countdown to midnight",
+    name: 'Nyår i Uppsala',
+    blurb: 'Nyårsafton i ett handbyggt litet Uppsala: fyrverkerier och nedräkning till tolvslaget',
     colors: ['#17336b', '#f7efe0', '#a5122a'],
     load: () => import('../nye/model.js'),
   },
   // the original worlds (classic circuit)
   {
     id: 'riviera',
-    name: 'Riviera',
-    blurb: 'Harbour front, yachts and a pastel hill village',
+    name: 'Rivieran',
+    blurb: 'Hamn med lyxbåtar och en pastellfärgad by på kullen',
     colors: ['#2f6fd0', '#f2c46d', '#43c7c6'],
     load: () => import('./riviera.js'),
   },
   {
     id: 'alpine',
-    name: 'Alpine',
-    blurb: 'Lake, snowy peaks, chalets and a mountain railway',
+    name: 'Alperna',
+    blurb: 'Sjö, snöiga toppar, alphyddor och en bergsbana',
     colors: ['#2a6be0', '#f6f9ff', '#3f8a3c'],
     load: () => import('./alpine.js'),
   },
   {
     id: 'uppsala',
     name: 'Uppsala',
-    blurb: 'Cathedral town, river and birch woods',
+    blurb: 'Domkyrkan, ån och björkskogen',
     colors: ['#3f7fd1', '#d9a441', '#5f8f3a'],
     load: () => import('./uppsala.js'),
   },
@@ -67,11 +67,11 @@ export function worldInfo(id) {
  * ?looks flips between them live.
  */
 export const NYE_LOOKS = [
-  { id: 'model', name: 'Model Town', blurb: 'Handmade on a table, seen through a close-up lens', swatch: ['#17336b', '#f7efe0', '#a5122a'], load: () => import('../nye/model.js') },
-  { id: 'film', name: 'Blue Hour', blurb: 'A frame from an animated film', swatch: ['#2a4a98', '#f0948a', '#ffd79a'], load: () => import('../nye/film.js') },
-  { id: 'poster', name: 'Screen Print', blurb: 'A travel poster printed in ten inks', swatch: ['#16224a', '#fae0a6', '#c8342f'], load: () => import('../nye/poster.js') },
-  { id: 'ginger', name: 'Gingerbread', blurb: 'The whole town baked and iced', swatch: ['#643284', '#f49ab0', '#8a4a24'], load: () => import('../nye/ginger.js') },
-  { id: 'clay', name: 'Clay', blurb: 'As it was first built, in modelling clay', swatch: ['#3b3566', '#8f86c4', '#f4ead2'], load: () => import('./nye.js') },
+  { id: 'model', name: 'Modellstad', blurb: 'Handbyggd på ett bord, sedd genom en närbildslins', swatch: ['#17336b', '#f7efe0', '#a5122a'], load: () => import('../nye/model.js') },
+  { id: 'film', name: 'Blå timmen', blurb: 'En ruta ur en animerad film', swatch: ['#2a4a98', '#f0948a', '#ffd79a'], load: () => import('../nye/film.js') },
+  { id: 'poster', name: 'Affisch', blurb: 'En reseaffisch tryckt i tio färger', swatch: ['#16224a', '#fae0a6', '#c8342f'], load: () => import('../nye/poster.js') },
+  { id: 'ginger', name: 'Pepparkaka', blurb: 'Hela stan bakad och glaserad', swatch: ['#643284', '#f49ab0', '#8a4a24'], load: () => import('../nye/ginger.js') },
+  { id: 'clay', name: 'Lera', blurb: 'Som den byggdes först, i modellera', swatch: ['#3b3566', '#8f86c4', '#f4ead2'], load: () => import('./nye.js') },
 ];
 const lookParam = () => new URLSearchParams(globalThis.location?.search || '').get('look');
 

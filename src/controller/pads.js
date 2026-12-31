@@ -4,12 +4,16 @@
 
 import { capture, esc, frame, press, setText, vibrate } from './padKit.js';
 import { inkOn } from '../shared/palette.js';
+import { num } from '../shared/svenska.js';
 import { pack } from './packPad.js';
 import { toyPads } from './toyPads.js';
 
+/** A number as it is, with a decimal comma. */
+const dec = (x) => String(x).replace('.', ',');
+
 // ------------------------------------------------------------------ Marshal Says: flags
 
-const FLAG_NAMES = { green: 'Green', yellow: 'Yellow', red: 'Red', blue: 'Blue', chequered: 'Chequered' };
+const FLAG_NAMES = { green: 'Grön', yellow: 'Gul', red: 'Röd', blue: 'Blå', chequered: 'Rutig' };
 
 const flags = {
   render(c, v) {
@@ -65,8 +69,8 @@ const pedals = {
     c.main.innerHTML = frame(
       v,
       `<div class="pedal-row">
-        <button class="pedal brake" data-k="brake"><span class="pedal-grip"></span>BRAKE<small>lean back in the air</small></button>
-        <button class="pedal gas" data-k="gas"><span class="pedal-grip"></span>GAS<small>lean forward in the air</small></button>
+        <button class="pedal brake" data-k="brake"><span class="pedal-grip"></span>BROMS<small>i luften: nosen ner</small></button>
+        <button class="pedal gas" data-k="gas"><span class="pedal-grip"></span>GAS<small>i luften: nosen upp</small></button>
       </div>`,
       'pedals-pad',
     );
@@ -129,11 +133,11 @@ const livery = {
     c.main.innerHTML = frame(
       v,
       `<div class="lv-board">${v.done ? '' : `<div class="lv-row draft"></div>`}${rows}</div>
-       ${v.done ? '' : `<div class="lv-left muted">${left} ${left === 1 ? 'try' : 'tries'} left</div>
+       ${v.done ? '' : `<div class="lv-left muted">${left} försök kvar</div>
        <div class="lv-paints">${v.paints
          .map((p) => `<button class="lv-paint ${status[p.id] || ''}" data-id="${p.id}" style="--c:${p.hex};--ink:${inkOn(p.hex)}"><b>${p.letter}</b><small>${esc(p.name)}</small></button>`)
          .join('')}</div>
-       <div class="lv-actions"><button class="btn ghost lv-back">⌫ Undo</button><button class="btn gold lv-send" disabled>Send livery</button></div>`}`,
+       <div class="lv-actions"><button class="btn ghost lv-back">⌫ Ångra</button><button class="btn gold lv-send" disabled>Skicka koden</button></div>`}`,
       'livery-pad' + (v.solved ? ' solved' : ''),
     );
     if (v.done) return;
@@ -189,10 +193,10 @@ const livery = {
 // ------------------------------------------------------------------ Pit Stop Panic: crew buttons
 
 const PIT_BTNS = {
-  gun: { label: 'WHEEL GUN', sub: 'hold', icon: '⟳' },
-  off: { label: 'TYRE OFF', sub: 'tap', icon: '⇤' },
-  on: { label: 'TYRE ON', sub: 'tap', icon: '⇥' },
-  jack: { label: 'JACK', sub: 'tap', icon: '⇩' },
+  gun: { label: 'SKRUVA', sub: 'håll in', icon: '⟳' },
+  off: { label: 'DÄCK AV', sub: 'tryck', icon: '⇤' },
+  on: { label: 'DÄCK PÅ', sub: 'tryck', icon: '⇥' },
+  jack: { label: 'DOMKRAFT', sub: 'tryck', icon: '⇩' },
 };
 
 const pit = {
@@ -204,7 +208,7 @@ const pit = {
     c.main.innerHTML = frame(
       v,
       `<div class="pit-grid n${v.btns.length}">${btns.join('')}</div>
-       <button class="lolly"><span class="lolly-head">STOP</span><small>release on green</small></button>`,
+       <button class="lolly"><span class="lolly-head">STOPP</span><small>släpp på grönt</small></button>`,
       'pit-pad',
     );
     c.pad = { kind: 'pit', buzz: v.buzz };
@@ -240,7 +244,7 @@ const pit = {
     root.querySelectorAll('.pit-btn').forEach((b) => b.classList.toggle('hint', v.hint === b.dataset.id));
     root.querySelectorAll('.pit-gun').forEach((b) => b.style.setProperty('--fill', String(v.hold || 0)));
     const lolly = root.querySelector('.lolly');
-    lolly.querySelector('.lolly-head').textContent = v.phase === 'go' ? 'GO!' : 'STOP';
+    lolly.querySelector('.lolly-head').textContent = v.phase === 'go' ? 'KÖR!' : 'STOPP';
     if (v.buzz && v.buzz !== c.pad.buzz) {
       c.pad.buzz = v.buzz;
       vibrate(v.bad ? [60, 40, 60] : 30);
@@ -255,10 +259,10 @@ const pit = {
 // ------------------------------------------------------------------ Pace Notes: four note pads
 
 const NOTE_PADS = [
-  { label: 'CREST', icon: '▲' },
-  { label: 'LEFT', icon: '◀' },
-  { label: 'RIGHT', icon: '▶' },
-  { label: 'HAIRPIN', icon: '▼' },
+  { label: 'KRÖN', icon: '▲' },
+  { label: 'VÄNSTER', icon: '◀' },
+  { label: 'HÖGER', icon: '▶' },
+  { label: 'HÅRNÅL', icon: '▼' },
 ];
 
 const notes = {
@@ -317,17 +321,17 @@ const estimate = {
     c.pad = { kind: 'estimate', k: v.k, locked: v.phase === 'locked', value: v.value ?? Math.round((v.min + v.max) / 2 / v.step) * v.step, sw: null };
     let body;
     if (v.mode === 'stopwatch') {
-      body = `<div class="sw-face"><span class="sw-time">0.00</span><small>seconds</small></div>
+      body = `<div class="sw-face"><span class="sw-time">0,00</span><small>sekunder</small></div>
         <button class="sw-btn">START</button>`;
     } else {
       body = `<div class="est-readout"><span class="est-val"></span><small>${esc(v.unit || '')}</small></div>
         <input class="est-range" type="range" min="${v.min}" max="${v.max}" step="${v.step}" value="${c.pad.value}">
-        <div class="est-scale"><span>${v.min}</span><span>${v.max}</span></div>
-        <div class="est-nudge"><button class="btn ghost" data-d="-1">−</button><button class="btn gold est-lock">Lock it in</button><button class="btn ghost" data-d="1">+</button></div>`;
+        <div class="est-scale"><span>${dec(v.min)}</span><span>${dec(v.max)}</span></div>
+        <div class="est-nudge"><button class="btn ghost" data-d="-1">−</button><button class="btn gold est-lock">Lås svaret</button><button class="btn ghost" data-d="1">+</button></div>`;
     }
     c.main.innerHTML = frame(v, `<div class="est-prompt">${esc(v.prompt || '')}</div>${body}`, 'est-pad');
     const root = c.main.querySelector('.est-pad');
-    const fmt = (x) => (v.step < 1 ? x.toFixed(String(v.step).split('.')[1]?.length || 1) : String(Math.round(x)));
+    const fmt = (x) => (v.step < 1 ? num(x, String(v.step).split('.')[1]?.length || 1) : String(Math.round(x)));
     if (v.mode === 'stopwatch') {
       const btn = root.querySelector('.sw-btn');
       const face = root.querySelector('.sw-time');
@@ -335,7 +339,7 @@ const estimate = {
         const sw = c.pad.sw;
         if (!sw || sw.stopped || !document.body.contains(face)) return;
         const t = (performance.now() - sw.t0) / 1000;
-        face.textContent = t < (v.blindAfter ?? 1.5) ? t.toFixed(2) : '?.??';
+        face.textContent = t < (v.blindAfter ?? 1.5) ? num(t, 2) : '?,??';
         requestAnimationFrame(tick);
       };
       press(btn, () => {
@@ -343,7 +347,7 @@ const estimate = {
         if (cur?.phase !== 'answer' || cur.k !== c.pad.k || c.pad.locked) return;
         if (!c.pad.sw) {
           c.pad.sw = { t0: performance.now() };
-          btn.textContent = 'STOP';
+          btn.textContent = 'STOPP';
           btn.classList.add('running');
           vibrate(20);
           c.send({ t: 'est', k: cur.k, started: true });
@@ -352,8 +356,8 @@ const estimate = {
           const t = (performance.now() - c.pad.sw.t0) / 1000;
           c.pad.sw.stopped = true;
           c.pad.locked = true;
-          face.textContent = t.toFixed(2);
-          btn.textContent = 'STOPPED';
+          face.textContent = num(t, 2);
+          btn.textContent = 'STOPPAD';
           btn.classList.remove('running');
           btn.disabled = true;
           vibrate(40);
@@ -399,7 +403,7 @@ const estimate = {
     const lockBtn = root.querySelector('.est-lock');
     if (lockBtn) {
       lockBtn.disabled = c.pad.locked || v.phase !== 'answer';
-      lockBtn.textContent = c.pad.locked ? 'Locked ✓' : 'Lock it in';
+      lockBtn.textContent = c.pad.locked ? 'Låst ✓' : 'Lås svaret';
     }
     const range = root.querySelector('.est-range');
     if (range) range.disabled = !!c.pad.locked || v.phase === 'reveal';
@@ -413,9 +417,9 @@ const tug = {
   render(c, v) {
     c.main.innerHTML = frame(
       v,
-      `${v.winch ? '<button class="winch-btn"><i class="winch-fill"></i><span>WINCH</span></button>' : ''}
-       <div class="heave-row"><button class="heave" data-s="0">HEAVE<small>left</small></button><button class="heave" data-s="1">HEAVE<small>right</small></button></div>
-       <div class="tug-count muted">0 heaves</div>`,
+      `${v.winch ? '<button class="winch-btn"><i class="winch-fill"></i><span>VINSCH</span></button>' : ''}
+       <div class="heave-row"><button class="heave" data-s="0">DRA<small>vänster</small></button><button class="heave" data-s="1">DRA<small>höger</small></button></div>
+       <div class="tug-count muted">0 tag</div>`,
       `tug-pad role-${v.role}`,
     );
     const st = (c.pad = { kind: 'tug', last: -1, pending: 0, count: 0 });
@@ -435,7 +439,7 @@ const tug = {
         st.last = s;
         st.pending++;
         st.count++;
-        countEl.textContent = `${st.count} ${st.count === 1 ? 'heave' : 'heaves'}`;
+        countEl.textContent = `${st.count} tag`;
       }),
     );
     clearInterval(c.tugTimer);
@@ -471,7 +475,7 @@ const draw = {
     c.main.innerHTML = frame(
       v,
       `<div class="draw-wrap"><canvas class="draw-canvas"></canvas></div>
-       <div class="draw-actions"><button class="btn ghost draw-redo">Redo</button><button class="btn gold draw-send" disabled>Send my line</button></div>`,
+       <div class="draw-actions"><button class="btn ghost draw-redo">Rita om</button><button class="btn gold draw-send" disabled>Skicka spåret</button></div>`,
       'draw-pad',
     );
     const st = (c.pad = { kind: 'draw', k: v.k, pts: [], sent: v.phase !== 'draw', drawing: false });
@@ -522,7 +526,7 @@ const draw = {
       }
       for (const [g, col, label] of [
         [tr.start, '#22b573', 'START'],
-        [tr.finish, '#f6f1ec', 'FINISH'],
+        [tr.finish, '#f6f1ec', 'MÅL'],
       ]) {
         poly(g);
         ctx.strokeStyle = col;
@@ -611,7 +615,7 @@ const draw = {
       if (sendBtn.disabled || st.sent) return;
       st.sent = true;
       sendBtn.disabled = redoBtn.disabled = true;
-      sendBtn.textContent = 'Sent ✓';
+      sendBtn.textContent = 'Skickat ✓';
       post(false);
     });
     const pulse = () => {
@@ -635,7 +639,7 @@ const draw = {
     if (v.phase !== 'draw' && send && !send.textContent.includes('✓')) {
       send.disabled = true;
       root.querySelector('.draw-redo').disabled = true;
-      send.textContent = v.phase === 'watch' ? 'Watch your car!' : 'Time up';
+      send.textContent = v.phase === 'watch' ? 'Titta på din bil!' : 'Tiden är ute';
     }
     setText(c, v);
   },

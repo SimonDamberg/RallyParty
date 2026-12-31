@@ -23,9 +23,9 @@ function couldNotStart(e, what) {
     <div class="demo-loading">
       <div class="demo-loading-card">
         ${annaSvg({ pose: 'wave', width: 120 })}
-        <h2>${no3d ? 'This browser can’t draw in 3D' : `Couldn’t load ${what}`}</h2>
-        <p>${no3d ? 'Switch on “graphics acceleration” in its settings (under System), restart it, or try another browser.' : 'Is this device on the internet?'}</p>
-        <button class="btn gold big" onclick="location.reload()">Try again</button>
+        <h2>${no3d ? 'Webbläsaren kan inte visa 3D' : `Kunde inte ladda ${what}`}</h2>
+        <p>${no3d ? 'Slå på ”grafikacceleration” i webbläsarens inställningar (under System) och starta om den, eller prova en annan webbläsare.' : 'Är enheten uppkopplad mot internet?'}</p>
+        <button class="btn gold big" onclick="location.reload()">Försök igen</button>
       </div>
     </div>`;
 }
@@ -38,7 +38,7 @@ async function startHost() {
       <div class="demo-loading-card">
         ${annaSvg({ pose: 'wave', width: 120, talking: true })}
         <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
-        <p>Boten Anna is setting up the circuit…</p>
+        <p>Boten Anna gör i ordning banan…</p>
         <div class="demo-dots"><i></i><i></i><i></i></div>
       </div>
     </div>`;
@@ -110,7 +110,7 @@ async function startController(code = '') {
       pad = await import('./controller/controller.js');
     } catch (e) {
       // (a phone just out of a pocket may need a moment to find the Wi-Fi)
-      if (tries >= 3) return couldNotStart(e, 'the controller');
+      if (tries >= 3) return couldNotStart(e, 'kontrollen');
       await new Promise((r) => setTimeout(r, 1200 * tries));
     }
   }
@@ -130,17 +130,17 @@ function landing() {
     <div class="landing">
       <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
       <div class="landing-hero">${carSvg(hero, { width: Math.min(420, innerWidth - 48) })}</div>
-      <p class="tagline">The Grand Prix party board game. One big screen, everyone drives from their phone.</p>
+      <p class="tagline">Partyspelet i racerfart. En stor skärm, och alla kör med sin egen mobil.</p>
       <div class="landing-buttons ${touch ? 'touch' : ''}">
         <a class="btn ${touch ? 'ghost' : 'gold'} big host-btn" href="?host${keepNet()}">
-          Host a race <small>on a laptop or TV</small>
+          Starta ett lopp <small>på datorn eller tv:n</small>
         </a>
         <a class="btn ${touch ? 'gold' : ''} big join-btn" href="?join${keepNet()}">
-          Join a race <small>on your phone</small>
+          Gå med i ett lopp <small>med mobilen</small>
         </a>
       </div>
-      <a class="btn ghost demo-btn" href="?demo">Try the demo <small>race against bots on this device</small></a>
-      <p class="muted small">2–6 drivers · build your car, roll the dice, win minigames, collect trophies</p>
+      <a class="btn ghost demo-btn" href="?demo">Provkör <small>mot botar, på en enda skärm</small></a>
+      <p class="muted small">2–6 förare · bygg din bil, slå tärningen, vinn minispel och samla pokaler</p>
     </div>`;
 }
 
@@ -176,6 +176,6 @@ else if (params.has('funlab')) startFunLab();
 else if (params.has('anna')) startAnna();
 else if (params.has('room')) startController(params.get('room'));
 else if (params.has('join')) startController('');
-else if (params.has('host')) startHost().catch((e) => couldNotStart(e, 'the race'));
+else if (params.has('host')) startHost().catch((e) => couldNotStart(e, 'loppet'));
 else if (params.has('demo')) startDemoPage();
 else landing();

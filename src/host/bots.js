@@ -8,9 +8,9 @@ export const BOT_NAMES = ['Sixten', 'Majken', 'Folke', 'Greta', 'Ture', 'Saga', 
 
 /** Demo difficulty: the skill range the bots are spread over. */
 export const BOT_LEVELS = {
-  easy: { name: 'Easy', lo: 0.12, hi: 0.4 },
-  normal: { name: 'Normal', lo: 0.35, hi: 0.65 },
-  hard: { name: 'Hard', lo: 0.65, hi: 0.95 },
+  easy: { name: 'Lätt', lo: 0.12, hi: 0.4 },
+  normal: { name: 'Lagom', lo: 0.35, hi: 0.65 },
+  hard: { name: 'Svår', lo: 0.65, hi: 0.95 },
 };
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];

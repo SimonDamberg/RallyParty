@@ -12,7 +12,7 @@ const PASS = ['world', 'look', 'rounds', 'mode', 'speed', 'mg', 'rush', 'fx', 'b
 
 export function startDemo(app, params) {
   document.body.className = 'demo-mode';
-  document.title = 'RallyParty demo';
+  document.title = 'RallyParty – provkörning';
   document.documentElement.style.overscrollBehavior = 'none';
   // The room lives as long as this tab: a reload (or a phone that threw the tab away) opens the
   // same room again, so the race picks up where it was (host/resume.js).
@@ -33,25 +33,25 @@ export function startDemo(app, params) {
   app.innerHTML = `
     <div class="demo" data-size="garage">
       <div class="demo-screen">
-        <iframe class="demo-host" title="The big screen" allow="autoplay; fullscreen; screen-wake-lock" src="?host&net=local&demo&code=${code}${pass}"></iframe>
+        <iframe class="demo-host" title="Storskärmen" allow="autoplay; fullscreen; screen-wake-lock" src="?host&net=local&demo&code=${code}${pass}"></iframe>
         <div class="demo-tools">
-          <button class="demo-tool pause" hidden aria-label="Pause" title="Pause the race"><svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="M7 4.5v15l12-7.5z"/></svg></button>
-          <button class="demo-tool music" aria-label="Music off" title="Music on/off"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button>
-          <button class="demo-tool sound" aria-label="Sound off" title="Sound on/off"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg></button>
-          ${canFullscreen ? '<button class="demo-tool fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>' : ''}
-          <a class="demo-tool" href="./" aria-label="Leave the demo" title="Leave the demo"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
+          <button class="demo-tool pause" hidden aria-label="Pausa" title="Pausa loppet"><svg viewBox="0 0 24 24"><path class="bars" d="M8 5v14M16 5v14"/><path class="play" d="M7 4.5v15l12-7.5z"/></svg></button>
+          <button class="demo-tool music" aria-label="Stäng av musiken" title="Musik av/på"><svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path class="cross" d="M3 3l18 18"/></svg></button>
+          <button class="demo-tool sound" aria-label="Stäng av ljudet" title="Ljud av/på"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M16 9l6 6M22 9l-6 6"/></svg></button>
+          ${canFullscreen ? '<button class="demo-tool fs" aria-label="Helskärm" title="Helskärm"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>' : ''}
+          <a class="demo-tool" href="./" aria-label="Avsluta provkörningen" title="Avsluta provkörningen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></a>
         </div>
       </div>
       <div class="demo-pad">
-        <iframe class="demo-phone" title="Your controller" allow="autoplay; screen-wake-lock"></iframe>
+        <iframe class="demo-phone" title="Din kontroll" allow="autoplay; screen-wake-lock"></iframe>
       </div>
       <div class="demo-loading">
         <div class="demo-loading-card">
           ${annaSvg({ pose: 'wave', width: 120, talking: true })}
           <span class="wordmark"><i></i>RALLY<b>PARTY</b></span>
-          <p>Boten Anna is setting up the grid…</p>
+          <p>Boten Anna gör i ordning startplattan…</p>
           <div class="demo-dots"><i></i><i></i><i></i></div>
-          <p class="muted small">Demo: race against bots on this device</p>
+          <p class="muted small">Provkörning mot botar på den här enheten</p>
         </div>
       </div>
     </div>`;
@@ -92,7 +92,7 @@ export function startDemo(app, params) {
     } else if (m.rally === 'pause') {
       pauseBtn.hidden = !m.can;
       pauseBtn.classList.toggle('on', !!m.on);
-      pauseBtn.setAttribute('aria-label', m.on ? 'Carry on' : 'Pause');
+      pauseBtn.setAttribute('aria-label', m.on ? 'Fortsätt' : 'Pausa');
     }
   });
 
@@ -110,7 +110,7 @@ export function startDemo(app, params) {
   const setMuted = (muted) => {
     window.__rallyMuted = muted;
     soundBtn.classList.toggle('off', muted);
-    soundBtn.setAttribute('aria-label', muted ? 'Sound on' : 'Sound off');
+    soundBtn.setAttribute('aria-label', muted ? 'Sätt på ljudet' : 'Stäng av ljudet');
     const ctx = window.__rallyAudio;
     if (ctx) muted ? ctx.suspend() : ctx.resume();
     try {
@@ -130,7 +130,7 @@ export function startDemo(app, params) {
   const setMusic = (on) => {
     window.__rallyMusicOff = !on;
     musicBtn.classList.toggle('off', !on);
-    musicBtn.setAttribute('aria-label', on ? 'Music off' : 'Music on');
+    musicBtn.setAttribute('aria-label', on ? 'Stäng av musiken' : 'Sätt på musiken');
     try {
       host.contentWindow?.__rallyMusic?.set(on);
       localStorage.setItem('rallyparty-music', on ? 'on' : 'off');

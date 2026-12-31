@@ -6,6 +6,7 @@ import { palette } from '../../shared/palette.js';
 import { defaultCar } from '../../shared/constants.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
 import { rng } from '../world/nye/util.js';
+import { count, num } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -23,7 +24,7 @@ const GAP = 30; // metres between the speed-trap gantries
 /** The question kinds. Each builds its own little set on the TV and knows the true answer. */
 const KINDS = {
   speed: {
-    prompt: 'How fast was the car? (km/h)',
+    prompt: 'Hur fort körde bilen? (km/h)',
     mode: 'slider',
     min: 50,
     max: 350,
@@ -33,22 +34,22 @@ const KINDS = {
     pick: () => 80 + Math.round(Math.random() * 44) * 5,
   },
   coins: {
-    prompt: 'How many coins are in the pile?',
+    prompt: 'Hur många mynt ligger i högen?',
     mode: 'slider',
     min: 0,
     max: 200,
     step: 1,
-    unit: 'coins',
+    unit: 'mynt',
     watch: 5.2,
     pick: () => 25 + Math.floor(Math.random() * 126),
   },
   corner: {
-    prompt: 'How many degrees does this corner turn?',
+    prompt: 'Hur många grader svänger kurvan?',
     mode: 'slider',
     min: 0,
     max: 180,
     step: 1,
-    unit: 'degrees',
+    unit: 'grader',
     watch: 4,
     pick: () => 25 + Math.floor(Math.random() * 136),
   },
@@ -63,12 +64,12 @@ const KINDS = {
     pick: () => Math.round((4 + Math.random() * 5) * 10) / 10,
   },
   laps: {
-    prompt: 'How many laps did the GOLD car do?',
+    prompt: 'Hur många varv körde GULDBILEN?',
     mode: 'slider',
     min: 0,
     max: 20,
     step: 1,
-    unit: 'laps',
+    unit: 'varv',
     watch: 0, // set by the lap count
     pick: () => 5 + Math.floor(Math.random() * 7),
   },
@@ -87,7 +88,7 @@ class PhotoFinish {
     this.qs = kinds.map((kind, i) => ({ k: i + 1, kind, ...KINDS[kind], truth: KINDS[kind].pick() }));
     if (this.qs.some((q) => q.kind === 'stopwatch')) {
       const q = this.qs.find((x) => x.kind === 'stopwatch');
-      q.prompt = `Stop the clock at exactly ${q.truth.toFixed(1)} seconds`;
+      q.prompt = `Stoppa klockan på exakt ${num(q.truth, 1)} sekunder`;
     }
     this.q = null;
     this.phase = 'intro';
@@ -155,12 +156,12 @@ class PhotoFinish {
 
   phoneView(pl) {
     const q = this.q;
-    if (!q) return { screen: 'mg', controls: 'estimate', name: 'Photo Finish', k: 0, mode: 'slider', phase: 'watch', min: 0, max: 1, step: 1, unit: '', prompt: 'Get ready…', text: '', rev: 'q0' };
+    if (!q) return { screen: 'mg', controls: 'estimate', name: 'Målfoto', k: 0, mode: 'slider', phase: 'watch', min: 0, max: 1, step: 1, unit: '', prompt: 'Gör dig redo…', text: '', rev: 'q0' };
     let text = '';
-    if (this.phase === 'watch') text = q.mode === 'stopwatch' ? 'Get ready…' : 'Watch closely…';
-    else if (this.phase === 'answer') text = pl.locked ? 'Locked in!' : q.mode === 'stopwatch' ? 'Tap START, then STOP on time' : 'Slide and lock it in';
+    if (this.phase === 'watch') text = q.mode === 'stopwatch' ? 'Gör dig redo…' : 'Titta noga…';
+    else if (this.phase === 'answer') text = pl.locked ? 'Svaret är låst!' : q.mode === 'stopwatch' ? 'Tryck START, och STOPP i rätt ögonblick' : 'Dra och lås svaret';
     else if (this.phase === 'reveal') text = pl.roundText || '';
-    return { screen: 'mg', controls: 'estimate', name: 'Photo Finish', k: q.k, mode: q.mode, phase: pl.locked && this.phase === 'answer' ? 'locked' : this.phase, min: q.min, max: q.max, step: q.step, unit: q.unit, prompt: q.prompt, blindAfter: 1.5, text, rev: `q${q.k}` };
+    return { screen: 'mg', controls: 'estimate', name: 'Målfoto', k: q.k, mode: q.mode, phase: pl.locked && this.phase === 'answer' ? 'locked' : this.phase, min: q.min, max: q.max, step: q.step, unit: q.unit, prompt: q.prompt, blindAfter: 1.5, text, rev: `q${q.k}` };
   }
 
   view(p) {
@@ -237,7 +238,7 @@ class PhotoFinish {
         x.pl.err += Number.isFinite(x.e) ? Math.min(1, x.e / range) : 1;
         x.pl.lastPts = pts;
         x.pl.lastBulls = bulls;
-        x.pl.roundText = x.pl.answer == null ? `No answer · it was ${fmt(q, q.truth)}` : `${bulls ? 'BULLSEYE! ' : ''}You: ${fmt(q, x.pl.answer)} · Answer: ${fmt(q, q.truth)} · +${pts}`;
+        x.pl.roundText = x.pl.answer == null ? `Inget svar · det var ${fmt(q, q.truth)}` : `${bulls ? 'MITT I PRICK! ' : ''}Du: ${fmt(q, x.pl.answer)} · Rätt: ${fmt(q, q.truth)} · +${pts}`;
       }
       this.syncAll();
       this.revealK = 0;
@@ -247,7 +248,7 @@ class PhotoFinish {
       this.revealK = 1;
       sfx.ding();
       if (errs.some((x) => x.pl.lastBulls)) sfx.fanfare();
-      for (const { pl } of errs) this.ctx.feel(pl.p, pl.lastBulls ? 'Bullseye!' : pl.lastPts ? `+${pl.lastPts}` : 'Miles off!', pl.lastBulls ? 'great' : pl.lastPts ? 'good' : 'bad');
+      for (const { pl } of errs) this.ctx.feel(pl.p, pl.lastBulls ? 'Mitt i prick!' : pl.lastPts ? `+${pl.lastPts}` : 'Åt skogen!', pl.lastBulls ? 'great' : pl.lastPts ? 'good' : 'bad');
       this.hud();
       await engine.wait(2.6);
       this.revealK = null;
@@ -260,7 +261,7 @@ class PhotoFinish {
       this.players.map((pl) => ({
         id: pl.p.id,
         value: pl.points * 1000 - pl.err * 100,
-        label: `${pl.points} pts${level(pl) ? ` · ${((pl.err / this.qs.length) * 100).toFixed(1)}% off` : pl.bulls ? ` · ${pl.bulls} bullseye${pl.bulls > 1 ? 's' : ''}` : ''}`,
+        label: `${pl.points} p${level(pl) ? ` · ${num((pl.err / this.qs.length) * 100, 1)} % fel` : pl.bulls ? ` · ${count(pl.bulls, 'fullträff', 'fullträffar')}` : ''}`,
       })),
       true,
     );
@@ -296,7 +297,7 @@ class PhotoFinish {
       mid = `<div class="mg-row">${this.players.map((pl) => `<span class="mg-score ${pl.locked ? '' : 'out'}" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${pl.locked ? '🔒' : q.mode === 'stopwatch' && pl.started ? '⏱' : '…'}</b></span>`).join('')}</div>`;
     }
     this.ctx.hud.mg(`
-      <div class="mg-big"><small>ROUND ${q.k} OF ${this.qs.length}${left != null ? ` · ${Math.ceil(left)}s` : ''}</small>${esc(q.prompt)}</div>
+      <div class="mg-big"><small>FRÅGA ${q.k} AV ${this.qs.length}${left != null ? ` · ${Math.ceil(left)} s` : ''}</small>${esc(q.prompt)}</div>
       ${mid}
       <div class="mg-scores">${[...this.players]
         .sort((a, b) => b.points - a.points)
@@ -323,7 +324,7 @@ class PhotoFinish {
   }
 }
 
-const fmt = (q, v) => (q.mode === 'stopwatch' ? `${v.toFixed(2)}s` : q.unit === 'degrees' ? `${Math.round(v)}°` : `${Math.round(v)}${q.unit === 'km/h' ? ' km/h' : ''}`);
+const fmt = (q, v) => (q.mode === 'stopwatch' ? `${num(v, 2)} s` : q.unit === 'grader' ? `${Math.round(v)}°` : `${Math.round(v)}${q.unit === 'km/h' ? ' km/h' : ''}`);
 
 // -------------------------------------------------------------------- the sets
 // Each draws its own little scene and leaves q.start(game), which sets it going.
@@ -336,10 +337,10 @@ const SETS = {
     q.set = S.prepare({ box: [-44, 44, -36, 30], sun: { size: 27, elev: 46, target: [0, 0, 3] }, pool: [0, 0, 46, 38], lens: { near: [0.43, 1.4], far: [0.3, 1] }, focus: [0, 0.5, 0], view: [[0, 7.6, 40], [0, 3.6, 0]] }, () => {
       S.table(-1.7, 110);
       S.base([-42, 42, -36, Z], {});
-      S.plate('PHOTO FINISH', 0, -0.66, Z + 1.16, { h: 1, up: true });
+      S.plate('MÅLFOTO', 0, -0.66, Z + 1.16, { h: 1, up: true });
       K.road(-42, 42, -4, 4, { along: 'x', lines: 0.4 });
       for (const z of [-4.36, 4.36]) K.blocks([-42, z], [42, z], { w: 0.6, h: 0.17, len: 1.5 });
-      for (const [x, text] of [[-GAP / 2, 'SPEED TRAP'], [GAP / 2, 'FINISH']]) {
+      for (const [x, text] of [[-GAP / 2, 'FARTKAMERA'], [GAP / 2, 'MÅL']]) {
         K.stripe([x, -4], [x, 4], 0.4, 0.03, CARD);
         p.at(x, 0, 0, 0, () => {
           for (const z of [-5.1, 5.1]) p.at(0, 0, z, 0, () => {
@@ -362,7 +363,7 @@ const SETS = {
       K.slab(30, 1.9, 0.9, 0, 7.5);
       K.banner('30 m', { x: 0, z: 9.9, w: 3.2, h: 1, y: 0.1, bg: '#f0b92e', fg: '#4a1a10', legs: false });
       // the far side of the road
-      K.hoarding([-41, -6.4], [41, -6.4], ['SAY CHEESE', 'RALLYPARTY', 'SMILE!', 'FASTER!']);
+      K.hoarding([-41, -6.4], [41, -6.4], ['SÄG OMELETT', 'RALLYPARTY', 'LE!', 'FORTARE!']);
       K.grandstand(-9, -10.6, 0, 14);
       K.grandstand(9, -10.6, 0, 14);
       for (const [x, n] of [[-24, 9], [24, 9], [-34, 8], [34, 8]]) K.crowd(x, -8.6, { n, spread: 2, fz: 1, wave: 0.4 });
@@ -693,7 +694,7 @@ const SETS = {
       g.stroke();
       g.fillStyle = '#ffe3a0';
       g.font = `800 ${Math.round(bh * 0.82)}px Saira, sans-serif`;
-      g.fillText(`${q.truth.toFixed(1)} s`, c, c + w * 0.09 + bh * 0.54);
+      g.fillText(`${num(q.truth, 1)} s`, c, c + w * 0.09 + bh * 0.54);
     }, { px: 1024, params: { roughness: 0.4 } });
     dial.geometry.dispose();
     dial.geometry = new THREE.CircleGeometry(3.84, 72);
@@ -881,11 +882,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'photo-finish',
-  name: 'Photo Finish',
+  name: 'Målfoto',
   ownStart: false,
   howTo:
-    'Quick-fire guessing! How fast was that car? How many coins in the pile? How sharp is that corner? Stop a blind stopwatch on time. Answer on your phone: closest scores 5, then 3, 2, 1, and a bullseye earns a bonus. Most points after four rounds wins.',
-  controlsText: 'Slide to your guess and lock it in',
+    'Snabba gissningar! Hur fort körde bilen? Hur många mynt ligger i högen? Hur skarp är kurvan? Kan du stoppa ett tidtagarur i blindo? Svara på mobilen: närmast får 5 poäng, sedan 3, 2 och 1, och mitt i prick ger bonus. Flest poäng efter fyra frågor vinner.',
+  controlsText: 'Dra till din gissning och lås svaret',
   create: (ctx) => new PhotoFinish(ctx),
   bot,
   tuning: TUNING,

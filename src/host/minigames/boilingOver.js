@@ -382,10 +382,10 @@ const table = {
       g.fillStyle = '#b5262c';
       g.font = 'italic 800 70px Saira, sans-serif';
       g.textAlign = 'center';
-      g.fillText('JAM', w / 2, 84);
+      g.fillText('SYLT', w / 2, 84);
       g.font = '700 25px Saira, sans-serif';
       g.fillStyle = '#4a3a34';
-      g.fillText('ALSO GLUE', w / 2, 124);
+      g.fillText('ÄVEN LIM', w / 2, 124);
     });
     p.at(0, 0, 0, -0.32, () => p.ink('#ffffff').sheet(14, [0, 1], (u, v) => {
       const a = (u - 0.5) * 1.75;
@@ -472,7 +472,7 @@ function buildBed(S) {
       for (const z of [-2.1, 2.1]) p.at(0, 0.08, z, 0, () => K.turned([[0.34, 0], [0.36, 0.08], [0.2, 0.16]], BRASS, { seg: 14, kind: KIND.metal, gloss: 0.8 }));
     });
   }
-  S.plate('BREAKFAST IN BED', 0, 0.73, Z + 0.3, { h: 0.42 });
+  S.plate('FRUKOST PÅ SÄNGEN', 0, 0.73, Z + 0.3, { h: 0.42 });
   // two things not to drive through
   K.cut(wobble(BUTTER.r, BUTTER.r * 0.86, { amp: 0.18, seed: 8, waves: 2 }).map(([a, b]) => [a + BUTTER.x, b + BUTTER.z]), 0.015, 0.05, '#f0cb58', { edge: '#dcb040', gloss: 0.85 });
   K.cut(wobble(BUTTER.r * 0.6, BUTTER.r * 0.4, { amp: 0.2, seed: 2 }).map(([a, b]) => [a + BUTTER.x - 0.2, b + BUTTER.z - 0.1]), 0.06, 0.05, '#f7dc83', { edge: '#e6c050', gloss: 0.85 });
@@ -517,10 +517,10 @@ function buildBed(S) {
       q.fillStyle = '#3b3431';
       q.textAlign = 'center';
       q.font = '800 58px Georgia, serif';
-      q.fillText('THE DAILY GRAVEL', w / 2, 66, w - 40);
+      q.fillText('GRUSPOSTEN', w / 2, 66, w - 40);
       q.fillRect(20, 84, w - 40, 3);
       q.font = '800 44px Georgia, serif';
-      q.fillText('KETTLE STILL AT LARGE', w / 2, 140, w - 50);
+      q.fillText('KITTEL PÅ FRI FOT', w / 2, 140, w - 50);
       q.fillStyle = '#8b8378';
       for (let c = 0; c < 3; c++) for (let k = 0; k < 15; k++) q.fillRect(24 + c * 164, 168 + k * 15, k % 5 === 4 ? 90 : 146, 6);
       q.fillStyle = '#b9ae9a';
@@ -789,11 +789,11 @@ class BoilingOver {
       c.bad = bad;
     }
     b.beat = 0.8;
-    this.say(close ? `Just in time! ${esc(b.p.name)} has it now!` : `${esc(b.p.name)} has the kettle!`);
-    this.pops?.pop(close ? 'JUST IN TIME!' : pick(['AFTER YOU!', 'I INSIST!', 'TEA?', 'NO, YOU HAVE IT!', 'ALL YOURS!']), { x: (a.x + b.x) / 2, y: 3.6, z: (a.z + b.z) / 2 }, close ? '#ffb0a0' : '#ffe08a', close ? 1.5 : 1.15);
+    this.say(close ? `Nära ögat! ${esc(b.p.name)} har den nu!` : `${esc(b.p.name)} har kitteln!`);
+    this.pops?.pop(close ? 'NÄRA ÖGAT!' : pick(['EFTER DIG!', 'JAG INSISTERAR!', 'TE?', 'NEJ, TA DEN DU!', 'VARSÅGOD!']), { x: (a.x + b.x) / 2, y: 3.6, z: (a.z + b.z) / 2 }, close ? '#ffb0a0' : '#ffe08a', close ? 1.5 : 1.15);
     for (const c of this.cars) this.sendView(c);
-    ctx.feel(a.p, close ? 'Just in time!' : 'Phew!', close ? 'great' : 'good');
-    ctx.feel(b.p, 'Your kettle!', 'bad');
+    ctx.feel(a.p, close ? 'Nära ögat!' : 'Puh!', close ? 'great' : 'good');
+    ctx.feel(b.p, 'Din kittel!', 'bad');
   }
   say(text) {
     this.news = text;
@@ -821,7 +821,7 @@ class BoilingOver {
     this.kettles++;
     if (this.spare) this.spare.done(this.most - this.kettles);
     const at = this.anna?.position;
-    this.pops?.pop(this.kettles > 1 ? pick(['MORE TEA?', 'ANOTHER CUP?', 'ONE LUMP OR TWO?']) : 'TEA, ANYONE?', { x: at.x - 3.4, y: 3.2, z: at.z + 0.6 }, '#fffaf0', 1.5);
+    this.pops?.pop(this.kettles > 1 ? pick(['MER TE?', 'EN KOPP TILL?', 'SOCKER?']) : 'VEM VILL HA TE?', { x: at.x - 3.4, y: 3.2, z: at.z + 0.6 }, '#fffaf0', 1.5);
     this.anna?.userData.pose('present', 1.6);
     this.say('');
     for (const c of this.cars) this.sendView(c);
@@ -840,9 +840,9 @@ class BoilingOver {
     this.holder.beat = 0.9;
     this.ctx.sfx.clunk();
     this.whistle = this.ctx.sfx.kettle?.();
-    this.say(`${esc(this.holder.p.name)} has the kettle!`);
+    this.say(`${esc(this.holder.p.name)} har kitteln!`);
     for (const c of this.cars) this.sendView(c);
-    this.ctx.feel(this.holder.p, 'Your kettle!', 'bad');
+    this.ctx.feel(this.holder.p, 'Din kittel!', 'bad');
   }
   get heat() {
     return this.phase === 'boil' ? clamp(1 - this.left / this.fuse, 0, 1) : 0;
@@ -890,7 +890,7 @@ class BoilingOver {
       this.puffs?.emit({ pos: at, vel: { x: Math.cos(a) * (2 + (k % 7)), y: 2 + (k % 5) * 1.8, z: Math.sin(a) * (2 + (k % 7)) }, spread: 1.6, color: k % 6 ? '#fffdf6' : '#e9f1f4', size: 1.25, grow: 2.4, life: 0.8 + (k % 4) * 0.24, drag: 2.6 });
       if (k < 46) this.puffs?.emit({ pos: at, vel: { x: Math.cos(a) * (3 + (k % 5)), y: 6 + (k % 6) * 1.5, z: Math.sin(a) * (3 + (k % 5)) }, spread: 1, color: k % 9 ? '#c98638' : '#a3182b', size: 0.36, grow: 0.6, life: 1, gravity: 20, drag: 0.4 });
     }
-    this.pops?.pop('BOOM!', { x: c.x, y: 4.4, z: c.z }, '#fffaf0', 2.3);
+    this.pops?.pop('PANG!', { x: c.x, y: 4.4, z: c.z }, '#fffaf0', 2.3);
     const from = [c.x, 0, c.z];
     if (c.lives > 0) {
       // up, and down again somewhere else
@@ -900,16 +900,16 @@ class BoilingOver {
         if (FOOD.every((f) => Math.hypot(f.x - to[0], f.z - to[1]) > (f.r || 2) + 1.4) && this.about.every((q) => q === c || Math.hypot(q.x - to[0], q.z - to[1]) > 3)) break;
       }
       c.air = { t: 0, dur: 1.35, from, to: [to[0], 0, to[1]], high: 7.5, spin: 2 };
-      this.say(c.lives > 1 ? `${esc(c.p.name)} is all wet!` : `${esc(c.p.name)} is soaked! One more and it’s the porridge`);
+      this.say(c.lives > 1 ? `${esc(c.p.name)} blev blöt!` : `${esc(c.p.name)} är genomblöt! En till, så blir det gröt`);
     } else {
       const k = this.cars.filter((q) => q.out).length;
       const s = spoonful(k);
       c.out = this.time;
       c.air = { t: 0, dur: 1.3, from, to: [s.x, s.y, s.z], high: 9, spin: 1, slot: s };
-      this.say(pick(['{n} is having porridge!', 'Bon appétit, {n}!', '{n} has gone to breakfast!']).replace('{n}', esc(c.p.name)));
+      this.say(pick(['{n} äter gröt!', 'Smaklig måltid, {n}!', '{n} har gått på frukost!']).replace('{n}', esc(c.p.name)));
     }
     for (const q of this.cars) this.sendView(q);
-    ctx.feel(c.p, 'BOOM!', c.out ? 'out' : 'bad');
+    ctx.feel(c.p, 'PANG!', c.out ? 'out' : 'bad');
   }
   /** Whoever is flying. */
   sail(c, dt) {
@@ -934,7 +934,7 @@ class BoilingOver {
     this.stuck = this.stuck || [];
     this.stuck.push({ c, ...f.slot, t: 0 });
     for (let k = 0; k < 26; k++) this.puffs?.emit({ pos: { x: c.x, y: c.y + 0.2, z: c.z }, vel: { x: Math.cos(k * 2.4) * 2.6, y: 4 + (k % 4), z: Math.sin(k * 2.4) * 2.6 }, spread: 1, color: k % 7 ? '#e9d8b0' : '#a81e30', size: 0.42, grow: 0.7, life: 0.9, gravity: 15 });
-    this.pops?.pop('BLOP!', { x: c.x, y: c.y + 2.4, z: c.z }, '#fffaf0', 1.7);
+    this.pops?.pop('BLOPP!', { x: c.x, y: c.y + 2.4, z: c.z }, '#fffaf0', 1.7);
     c.wasp = { x: c.x, z: c.z, vx: 0, vz: 5, cool: 1.6, t: 0, a: 0 };
     sfx.bzz();
     this.sendView(c);
@@ -974,7 +974,7 @@ class BoilingOver {
     this.pops?.pop('BZZT!', { x: q.x, y: 3.4, z: q.z }, '#ffe08a', 1.15);
     this.sendView(q);
     ctx.feel(q.p, 'Bzzt!', 'bad');
-    ctx.feel(c.p, `Got ${q.p.name}!`, 'good');
+    ctx.feel(c.p, `Du stack ${q.p.name}!`, 'good');
   }
 
   // ------------------------------------------------------------------ one moment after the next
@@ -1036,14 +1036,14 @@ class BoilingOver {
   view(p) {
     const c = this.cars.find((x) => x.p === p);
     const h = this.phase === 'boil' ? this.holder : null;
-    let text = 'Tea is on its way. Keep moving!';
-    if (this.phase === 'end') text = this.winner === c ? (c.lives === this.lives ? 'Dry as a bone. Well driven!' : 'The driest of them all. Well driven!') : 'That was breakfast.';
-    else if (c.air) text = 'Wheeeeeee!';
-    else if (c.out) text = c.wasp ? 'You’re a wasp now. Bother somebody!' : '';
-    else if (h === c) text = this.left < LAST ? 'It’s going to blow! BUMP SOMEBODY!' : 'The kettle is on YOUR roof! Bump somebody!';
-    else if (h) text = `${h.p.name} has the kettle. Keep away!`;
-    else if (this.phase === 'pick') text = 'Whose roof is next?';
-    return { screen: 'mg', controls: 'joystick', name: 'Boiling Over', text, buzz: c.buzz, bad: c.bad };
+    let text = 'Teet är på väg. Håll dig i rörelse!';
+    if (this.phase === 'end') text = this.winner === c ? (c.lives === this.lives ? 'Snustorr. Bra kört!' : 'Torrast av alla. Bra kört!') : 'Det var den frukosten.';
+    else if (c.air) text = 'Tjohooooo!';
+    else if (c.out) text = c.wasp ? 'Nu är du en geting. Reta någon!' : '';
+    else if (h === c) text = this.left < LAST ? 'Den exploderar snart! KROCKA MED NÅGON!' : 'Kitteln är på DITT tak! Krocka med någon!';
+    else if (h) text = `${h.p.name} har kitteln. Håll dig undan!`;
+    else if (this.phase === 'pick') text = 'Vems tak står på tur?';
+    return { screen: 'mg', controls: 'joystick', name: 'Det kokar över', text, buzz: c.buzz, bad: c.bad };
   }
   sendView(c) {
     const v = this.view(c.p);
@@ -1209,13 +1209,13 @@ class BoilingOver {
     const hot = this.phase === 'boil' ? this.holder : null;
     const chips = chipsHud(this.ctx.players, (p) => {
       const c = this.cars.find((q) => q.p === p);
-      if (c.out) return 'wasp';
-      return lives > 1 ? '●'.repeat(c.lives) + `<s>${'●'.repeat(lives - c.lives)}</s>` : c === hot ? 'tea!' : 'dry';
+      if (c.out) return 'geting';
+      return lives > 1 ? '●'.repeat(c.lives) + `<s>${'●'.repeat(lives - c.lives)}</s>` : c === hot ? 'te!' : 'torr';
     }, (p) => {
       const c = this.cars.find((q) => q.p === p);
       return c.out ? 'out' : c === hot ? 'hot' : '';
     });
-    if (this.phase === 'end') return `${chips}${this.winner ? `<div class="mg-big">${esc(this.winner.p.name)} ${this.winner.lives === lives ? 'stayed dry' : 'is the driest'}!</div>` : ''}`;
+    if (this.phase === 'end') return `${chips}${this.winner ? `<div class="mg-big">${esc(this.winner.p.name)} ${this.winner.lives === lives ? 'höll sig torr' : 'är torrast'}!</div>` : ''}`;
     const news = this.news && this.time - this.newsAt < 1.7 ? `<div class="mg-news">${this.news}</div>` : '';
     return `${chips}${news}`;
   }
@@ -1233,7 +1233,7 @@ class BoilingOver {
         if (this.phase !== 'end' || this.t < 2.4) return;
         this.running = false;
         this.off();
-        const results = rankBy(this.cars.map((c) => ({ id: c.p.id, value: c.out || 1e6, label: c.out ? `porridge after ${Math.round(c.out)} s` : c.lives === this.lives ? 'dry as a bone' : 'only a little damp' })), true);
+        const results = rankBy(this.cars.map((c) => ({ id: c.p.id, value: c.out || 1e6, label: c.out ? `gröt efter ${Math.round(c.out)} s` : c.lives === this.lives ? 'snustorr' : 'bara lite fuktig' })), true);
         this.off = this.ctx.sim ? null : engine.onUpdate((d, tt) => this.effects(d, tt));
         resolve(results);
       });
@@ -1349,9 +1349,9 @@ function bot(game, p, skill, rng) {
 export default {
   id: 'boiling-over',
   ownEnd: true, // (says itself how it ended)
-  name: 'Boiling Over',
-  howTo: 'Somebody has stuck a whistling kettle to a roof, with jam. If it’s on yours, bump into another car and it’s theirs. Whoever is wearing it when it blows ends up head first in the porridge, and comes back as a wasp. The last dry driver wins.',
-  controlsText: 'Steer',
+  name: 'Det kokar över',
+  howTo: 'Någon har klistrat fast en visslande kittel på ett biltak, med sylt. Är den på ditt tak? Krocka med en annan bil, så blir den deras. Den som har kitteln när den exploderar åker på huvudet i gröten och kommer tillbaka som geting. Sista torra förare vinner.',
+  controlsText: 'Styr',
   practice: 18,
   create: (ctx) => new BoilingOver(ctx),
   bot,

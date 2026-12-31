@@ -5,6 +5,7 @@ import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { BRASS, CARD, KIND, makeSet } from '../world/model/stage.js';
 import { lettering } from '../world/nye/pictures.js';
+import { nth, num } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -39,12 +40,12 @@ const HEAT_POINTS = [5, 3, 2, 1, 0, 0];
 const HEAT_MAX = 24;
 const BOX = 6.2;
 const WHEELS = [
-  { id: 'FL', name: 'Front left' },
-  { id: 'FR', name: 'Front right' },
-  { id: 'RL', name: 'Rear left' },
-  { id: 'RR', name: 'Rear right' },
+  { id: 'FL', name: 'Vänster fram' },
+  { id: 'FR', name: 'Höger fram' },
+  { id: 'RL', name: 'Vänster bak' },
+  { id: 'RR', name: 'Höger bak' },
 ];
-const ACT = { gun: 'WHEEL GUN', off: 'TYRE OFF', on: 'TYRE ON', jack: 'JACK DOWN' };
+const ACT = { gun: 'SKRUVA', off: 'DÄCK AV', on: 'DÄCK PÅ', jack: 'DOMKRAFT' };
 const ROLES = [
   ['gun', 'jack'],
   ['off', 'on', 'go'],
@@ -100,7 +101,7 @@ function buildPits(S, crews, { half, wallZ }) {
       // closed for the winter: a shutter with a painted star
       for (let j = 0; j < 9; j++) K.block(BOX - 1.24, 0.35, 0.1, j % 2 ? ink : tint.clone().multiplyScalar(0.86).toArray(), { y: 0.05 + j * 0.37, z: FRONT - 0.1, bevel: 0.03, gloss: 0.35 });
       p.at(0, 1.75, FRONT - 0.02, 0, () => K.star(CARD, { R: 0.86, d: 0.1, gloss: 0.3 }));
-      K.banner(['GRAND PRIX', 'RALLYPARTY', 'PIT LANE', 'FULL SEND'][k & 3], { z: FRONT + 0.34, w: BOX - 1.6, h: 0.9, y: 3.82, bg: ink, legs: false });
+      K.banner(['GRAND PRIX', 'RALLYPARTY', 'DEPÅN', 'FULL GAS'][k & 3], { z: FRONT + 0.34, w: BOX - 1.6, h: 0.9, y: 3.82, bg: ink, legs: false });
       return;
     }
     // open: a shutter rolled up under the lintel, a swept floor, a bench and tools
@@ -141,7 +142,7 @@ function buildPits(S, crews, { half, wallZ }) {
     K.cone(s * (end + 2.9), -0.8);
   }
   // signs and flags on the roof
-  for (const [x, text, bg] of [[-end - 1.4, 'PIT LANE', C.brand], [end + 1.4, 'GRAND PRIX', '#2e3f5c']]) K.banner(text, { x, z: FRONT - D + 0.4, w: 7.4, h: 1.4, y: H + 1.3, bg });
+  for (const [x, text, bg] of [[-end - 1.4, 'DEPÅN', C.brand], [end + 1.4, 'GRAND PRIX', '#2e3f5c']]) K.banner(text, { x, z: FRONT - D + 0.4, w: 7.4, h: 1.4, y: H + 1.3, bg });
   // (flags beside the signs, not in front of them)
   for (let k = 0; k <= crews.length; k++) {
     const x = k === 0 ? -end - 6.6 : k === crews.length ? end + 5.5 : -end + k * BOX;
@@ -206,7 +207,7 @@ class PitStop {
     this.heatT0 = 0;
     this.crews = groups.map((members, i) => {
       const lead = members[0];
-      const name = members.map((m) => m.name).join(' & ');
+      const name = members.map((m) => m.name).join(' och ');
       const mesh = createCar({ ...lead, name, car: { ...lead.car, type: 'f1' } }, { label: true, labelScale: 1.3 });
       const x0 = (i - (n - 1) / 2) * BOX;
       mesh.position.set(x0, 0, 0);
@@ -299,7 +300,7 @@ class PitStop {
     // the lollipop: red on one side, green on the other
     const disc = new THREE.Group();
     stage.solid((p, K) => {
-      for (const [r, color, text] of [[0, '#c3182f', 'STOP'], [Math.PI, '#1f9a4f', 'GO!']]) p.at(0, 0, 0, r, () => {
+      for (const [r, color, text] of [[0, '#c3182f', 'STOPP'], [Math.PI, '#1f9a4f', 'KÖR!']]) p.at(0, 0, 0, r, () => {
         p.at(0, 0, 0, { rx: Math.PI / 2 }, () => {
           K.turned([[0.62, 0], [0.62, 0.05], [0.55, 0.07]], C.woodLight, { seg: 30, kind: KIND.wood });
           K.turned([[0.55, 0.05], [0.5, 0.055], [0, 0.055]], CARD, { seg: 30 });
@@ -428,8 +429,8 @@ class PitStop {
     crew.buzz++;
     this.stats.fumbles++;
     this.ctx.sfx.buzz();
-    this.ctx.float(crew.mesh.position, 'FUMBLE!', palette.flag.red);
-    this.ctx.feel(p, 'Fumble!', 'bad');
+    this.ctx.float(crew.mesh.position, 'FUMLIGT!', palette.flag.red);
+    this.ctx.feel(p, 'Fumligt!', 'bad');
     this.sync(crew);
   }
 
@@ -443,8 +444,8 @@ class PitStop {
       crew.bad = true;
       crew.buzz++;
       sfx.buzz();
-      float(crew.mesh.position, `UNSAFE RELEASE! ${this.T.unsafeHold}s hold`, palette.flag.red);
-      this.tell(crew, 'Too early!', 'bad');
+      float(crew.mesh.position, `FÖR TIDIGT! ${this.T.unsafeHold} s stopp`, palette.flag.red);
+      this.tell(crew, 'För tidigt!', 'bad');
       this.sync(crew);
       return;
     }
@@ -466,8 +467,8 @@ class PitStop {
     const place = this.heatOrder.length - 1;
     this.fx.emit({ pos: { x: crew.x0 - 1.2, y: 0.25, z: 0 }, vel: { x: -3.4, y: 1.2, z: 0 }, spread: 1.1, color: '#f0eae0', size: 0.6, grow: 2.4, life: 0.8, count: 10 });
     sfx.boost();
-    float(crew.mesh.position, place === 0 ? `FASTEST STOP! ${st.toFixed(2)}s` : `${st.toFixed(2)}s`, place === 0 ? palette.gold[300] : palette.ivory);
-    this.tell(crew, place === 0 ? 'Fastest stop!' : `P${place + 1}`, place === 0 ? 'great' : 'good');
+    float(crew.mesh.position, place === 0 ? `SNABBASTE STOPPET! ${num(st, 2)} s` : `${num(st, 2)} s`, place === 0 ? palette.gold[300] : palette.ivory);
+    this.tell(crew, place === 0 ? 'Snabbast!' : `P${place + 1}`, place === 0 ? 'great' : 'good');
     if (place === 0) {
       // the rest get a short grace period to finish their stop
       this.heatEnd = Math.min(this.heatEnd ?? 1e9, this.time + this.T.grace);
@@ -493,8 +494,8 @@ class PitStop {
         crew.lapDir = 'out';
         crew.lapT = LEAVE;
         crew.stopTimes.push(null);
-        float(crew.mesh.position, 'Too slow!', palette.flag.red);
-        this.tell(crew, 'Too slow!', 'bad');
+        float(crew.mesh.position, 'För långsamt!', palette.flag.red);
+        this.tell(crew, 'För långsamt!', 'bad');
       }
       crew.hold = 0;
       crew.holder = null;
@@ -507,7 +508,7 @@ class PitStop {
     this.heatEnd = null;
     if (this.heat < this.T.stops) {
       this.betweenT = LEAVE + 0.4;
-      if (this.heat === this.T.stops - 1 && this.T.stops > 1) this.ctx.hud.toast?.('<b>Final stop:</b> double points!', 2400);
+      if (this.heat === this.T.stops - 1 && this.T.stops > 1) this.ctx.hud.toast?.('<b>Sista stoppet:</b> dubbla poäng!', 2400);
     } else {
       for (const crew of this.crews) crew.phase = 'done';
       this.over = true;
@@ -555,7 +556,7 @@ class PitStop {
           if (need > this.T.gunHold && crew.hold > 0.2 && !crew.stuckShown) {
             crew.stuckShown = true;
             this.stats.stuck++;
-            this.ctx.float(crew.mesh.position, 'STUCK NUT!', palette.flag.yellow);
+            this.ctx.float(crew.mesh.position, 'MUTTERN KÄRVAR!', palette.flag.yellow);
             this.sync(crew);
           }
           if (crew.hold >= need) {
@@ -593,25 +594,25 @@ class PitStop {
     const mine = crew.phase === 'work' ? acts.includes(s.act) : crew.phase === 'lolly' || crew.phase === 'go' ? acts.includes('go') : false;
     const wheel = s?.wheel ? WHEELS.find((w) => w.id === s.wheel).name : '';
     let text = '';
-    const heatName = this.heat === this.T.stops - 1 && this.T.stops > 1 ? 'Final stop: double points!' : `Stop ${this.heat + 1} of ${this.T.stops}`;
-    if (crew.phase === 'lap') text = `${heatName} Here comes the car…`;
+    const heatName = this.heat === this.T.stops - 1 && this.T.stops > 1 ? 'Sista stoppet: dubbla poäng!' : `Stopp ${this.heat + 1} av ${this.T.stops}.`;
+    if (crew.phase === 'lap') text = `${heatName} Här kommer bilen…`;
     else if (crew.phase === 'out') {
       const k = this.heatOrder.indexOf(crew);
-      text = k === 0 ? 'Fastest stop!' : k > 0 ? `Out in P${k + 1}` : 'Too slow this time';
+      text = k === 0 ? 'Snabbaste stoppet!' : k > 0 ? `Ute som ${nth(k + 1)}` : 'För långsamt den här gången';
     }
     else if (crew.phase === 'work') {
-      const what = s.act === 'gun' ? 'WHEEL GUN, hold' : ACT[s.act];
-      text = crew.lock > 0 ? 'FUMBLE! Wait…' : mine ? `${wheel ? wheel + ': ' : ''}${what}` : `Partner: ${ACT[s.act]}`;
-      if (crew.stuckShown && mine) text = 'STUCK NUT! Keep holding!';
-    } else if (crew.phase === 'lolly') text = mine ? 'Wait for green…' : 'Partner has the lollipop';
-    else if (crew.phase === 'go') text = mine ? 'GO GO GO!' : 'Partner: release!';
-    else if (crew.phase === 'held') text = `Unsafe release! Held ${Math.ceil(crew.heldT)}s`;
-    else if (crew.phase === 'done') text = `${crew.points} points`;
+      const what = s.act === 'gun' ? 'SKRUVA, håll in' : ACT[s.act];
+      text = crew.lock > 0 ? 'FUMLIGT! Vänta…' : mine ? `${wheel ? wheel + ': ' : ''}${what}` : `Din kompis: ${ACT[s.act]}`;
+      if (crew.stuckShown && mine) text = 'MUTTERN KÄRVAR! Fortsätt hålla in!';
+    } else if (crew.phase === 'lolly') text = mine ? 'Vänta på grönt…' : 'Din kompis har klubban';
+    else if (crew.phase === 'go') text = mine ? 'KÖR, KÖR, KÖR!' : 'Din kompis: släpp iväg bilen!';
+    else if (crew.phase === 'held') text = `För tidigt! Vänta ${Math.ceil(crew.heldT)} s`;
+    else if (crew.phase === 'done') text = `${crew.points} poäng`;
     const btns = this.teamMode ? crew.order.filter((a) => acts.includes(a)) : crew.order;
     return {
       screen: 'mg',
       controls: 'pit',
-      name: 'Pit Stop Panic',
+      name: 'Depåstopp',
       btns,
       hint: crew.stop === 0 && s && mine ? s.act : null,
       phase: ['held', 'done', 'out'].includes(crew.phase) ? 'wait' : crew.phase,
@@ -696,12 +697,12 @@ class PitStop {
     const best = (c) => Math.min(99, ...c.stopTimes.filter((x) => x != null));
     for (const c of this.crews) {
       const value = c.points * 1000 - best(c);
-      const label = `${c.points} pts${c.stopTimes.some((x) => x != null) ? ` · best stop ${best(c).toFixed(2)}s` : ''}`;
-      for (const p of c.members) entries.push({ id: p.id, value, label: this.teamMode ? `${label} (${c.name})` : label });
+      const label = `${c.points} p${c.stopTimes.some((x) => x != null) ? ` · som bäst ${num(best(c), 2)} s` : ''}`;
+      for (const p of c.members) entries.push({ id: p.id, value, label });
     }
     const results = rankBy(entries, true);
     for (const c of this.crews) if (results.find((r) => r.id === c.members[0].id).place === 0) c.mesh.userData.cheer?.(5);
-    for (const c of this.crews) for (const p of c.members) this.ctx.setView(p, { ...this.phoneView(c, p), phase: 'wait', text: `${c.points} points` });
+    for (const c of this.crews) for (const p of c.members) this.ctx.setView(p, { ...this.phoneView(c, p), phase: 'wait', text: `${c.points} poäng` });
     return results;
   }
 
@@ -711,13 +712,13 @@ class PitStop {
     const double = this.heat === this.T.stops - 1 && this.T.stops > 1;
     const grace = this.heatEnd != null ? Math.max(0, this.heatEnd - this.time) : null;
     this.ctx.hud.mg(`
-      <div class="mg-big"><small>${double ? 'FINAL STOP · DOUBLE POINTS' : 'PIT STOP'}</small>${Math.min(this.heat + 1, this.T.stops)} / ${this.T.stops}</div>
-      ${grace != null ? `<div class="mg-note">Fastest stop done! ${Math.ceil(grace)}s for the rest</div>` : ''}
+      <div class="mg-big"><small>${double ? 'SISTA STOPPET · DUBBLA POÄNG' : 'DEPÅSTOPP'}</small>${Math.min(this.heat + 1, this.T.stops)} / ${this.T.stops}</div>
+      ${grace != null ? `<div class="mg-note">Första bilen är ute! ${Math.ceil(grace)} s för resten</div>` : ''}
       <div class="mg-scores">${order
         .map((c) => {
           const k = this.heatOrder.indexOf(c);
-          const v = c.phase === 'work' ? `${Math.round((c.step / per) * 100)}%` : c.phase === 'out' ? (k >= 0 ? `P${k + 1}` : '–') : c.phase === 'held' ? 'HELD' : c.phase === 'go' ? 'GO!' : c.phase === 'lolly' ? 'WAIT' : '';
-          return `<div class="mg-score" style="--c:${c.color}"><span>${esc(c.name)}</span><b>${c.points} pts${v ? ` · ${v}` : ''}</b></div>`;
+          const v = c.phase === 'work' ? `${Math.round((c.step / per) * 100)} %` : c.phase === 'out' ? (k >= 0 ? `P${k + 1}` : '–') : c.phase === 'held' ? 'STOPP' : c.phase === 'go' ? 'KÖR!' : c.phase === 'lolly' ? 'VÄNTA' : '';
+          return `<div class="mg-score" style="--c:${c.color}"><span>${esc(c.name)}</span><b>${c.points} p${v ? ` · ${v}` : ''}</b></div>`;
         })
         .join('')}</div>`);
   }
@@ -798,10 +799,10 @@ class PitStop {
     if (crew.lit !== green) disc.bulbs.userData.set((crew.lit = green));
     // the next job
     const text =
-      crew.phase === 'work' ? (crew.lock > 0 ? 'FUMBLE!' : s.act === 'gun' ? (crew.stuckShown ? 'STUCK NUT!' : 'WHEEL GUN') : ACT[s.act]) : crew.phase === 'lolly' ? 'WAIT…' : green ? 'GO!' : crew.phase === 'held' ? 'HELD' : '';
+      crew.phase === 'work' ? (crew.lock > 0 ? 'FUMLIGT!' : s.act === 'gun' && crew.stuckShown ? 'KÄRVAR!' : ACT[s.act]) : crew.phase === 'lolly' ? 'VÄNTA…' : green ? 'KÖR!' : crew.phase === 'held' ? 'STOPP' : '';
     if (text !== crew.cueText) {
       crew.cueText = text;
-      const bad = text === 'FUMBLE!' || text === 'HELD';
+      const bad = crew.phase === 'held' || (crew.phase === 'work' && crew.lock > 0);
       crew.cue.userData.draw(text, { bg: green ? '#1f7a45' : bad ? '#a3142c' : '#2a1c1a', fg: green || bad ? '#ffffff' : palette.gold[300] });
       crew.cue.visible = !!text;
       crew.cuePop = 1;
@@ -936,11 +937,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'pit-stop',
-  name: 'Pit Stop Panic',
+  name: 'Depåstopp',
   ownStart: false,
   howTo:
-    'Your car is in the box! For each wheel: hold the WHEEL GUN, then TYRE OFF, TYRE ON. Then drop the JACK and release on the green lollipop, but go early and you’re held. Wrong button = fumble. Three stops: the first cars out score points, and the final stop counts double. With 4 or 6 players you share a car in pairs: one on the gun and jack, one on tyres and the lollipop.',
-  controlsText: 'Tap (and hold) the crew buttons on your phone',
+    'Bilen står i depån! För varje hjul: håll in SKRUVA, sedan DÄCK AV och DÄCK PÅ. Släpp ner DOMKRAFTEN och skicka iväg bilen när klubban blir grön. För tidigt, och du får vänta. Fel knapp, och det blir fumligt. Tre stopp: de första bilarna ut får poäng, och sista stoppet räknas dubbelt. Är ni 4 eller 6 delar ni bil två och två: en skruvar och sköter domkraften, en byter däck och håller klubban.',
+  controlsText: 'Tryck på (eller håll in) knapparna på mobilen',
   create: (ctx) => new PitStop(ctx),
   bot,
   tuning: TUNING,

@@ -503,7 +503,7 @@ class Packer {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.font = `italic 800 ${fs}px Saira, system-ui, sans-serif`;
-      g.fillText('SLAM IT!', cx, cy - fs * 0.38);
+      g.fillText('SMÄLL IGEN!', cx, cy - fs * 0.38, fs * 6.4);
       g.strokeStyle = '#4a2c20';
       g.lineWidth = fs * 0.17;
       g.lineCap = g.lineJoin = 'round';

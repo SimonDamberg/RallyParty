@@ -15,7 +15,7 @@ const PORT = Number(process.env.PORT) || 4747;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.glb': 'model/gltf-binary', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
 
 if (!existsSync(join(DIST, 'index.html'))) {
-  console.error('Build the game first: npm run build');
+  console.error('Bygg spelet först: npm run build');
   process.exit(1);
 }
 
@@ -87,17 +87,17 @@ createServer({ keepAliveTimeout: 60000 }, (req, res) => {
   createReadStream(file).pipe(res);
 })
   .on('error', (e) => {
-    console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is taken. Try another one: PORT=${PORT + 1} npm run party` : e.message);
+    console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} är upptagen. Prova en annan: PORT=${PORT + 1} npm run party` : e.message);
     process.exit(1);
   })
   .listen(PORT, () => {
     console.log(`
-  RallyParty, on this computer's own network
+  RallyParty, på datorns eget nätverk
 
-  Big screen (here):   http://localhost:${PORT}/?host
-  Phones:              scan the code on the big screen, or open http://${address}:${PORT}/
-                       (on the same Wi-Fi as this computer)
-${others.length ? `\n  If the phones can't reach that, this computer also goes by ${others.join(', ')}\n` : ''}
-  Stop with Ctrl+C.
+  Storskärmen (här):   http://localhost:${PORT}/?host
+  Mobilerna:           skanna koden på storskärmen, eller öppna http://${address}:${PORT}/
+                       (på samma wifi som den här datorn)
+${others.length ? `\n  Når mobilerna inte dit? Datorn har också adressen ${others.join(' och ')}\n` : ''}
+  Avsluta med Ctrl+C.
 `);
   });

@@ -5,6 +5,7 @@ import { esc } from '../hud.js';
 import { palette } from '../../shared/palette.js';
 import { CARD, KIND, makeSet } from '../world/model/stage.js';
 import { rng } from '../world/nye/util.js';
+import { num, count } from '../../shared/svenska.js';
 
 // lab:tuning:start
 const TUNING = {
@@ -29,11 +30,11 @@ const LINE_UP = 1.25; // s from "everybody is ready" to the start of the race
 
 /** Corner templates: control points in metres, the car enters at the bottom going "up" (-z). */
 const CORNERS = {
-  hairpin: { name: 'The Hairpin', pts: [[-12, 30], [-12, 6], [-11, -8], [-6, -16], [0, -18], [6, -16], [11, -8], [12, 6], [12, 30]] },
-  chicane: { name: 'The Chicane', pts: [[2, 31], [2, 14], [-4, 6], [-12, 0], [-10, -6], [0, -10], [6, -16], [4, -24], [0, -31]] },
-  sweeper: { name: 'The Sweeper', pts: [[-22, 30], [-22, 12], [-20, 0], [-12, -12], [0, -19], [12, -21], [31, -21]] },
-  esses: { name: 'The Esses', pts: [[-14, 31], [-14, 18], [-6, 10], [6, 8], [12, 0], [6, -8], [-6, -10], [-12, -18], [-12, -31]] },
-  kink: { name: 'Double Apex', pts: [[-18, 31], [-18, 14], [-16, 2], [-8, -6], [4, -8], [14, -10], [18, -18], [18, -31]] },
+  hairpin: { name: 'Hårnålen', pts: [[-12, 30], [-12, 6], [-11, -8], [-6, -16], [0, -18], [6, -16], [11, -8], [12, 6], [12, 30]] },
+  chicane: { name: 'Chikanen', pts: [[2, 31], [2, 14], [-4, 6], [-12, 0], [-10, -6], [0, -10], [6, -16], [4, -24], [0, -31]] },
+  sweeper: { name: 'Långkurvan', pts: [[-22, 30], [-22, 12], [-20, 0], [-12, -12], [0, -19], [12, -21], [31, -21]] },
+  esses: { name: 'S-kurvorna', pts: [[-14, 31], [-14, 18], [-6, 10], [6, 8], [12, 0], [6, -8], [-6, -10], [-12, -18], [-12, -31]] },
+  kink: { name: 'Dubbelkurvan', pts: [[-18, 31], [-18, 14], [-16, 2], [-8, -6], [4, -8], [14, -10], [18, -18], [18, -31]] },
 };
 
 /** Sample a smooth centre line every DS metres. */
@@ -397,20 +398,20 @@ class RacingLine {
 
   phoneView(pl) {
     const c = this.corner;
-    if (!c) return { screen: 'mg', controls: 'draw', name: 'Racing Line', k: 0, phase: 'watch', track: CORNER_EMPTY, text: 'Get ready…', rev: 'wait' };
+    if (!c) return { screen: 'mg', controls: 'draw', name: 'Idealspåret', k: 0, phase: 'watch', track: CORNER_EMPTY, text: 'Gör dig redo…', rev: 'wait' };
     let text = '';
-    if (this.phase === 'draw') text = pl.line ? 'Line sent! Waiting for the others…' : `${c.name}: draw from START to FINISH`;
+    if (this.phase === 'draw') text = pl.line ? 'Spåret är skickat! Väntar på de andra…' : `${c.name}: rita från START till MÅL`;
     else if (this.phase === 'watch') text = this.placeText(pl);
-    else if (this.phase === 'result') text = pl.res ? (pl.res.dnf ? 'Didn’t finish!' : `${pl.res.time.toFixed(2)}s · P${pl.res.place + 1}`) : '';
-    return { screen: 'mg', controls: 'draw', name: 'Racing Line', k: c ? this.k + 1 : 0, phase: this.phase === 'draw' ? (pl.line ? 'sent' : 'draw') : 'watch', track: c.track, text, rev: `k${this.k}` };
+    else if (this.phase === 'result') text = pl.res ? (pl.res.dnf ? 'Kom aldrig i mål!' : `${num(pl.res.time, 2)} s · P${pl.res.place + 1}`) : '';
+    return { screen: 'mg', controls: 'draw', name: 'Idealspåret', k: c ? this.k + 1 : 0, phase: this.phase === 'draw' ? (pl.line ? 'sent' : 'draw') : 'watch', track: c.track, text, rev: `k${this.k}` };
   }
 
   /** How it goes for this driver's car, for their phone. */
   placeText(pl) {
-    if (pl.res?.none) return 'No line, no race!';
-    if (!(this.raceT > 0)) return 'Look up: your line is racing!';
-    if (pl.res?.dnf) return 'Where is it going?!';
-    return `P${this.order.indexOf(pl) + 1} · ${this.raceT >= pl.res.time ? 'over the line!' : 'look up!'}`;
+    if (pl.res?.none) return 'Inget spår, inget lopp!';
+    if (!(this.raceT > 0)) return 'Titta upp: bilen kör ditt spår!';
+    if (pl.res?.dnf) return 'Vart är den på väg?!';
+    return `P${this.order.indexOf(pl) + 1} · ${this.raceT >= pl.res.time ? 'i mål!' : 'titta upp!'}`;
   }
 
   view(p) {
@@ -434,14 +435,14 @@ class RacingLine {
     if (msg.draft) return;
     pl.line = pts;
     this.ctx.sfx.ding();
-    this.ctx.feel(p, 'Line sent!', 'good');
+    this.ctx.feel(p, 'Skickat!', 'good');
     this.ctx.setView(p, this.phoneView(pl));
   }
 
   /** Score a submitted line: it must leave from the start and reach the finish. */
   judge(pl) {
     const c = this.corner;
-    if (!pl.line) return { dnf: true, none: true, why: 'No line' };
+    if (!pl.line) return { dnf: true, none: true, why: 'Inget spår' };
     const s0 = c.centre[0];
     const f0 = c.centre[c.centre.length - 1];
     const pts = [...pl.line];
@@ -450,8 +451,8 @@ class RacingLine {
     if (lost || !near(pts[0], s0, 12)) pts.unshift(s0);
     if (!lost) pts.push(f0);
     const r = driveLine(pts, c, this.T);
-    if (!r) return { dnf: true, none: true, why: 'No line' };
-    return { ...r, dnf: lost, why: lost ? 'Got lost!' : '' }; // (it drives that line all the same, for everybody to see)
+    if (!r) return { dnf: true, none: true, why: 'Inget spår' };
+    return { ...r, dnf: lost, why: lost ? 'Körde vilse!' : '' }; // (it drives that line all the same, for everybody to see)
   }
 
   // ------------------------------------------------------------------ flow
@@ -530,7 +531,7 @@ class RacingLine {
       this.players.map((pl) => ({
         id: pl.p.id,
         value: pl.points * 1000 - pl.total,
-        label: `${pl.points} pts${pl.wins ? ` · ${pl.wins} fastest` : ''}${pl.dnf ? ` · ${pl.dnf} DNF` : ''}`,
+        label: `${pl.points} p${pl.wins ? ` · snabbast ${count(pl.wins, 'gång', 'gånger')}` : ''}${pl.dnf ? ` · vilse ${count(pl.dnf, 'gång', 'gånger')}` : ''}`,
       })),
       true,
     );
@@ -616,19 +617,19 @@ class RacingLine {
         .map((pl) => {
           const r = pl.res;
           const fin = over || this.raceT >= r?.time;
-          const v = !r ? '' : r.dnf && (fin || r.none) ? r.why : fin ? `${r.time.toFixed(2)}s${r.off > 0.05 ? ' · gravel!' : ''}` : this.raceT > 0 ? `${Math.round(r.v[Math.round(this.gone(r) * (r.v.length - 1))] * 3.6) * 2} km/h` : '…';
+          const v = !r ? '' : r.dnf && (fin || r.none) ? r.why : fin ? `${num(r.time, 2)} s${r.off > 0.05 ? ' · grus!' : ''}` : this.raceT > 0 ? `${Math.round(r.v[Math.round(this.gone(r) * (r.v.length - 1))] * 3.6) * 2} km/h` : '…';
           return `<span class="mg-score" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${v}${over && r?.score ? ` <em>+${r.score}</em>` : ''}</b></span>`;
         })
-        .join('')}</div>${over ? `<div class="mg-note">Gold stitches: the ideal line (${c.ideal.time.toFixed(2)}s)</div>` : ''}`;
+        .join('')}</div>${over ? `<div class="mg-note">Guldstygnen är idealspåret (${num(c.ideal.time, 2)} s)</div>` : ''}`;
     }
     // Side panels: the track square owns the middle of the screen
     this.ctx.hud.mg(`
       <div class="rl-side rl-left">
-        <div class="mg-big"><small>CORNER ${this.k + 1} OF ${this.corners.length}</small>${esc(c.name)}</div>
+        <div class="mg-big"><small>KURVA ${this.k + 1} AV ${this.corners.length}</small>${esc(c.name)}</div>
         ${mid}
       </div>
       <div class="rl-side rl-right">
-        <div class="rl-head">Standings</div>
+        <div class="rl-head">Ställning</div>
         <div class="mg-scores">${[...this.players]
           .sort((a, b) => b.points - a.points)
           .map((pl) => `<div class="mg-score" style="--c:${pl.p.color}"><span>${esc(pl.p.name)}</span><b>${pl.points}</b></div>`)
@@ -746,14 +747,14 @@ class RacingLine {
         if (Math.random() < dt * 14) sfx.rattle();
         if (!g.gravel && u > 6) {
           g.gravel = true;
-          float(car.position, r.dnf ? 'WHERE TO?!' : 'GRAVEL!', palette.flag.yellow);
-          feel(g.pl.p, r.dnf ? 'Where to?!' : 'Gravel!', 'bad');
+          float(car.position, r.dnf ? 'VART DÅ?!' : 'GRUS!', palette.flag.yellow);
+          feel(g.pl.p, r.dnf ? 'Vart då?!' : 'Grus!', 'bad');
         }
       }
       if (!moving && !g.done) {
         g.done = true;
         if (r.dnf) {
-          float(car.position, 'LOST!', palette.flag.red);
+          float(car.position, 'VILSE!', palette.flag.red);
           sfx.horn();
           car.userData.sad(5);
         } else if (r.place === 0) {
@@ -858,7 +859,7 @@ function buildPlan(S, corner, near, colors) {
     if (near(x, z) > E + 5.9 && Math.abs(x) < 36) K.tyres(x, z, { n: 2, s: 1.15, colors: i % 2 ? ['#312c2e'] : ['#312c2e', C.brand] });
   }
   // the gates, and their names on boards that lie beyond them
-  for (const [i, j, text, bg] of [[0, 1, 'START', '#1f7a45'], [N - 1, N - 2, 'FINISH', C.brand]]) {
+  for (const [i, j, text, bg] of [[0, 1, 'START', '#1f7a45'], [N - 1, N - 2, 'MÅL', C.brand]]) {
     const [a, b, c] = [left[i], right[i], centre[i]];
     p.at(c.x, 0, c.z, -Math.atan2(b.z - a.z, b.x - a.x), () => {
       if (i) K.chequers(-E, E, -0.75, 0.75, { size: 0.75, y: 0.08 });
@@ -965,11 +966,11 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'racing-line',
-  name: 'Racing Line',
+  name: 'Idealspåret',
   ownStart: false,
   howTo:
-    'A corner appears on your phone. Draw a line through it with your finger, from START to FINISH, and your car drives exactly that! Wide and smooth is fast, wobbles are slow, and cutting the corner takes you through the gravel. Miss the finish and you get lost. Fastest scores most. Three corners.',
-  controlsText: 'Draw your line through the corner',
+    'En kurva dyker upp på mobilen. Rita ett spår genom den med fingret, från START till MÅL, så kör bilen precis så! Brett och mjukt är snabbt, darrigt är långsamt, och genar du hamnar du i gruset. Missar du målet kör du vilse. Snabbast får flest poäng. Tre kurvor.',
+  controlsText: 'Rita ditt spår genom kurvan',
   create: (ctx) => new RacingLine(ctx),
   bot,
   tuning: TUNING,

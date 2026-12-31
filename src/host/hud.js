@@ -4,6 +4,7 @@ import { carSvg, icons } from '../shared/carSvg.js';
 import { inkOn, palette } from '../shared/palette.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
+import { listed } from '../shared/svenska.js';
 import { grown } from './scale.js';
 
 export function esc(s) {
@@ -13,17 +14,6 @@ export function esc(s) {
 /** Small side-view car used as a player's avatar. */
 export function avatar(p, width = 64) {
   return `<span class="avatar-car">${carSvg(p.car, { width: grown(width) })}</span>`;
-}
-
-/** "1 coin", "3 coins". */
-export function plural(n, one, many = one + 's') {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
-export function ordinal(n) {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 const wordmark = `<span class="wordmark"><i></i>RALLY<b>PARTY</b></span>`;
@@ -102,11 +92,11 @@ export class Hud {
     const box = document.createElement('div');
     box.className = 'host-tools';
     box.innerHTML = `
-      <button class="host-unlock" hidden title="Browsers keep a page quiet until you click it">${SPEAKER}<span>Click for sound</span></button>
-      <button class="host-tool pause" hidden title="Pause the race (P)" aria-label="Pause">${PAUSE_ICON}</button>
-      <button class="host-tool music" title="Music on/off (N)" aria-label="Music">${NOTE_ICON}</button>
-      <button class="host-tool sound" title="Sound on/off (M)" aria-label="Sound">${SPEAKER}</button>
-      ${onFullscreen ? `<button class="host-tool fullscreen" title="Full screen (F)" aria-label="Full screen">${FULLSCREEN_ICON}</button>` : ''}`;
+      <button class="host-unlock" hidden title="Webbläsaren håller sidan tyst tills någon klickar på den">${SPEAKER}<span>Klicka för ljud</span></button>
+      <button class="host-tool pause" hidden title="Pausa loppet (P)" aria-label="Pausa">${PAUSE_ICON}</button>
+      <button class="host-tool music" title="Musik på/av (N)" aria-label="Musik">${NOTE_ICON}</button>
+      <button class="host-tool sound" title="Ljud på/av (M)" aria-label="Ljud">${SPEAKER}</button>
+      ${onFullscreen ? `<button class="host-tool fullscreen" title="Helskärm (F)" aria-label="Helskärm">${FULLSCREEN_ICON}</button>` : ''}`;
     box.querySelector('.music').onclick = onMusic;
     box.querySelector('.sound').onclick = onSound;
     box.querySelector('.pause').onclick = onPause;
@@ -142,7 +132,7 @@ export class Hud {
       this.root.append(el);
       this.el.practice = el;
     }
-    const html = `<b>PRACTICE</b><span>Nothing counts · ${Math.max(0, Math.ceil(left))} s</span>${skip ? '<small><kbd>Space</kbd> to skip</small>' : ''}`;
+    const html = `<b>ÖVNING</b><span>Inget räknas · ${Math.max(0, Math.ceil(left))} s</span>${skip ? '<small><kbd>Mellanslag</kbd> hoppar över</small>' : ''}`;
     if (html !== el._html) el.innerHTML = el._html = html;
   }
 
@@ -152,12 +142,12 @@ export class Hud {
     if (!btn) return;
     btn.hidden = !can;
     btn.classList.toggle('on', !!paused);
-    btn.title = paused ? 'Carry on (P)' : 'Pause the race (P)';
-    btn.setAttribute('aria-label', paused ? 'Carry on' : 'Pause');
+    btn.title = paused ? 'Fortsätt (P)' : 'Pausa loppet (P)';
+    btn.setAttribute('aria-label', paused ? 'Fortsätt' : 'Pausa');
   }
 
   /** The race is on hold: a card over the frozen picture, with a button to carry on (and one to skip a minigame). */
-  pauseCard(on, { onResume, onSkip = null, hint = 'or press P', title = 'Race paused', text = 'Every car, timer and minigame is frozen, and the phones wait too.' } = {}) {
+  pauseCard(on, { onResume, onSkip = null, hint = 'eller tryck på P', title = 'Loppet är pausat', text = 'Alla bilar, klockor och minispel står stilla, och mobilerna väntar.' } = {}) {
     this.el.pause?.remove();
     this.el.pause = null;
     if (!on) return;
@@ -167,12 +157,12 @@ export class Hud {
       <div class="pause-card">
         <div class="pause-fig">${annaSvg({ pose: 'wave', width: grown(110) })}</div>
         <div class="pause-text">
-          <div class="kicker">Boten Anna called a red flag</div>
+          <div class="kicker">Röd flagg från Boten Anna</div>
           <h2>${esc(title)}</h2>
           <p class="pause-why">${esc(text)}</p>
-          <button class="btn gold big pause-go">Carry on</button>
+          <button class="btn gold big pause-go">Fortsätt</button>
           ${hint ? `<small>${esc(hint)}</small>` : ''}
-          ${onSkip ? '<button class="btn ghost pause-skip">Skip this minigame</button>' : ''}
+          ${onSkip ? '<button class="btn ghost pause-skip">Hoppa över minispelet</button>' : ''}
         </div>
       </div>`;
     el.querySelector('.pause-go').onclick = onResume;
@@ -271,7 +261,7 @@ export class Hud {
     this.el.round.hidden = !round;
     this.el.round.classList.toggle('twist', !!twist);
     this.el.round.innerHTML = round
-      ? `<span>ROUND</span><b>${round}</b><small>/${total}</small>${twist ? '<em title="Final-lap twist: boosts and the last minigame pay double">×2</em>' : ''}`
+      ? `<span>RUNDA</span><b>${round}</b><small>/${total}</small>${twist ? '<em title="Slutspurt: bonusrutorna och det sista minispelet ger dubbelt">×2</em>' : ''}`
       : '';
   }
 
@@ -284,7 +274,7 @@ export class Hud {
   setDemoChip(text, sub) {
     this.el.chip.hidden = false;
     this.el.chip.classList.add('demo-chip');
-    this.el.chip.innerHTML = `<span>Demo · ${esc(sub)}</span><b>${esc(text)}</b>`;
+    this.el.chip.innerHTML = `<span>Provkörning · ${esc(sub)}</span><b>${esc(text)}</b>`;
   }
 
   /** Timing-tower standings on the left edge, sorted by trophies then coins. */
@@ -297,15 +287,15 @@ export class Hud {
     tower.hidden = hidden || !players.length;
     const sorted = [...players].sort((a, b) => b.trophies - a.trophies || b.coins - a.coins);
     tower.innerHTML = `
-      <div class="tower-head">${icons.flag}<span>STANDINGS</span></div>
+      <div class="tower-head">${icons.flag}<span>STÄLLNING</span></div>
       ${sorted
         .map(
           (p, i) => `
         <div class="trow ${p.id === activeId ? 'active' : ''} ${p.connected ? '' : 'offline'}" data-id="${p.id}" style="--c:${p.color}">
           <span class="tpos">${i + 1}</span>
           <span class="tbar"></span>
-          <span class="tname">${esc(p.name)}${p.connected ? '' : ' <small>offline</small>'}</span>
-          ${p.item ? `<span class="titem" title="Holds a team radio card">${icons[p.item] || ''}</span>` : ''}
+          <span class="tname">${esc(p.name)}${p.connected ? '' : ' <small>borta</small>'}</span>
+          ${p.item ? `<span class="titem" title="Har ett teamradiokort">${icons[p.item] || ''}</span>` : ''}
           <span class="tstat trophy">${icons.trophy}${p.trophies}</span>
           <span class="tstat coin">${icons.coin}${p.coins}</span>
         </div>`,
@@ -491,7 +481,7 @@ export class Hud {
     }
     // and the clock ticks down the last five seconds, whichever game it is.
     const clock = mg.querySelector('.mg-timer');
-    const left = clock && /^\s*(?:LAST CALL\s*)?(\d+)\s*$/i.exec(clock.textContent);
+    const left = clock && /^\s*(?:SISTA CHANSEN\s*)?(\d+)\s*$/i.exec(clock.textContent);
     const s = left ? Number(left[1]) : null;
     if (s != null && s <= 5) {
       clock.classList.add('last-call');
@@ -548,16 +538,16 @@ export class Hud {
         <div class="join-box">
           <canvas class="qr"></canvas>
           <div class="join-text">
-            <div class="kicker">Join on your phone</div>
+            <div class="kicker">Gå med på mobilen</div>
             <div class="url">${esc(joinUrl.replace(/^https?:\/\//, '').replace(/\?.*$/, ''))}</div>
-            <div class="code-label">Room code</div>
+            <div class="code-label">Rumskod</div>
             <div class="code">${esc(code)}</div>
           </div>
         </div>
-        ${netMode === 'local' ? '<p class="hint">Local test mode: open the join link in another tab of this browser.</p>' : ''}
+        ${netMode === 'local' ? '<p class="hint">Lokalt testläge: öppna länken i en annan flik i samma webbläsare.</p>' : ''}
         ${
           worlds.length > 1
-            ? `<div class="section-label">World</div>
+            ? `<div class="section-label">Värld</div>
         <div class="world-picker">${worlds
           .map(
             (w) => `<button class="world-chip" data-world="${w.id}" title="${esc(w.blurb)}">
@@ -566,16 +556,16 @@ export class Hud {
           .join('')}</div>`
             : ''
         }
-        <div class="section-label">Drivers <span class="count"></span></div>
+        <div class="section-label">Förare <span class="count"></span></div>
         <div class="lobby-players"></div>
         <div class="lobby-actions">
-          <label class="rounds-label mode-label">Race
+          <label class="rounds-label mode-label">Lopp
             <select class="mode">${modeOptions(modes, mode)}</select>
           </label>
-          <button class="btn gold big start" disabled>Start race</button>
+          <button class="btn gold big start" disabled>Starta loppet</button>
         </div>
         <p class="hint mode-note"></p>
-        <p class="hint">Drive past the ${icons.trophy} trophy with ${TROPHY_COST} coins to buy it. Most trophies after the final round is champion.</p>
+        <p class="hint">Kör förbi pokalen ${icons.trophy} med ${TROPHY_COST} mynt för att köpa den. Flest pokaler efter sista rundan vinner.</p>
       </div>`,
       'lobby-panel',
     );
@@ -602,11 +592,11 @@ export class Hud {
               `<div class="lp ${p.connected ? '' : 'offline'}" style="--c:${p.color}">
                  ${avatar(p, 70)}
                  <span class="lp-name">${esc(p.name)}</span>
-                 <button class="lp-off" data-id="${esc(p.id)}" title="Take ${esc(p.name)} off the grid" aria-label="Take ${esc(p.name)} off the grid">×</button>
+                 <button class="lp-off" data-id="${esc(p.id)}" title="Plocka bort ${esc(p.name)}" aria-label="Plocka bort ${esc(p.name)}">×</button>
                </div>`,
           )
           .join('')
-      : '<div class="empty">Waiting for drivers…</div>';
+      : '<div class="empty">Väntar på förare…</div>';
     panel.querySelector('.count').textContent = players.length ? `${players.length}/6` : '';
     panel.querySelector('.start').disabled = players.filter((p) => p.connected).length < 1;
     // The estimates change with the number of drivers, and so does Anna's pick.
@@ -625,11 +615,11 @@ export class Hud {
     if (loading) panel.querySelector('.start').disabled = true;
   }
 
-  minigameIntro(def, players, hint = 'Tap <b>Ready</b> on your phone · host can press <kbd>Space</kbd> to start now', { practice = false } = {}) {
+  minigameIntro(def, players, hint = 'Tryck på <b>Redo</b> på mobilen · <kbd>Mellanslag</kbd> här startar direkt', { practice = false } = {}) {
     this.showPanel(
       `
       <div class="mg-intro">
-        <div class="kicker">Minigame${practice ? ' · <b class="practice-first">practice lap first</b>' : ''}</div>
+        <div class="kicker">Minispel${practice ? ' · <b class="practice-first">övningsvarv först</b>' : ''}</div>
         <h1>${esc(def.name)}</h1>
         <div class="anna-says">
           <div class="anna-says-fig">${annaSvg({ pose: 'present', width: grown(130), talking: true })}</div>
@@ -651,7 +641,7 @@ export class Hud {
     el.innerHTML = players
       .map(
         (p) =>
-          `<div class="rd ${p.ready ? 'ok' : ''}" style="--c:${p.color}">${avatar(p, 54)}<span>${esc(p.name)}</span><b>${p.ready ? 'READY' : '…'}</b></div>`,
+          `<div class="rd ${p.ready ? 'ok' : ''}" style="--c:${p.color}">${avatar(p, 54)}<span>${esc(p.name)}</span><b>${p.ready ? 'REDO' : '…'}</b></div>`,
       )
       .join('');
   }
@@ -670,7 +660,7 @@ export class Hud {
     const card = this.showPanel(
       `
       <div class="results">
-        <div class="kicker">${esc(name)} · Classification</div>
+        <div class="kicker">${esc(name)} · Resultat</div>
         ${annaSays(quote)}
         ${rows
           .map(
@@ -703,7 +693,7 @@ export class Hud {
     const panel = this.showPanel(
       `
       <div class="results final">
-        <div class="kicker">Final classification</div>
+        <div class="kicker">Slutresultat</div>
         ${annaSays(quote)}
         ${rows
           .map(
@@ -718,8 +708,8 @@ export class Hud {
           .join('')}
         ${report ? reportHighlights(report) : ''}
         <div class="final-actions">
-          ${report ? `<button class="btn ghost big save-report">Save race report</button>` : ''}
-          <button class="btn gold big again">Race again</button>
+          ${report ? `<button class="btn ghost big save-report">Spara lopprapporten</button>` : ''}
+          <button class="btn gold big again">Kör igen</button>
         </div>
       </div>`,
       'results-panel final-panel',
@@ -729,12 +719,12 @@ export class Hud {
     if (save)
       save.onclick = async () => {
         save.disabled = true;
-        save.textContent = 'Drawing…';
+        save.textContent = 'Ritar…';
         const how = await raceReportFile(report).then(saveRaceReport).catch(() => 'failed');
-        save.textContent = { failed: 'Could not save', shared: 'Shared!', downloaded: 'Saved!' }[how] || 'Save race report';
+        save.textContent = { failed: 'Gick inte att spara', shared: 'Delad!', downloaded: 'Sparad!' }[how] || 'Spara lopprapporten';
         setTimeout(() => {
           save.disabled = false;
-          save.textContent = 'Save race report';
+          save.textContent = 'Spara lopprapporten';
         }, 2500);
       };
     this._talkFor(quote);
@@ -801,19 +791,19 @@ export class Hud {
     };
     const note = settled
       ? b.rolledOver
-        ? `Nobody called it · <b>${b.rolledOver}</b> ${icons.coin} roll over`
+        ? `Ingen hade rätt · <b>${b.rolledOver}</b> ${icons.coin} ligger kvar i potten`
         : b.options.some((o) => o.value === b.truth && o.bets.length)
-          ? `Pot <b>${b.pot}</b> ${icons.coin} split by the right calls`
-          : 'Nobody called it'
-      : `Pot <b>${b.pot}</b> ${icons.coin}${b.rollover ? ` · incl. ${b.rollover} rolled over` : ''}${b.locked ? ' · bets closed' : b.waiting.length ? ` · waiting for ${b.waiting.map((w) => esc(w.name)).join(', ')}` : ''}`;
+          ? `<b>${b.pot}</b> ${icons.coin} delas av dem som hade rätt`
+          : 'Ingen hade rätt'
+      : `Pott <b>${b.pot}</b> ${icons.coin}${b.rollover ? ` · varav ${b.rollover} från förra gången` : ''}${b.locked ? ' · inga fler insatser' : b.waiting.length ? ` · väntar på ${esc(listed(b.waiting.map((w) => w.name)))}` : ''}`;
     el.innerHTML = `
-      <div class="pw-head"><span>PIT WALL BETS</span>${settled ? `<b>${esc(b.options.find((o) => o.value === b.truth)?.label || '')}!</b>` : b.locked ? '<b>Locked</b>' : `<b class="pw-left">${Math.ceil(b.left)}</b>`}</div>
+      <div class="pw-head"><span>VADSLAGNING</span>${settled ? `<b>${esc(b.options.find((o) => o.value === b.truth)?.label || '')}!</b>` : b.locked ? '<b>Stängt</b>' : `<b class="pw-left">${Math.ceil(b.left)}</b>`}</div>
       <div class="pw-q">${esc(b.q)}</div>
       <div class="pw-opts">${b.options
         .map(
           (o) => `<div class="pw-opt ${settled ? (o.value === b.truth ? 'win' : 'lose') : ''}">
             <div class="pw-opt-h">${esc(o.label)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}<i>${o.bets.reduce((s, x) => s + x.stake, 0)} ${icons.coin}</i></div>
-            <div class="pw-who">${o.bets.map(chip).join('') || '<span class="none">no bets</span>'}</div>
+            <div class="pw-who">${o.bets.map(chip).join('') || '<span class="none">inga insatser</span>'}</div>
           </div>`,
         )
         .join('')}</div>
@@ -848,7 +838,7 @@ export class Hud {
         <div class="quiz-head">
           <div class="anna-says-fig">${annaSvg({ pose: 'present', width: grown(84), talking: true })}</div>
           <div>
-            <div class="kicker">Anna's quiz · ${esc(q.cat)} · fastest right answer wins ${QUIZ_PRIZE} ${icons.coin}</div>
+            <div class="kicker">Annas frågesport · ${esc(q.cat)} · snabbast rätt vinner ${QUIZ_PRIZE} ${icons.coin}</div>
             <h1>${esc(q.text)}</h1>
           </div>
         </div>
@@ -892,7 +882,7 @@ export class Hud {
     this.showPanel(
       `
       <div class="vote">
-        <div class="kicker">Next minigame · vote on your phone</div>
+        <div class="kicker">Nästa minispel · rösta på mobilen</div>
         <div class="vote-cards">${options
           .map(
             (o, i) => `
@@ -906,9 +896,9 @@ export class Hud {
             <div class="vwho"></div>
           </div>`,
           )
-          .join('<div class="vs">VS</div>')}</div>
+          .join('<div class="vs">eller</div>')}</div>
         <div class="timer"><i style="animation-duration:${seconds}s"></i></div>
-        <p class="hint">A tie? The driver in last place decides.</p>
+        <p class="hint">Blir det lika avgör den som ligger sist.</p>
       </div>`,
       'vote-panel',
     );
@@ -957,8 +947,8 @@ export class Hud {
           <div class="wheel-pin"></div>
         </div>
         <div class="wheel-side">
-          <div class="kicker">Anna's bonus wheel</div>
-          <h1 style="--c:${color}">${esc(name)} spins!</h1>
+          <div class="kicker">Annas bonushjul</div>
+          <h1 style="--c:${color}">${esc(name)} snurrar!</h1>
           ${annaSays(quote, 'point')}
           <div class="wheel-result"></div>
         </div>
@@ -988,7 +978,7 @@ export class Hud {
     this.showPanel(
       `
       <div class="awards-intro">
-        <h1>Anna's awards</h1>
+        <h1>Annas utmärkelser</h1>
         ${annaSays(quote, 'present')}
         <div class="award-grid">${awards
           .map((a) => `<div class="award"><span class="award-ico">${icons.trophy}</span><b>${esc(a.name)}</b><small>${esc(a.text)}</small></div>`)
@@ -1003,17 +993,17 @@ export class Hud {
     this.showPanel(
       `
       <div class="award-card">
-        <div class="kicker">Anna's award</div>
+        <div class="kicker">Annas utmärkelse</div>
         ${annaSays(quote)}
         <h1>${icons.trophy}${esc(award.name)}</h1>
-        <p class="award-text">For the ${esc(award.text)}</p>
+        <p class="award-text">För ${esc(award.text)}</p>
         ${
           winners.length
             ? `<div class="award-winners">${winners
                 .map((p) => `<div class="aw" style="--c:${p.color}">${avatar(p, 96)}<b>${esc(p.name)}</b></div>`)
                 .join('')}</div>
-               <div class="award-value">${value} ${esc(value === 1 ? award.one || award.unit : award.unit)} · +1 ${icons.trophy}${winners.length > 1 ? ' each' : ''}</div>`
-            : '<div class="award-value">Nobody qualified this time</div>'
+               <div class="award-value">${value} ${esc(value === 1 ? award.one || award.unit : award.unit)} · +1 ${icons.trophy}${winners.length > 1 ? ' var' : ''}</div>`
+            : '<div class="award-value">Ingen kvalade in den här gången</div>'
         }
       </div>`,
       'awards-panel',
@@ -1028,13 +1018,13 @@ function modeOptions(modes, mode) {
     .join('');
 }
 
-/** "Grand Prix: 10 rounds, about 25 minutes. ★ Anna's pick for 4 drivers." */
+/** "Grand Prix: 15 rundor, ungefär 35 minuter. ★ Annas val för 4 förare." */
 function modeNote(modes, mode, drivers) {
   const m = modes.find((x) => x.id === mode);
   const pick = modes.find((x) => x.pick);
   if (!m) return '';
-  const who = drivers ? ` for ${drivers} driver${drivers === 1 ? '' : 's'}` : '';
-  return `${m.name}: ${m.blurb}, about ${m.minutes} minutes. ★ ${pick?.id === m.id ? `Anna's pick${who}` : `Anna recommends ${pick?.name}${who}`}.`;
+  const who = drivers ? ` för ${drivers} förare` : '';
+  return `${m.name}: ${m.blurb}, ungefär ${m.minutes} minuter. ★ ${pick?.id === m.id ? `Annas val${who}` : `Anna rekommenderar ${pick?.name}${who}`}.`;
 }
 
 function reportHighlights(report) {
@@ -1044,7 +1034,7 @@ function reportHighlights(report) {
       .map((h) => `<div class="rb" style="--c:${h.color}"><small>${esc(h.title)}</small><span>${esc(h.text)}</span></div>`)
       .join('')}
     ${report.awards
-      .map((a) => `<div class="rb award-bit"><small>Anna's award · ${esc(a.name)}</small><span>${a.winners.length ? esc(a.winners.join(' & ')) : 'Nobody'}</span></div>`)
+      .map((a) => `<div class="rb award-bit"><small>Annas utmärkelse · ${esc(a.name)}</small><span>${a.winners.length ? esc(listed(a.winners)) : 'Ingen'}</span></div>`)
       .join('')}
   </div>`;
 }

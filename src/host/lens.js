@@ -1,6 +1,7 @@
 // A lens for scenes that want one (scene.userData.post.dof): what lies nearer or further than
 // the thing in focus goes soft, as in a close-up photograph of something small. The scene says
-// how far away the focus is in scene.userData.focus (metres from the camera).
+// how far away the focus is in scene.userData.focus (metres from the camera), and can ask for a
+// gentler lens for a while in scene.userData.soft (1: as set, less: less soft).
 //
 //   dof: { near: [dead, gain], far: [dead, gain], size }
 //
@@ -105,7 +106,7 @@ export class LensPass extends Pass {
     u.uPixel.value.set(1 / width, 1 / height);
     u.uClip.value.set(this.camera.near, this.camera.far);
     u.uFocus.value = this.scene.userData.focus || 20;
-    u.uMax.value = Math.max(1.5, this.size * height);
+    u.uMax.value = Math.max(1.5, this.size * (this.scene.userData.soft ?? 1) * height);
     u.tSoft.value = null;
     renderer.setRenderTarget(this.half);
     this.blur.render(renderer);

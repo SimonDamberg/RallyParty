@@ -7,6 +7,7 @@ import { esc } from '../hud.js';
 import { BRASS, CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
 import { rng } from '../world/nye/util.js';
 import { LUGGAGE, fits, paintPiece, pieceLine, squares } from '../../shared/luggage.js';
+import { count } from '../../shared/svenska.js';
 
 /**
  * Pack the Boot: a row of garages on the first morning of the holidays. Grandma throws your things
@@ -304,7 +305,7 @@ function buildStreet(S, { lanes, gap, colors, wide }) {
   const X = (total * gap) / 2;
   const [z0, z1] = [FRONT - AWAY - 3, 9.4];
   S.table(-1.5, 130);
-  S.base([-X - 5, X + 5, z0, z1], { low: -1.5, felt: '#9cb06a', frame: 0.8, top: 0.24, plate: 'THE FIRST DAY OF THE HOLIDAYS' });
+  S.base([-X - 5, X + 5, z0, z1], { low: -1.5, felt: '#9cb06a', frame: 0.8, top: 0.24, plate: 'FÖRSTA SEMESTERDAGEN' });
   for (let k = 0; k < total; k++) {
     const j = k - more;
     const own = j >= 0 && j < n;
@@ -840,7 +841,7 @@ class PackTheBoot {
       r.gain = this.time;
       ctx.sfx.boing();
       r.bounced = 0.17;
-      this.pops?.pop(['ONE MORE THING!', 'AND THIS!', 'AND TAKE THE DUCK!'][r.late - 1], { x: r.x, y: WIN.y + 0.95, z: FRONT + 1.6 }, '#fffaf0', 1.2);
+      this.pops?.pop(['EN SAK TILL!', 'OCH DEN HÄR!', 'OCH TA ANKAN!'][r.late - 1], { x: r.x, y: WIN.y + 0.95, z: FRONT + 1.6 }, '#fffaf0', 1.2);
       if (r.list) r.list.push({ ...this.thing(r, id, 0.3), via: true });
       return this.sendView(r);
     }
@@ -860,12 +861,12 @@ class PackTheBoot {
       const place = this.racers.filter((o) => o.done).length;
       if (place === 1) {
         this.lastCall = this.time + this.tune.last;
-        this.say(`${esc(r.p.name)} is off!`);
-      } else this.say(`${esc(r.p.name)} is off, too!`);
+        this.say(`${esc(r.p.name)} är iväg!`);
+      } else this.say(`${esc(r.p.name)} är också iväg!`);
       ctx.sfx.horn();
     } else r.items = [...this.boots[r.k].ids];
     for (const o of this.racers) this.sendView(o);
-    ctx.feel(r.p, r.done ? 'You’re off!' : `Boot ${r.k} shut!`, 'great');
+    ctx.feel(r.p, r.done ? 'Du är iväg!' : `Bagage ${r.k} klart!`, 'great');
   }
   say(text) {
     this.news = text;
@@ -906,15 +907,15 @@ class PackTheBoot {
     const k = Math.min(2, r.k);
     const b = this.boots[k];
     const open = this.phase !== 'wait';
-    let text = `Boot ${k + 1} of 3`;
-    if (!open) text = 'Grandma is still packing…';
-    else if (r.done) text = r === this.racers.filter((o) => o.done).sort((a, c) => a.done - c.done)[0] ? 'First off! Send us a postcard' : 'You’re off!';
-    else if (this.phase === 'end') text = 'They have left without you';
-    else if (r.late) text = `${['One more thing', 'And this', 'Oh, and'][r.late - 1]}: ${LUGGAGE[r.items.at(-1)].name}!`;
-    else if (r.hint) text = `Psst… look where ${LUGGAGE[r.hint[0]].name} fits`;
-    else if (this.lastCall) text = `Hurry up! Boot ${k + 1} of 3`;
+    let text = `Bagage ${k + 1} av 3`;
+    if (!open) text = 'Mormor packar fortfarande…';
+    else if (r.done) text = r === this.racers.filter((o) => o.done).sort((a, c) => a.done - c.done)[0] ? 'Först iväg! Skicka ett vykort' : 'Du är iväg!';
+    else if (this.phase === 'end') text = 'De åkte utan dig';
+    else if (r.late) text = `${['En sak till', 'Och så', 'Just det'][r.late - 1]}: ${LUGGAGE[r.items.at(-1)].name}!`;
+    else if (r.hint) text = `Psst… titta var ${LUGGAGE[r.hint[0]].name} får plats`;
+    else if (this.lastCall) text = `Skynda dig! Bagage ${k + 1} av 3`;
     return {
-      screen: 'mg', controls: 'pack', name: 'Pack the Boot', text, rev: k, k, w: b.w, h: b.h,
+      screen: 'mg', controls: 'pack', name: 'Packa bagaget', text, rev: k, k, w: b.w, h: b.h,
       items: r.done ? [] : open ? r.items : [], put: [...r.put].map(([id, at]) => [id, ...at]), hint: r.hint, shut: !!r.done, jolt: r.jolt, over: this.phase === 'end' && !r.done,
     };
   }
@@ -1060,7 +1061,7 @@ class PackTheBoot {
       const a = Math.random() * TAU;
       o.fly = { v: new THREE.Vector3(Math.sin(a) * 3.2, 7 + Math.random() * 5.5, 1.2 + Math.random() * 2.2), q0: o.q.clone(), axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, 1).normalize(), a: 0, w: (Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 7) };
     }
-    this.pops.pop(pick(['BOING!', 'OH NO!', 'POP!']), { x: r.x, y: 4.6, z: TAIL + 1.5 }, '#ffe08a', 1.3);
+    this.pops.pop(pick(['BOING!', 'ÅH NEJ!', 'POFF!']), { x: r.x, y: 4.6, z: TAIL + 1.5 }, '#ffe08a', 1.3);
     for (let k = 0; k < 8; k++) this.puffs.emit({ pos: { x: r.x, y: 2, z: TAIL + 0.3 }, vel: { x: 0, y: 2, z: 2 }, spread: 3, color: '#f4ecdc', size: 0.7, grow: 2, life: 0.7 });
   }
 
@@ -1080,7 +1081,7 @@ class PackTheBoot {
     } else if (r.act === 'slam' && r.actT > 0.62) {
       r.act = r.show === 2 ? 'wait' : 'leave';
       r.actT = 0;
-      if (r.show === 2) this.pops.pop('WAIT FOR ME!', { x: r.x, y: WIN.y + 0.95, z: FRONT + 1.6 }, '#fffaf0', 1.3);
+      if (r.show === 2) this.pops.pop('VÄNTA PÅ MIG!', { x: r.x, y: WIN.y + 0.95, z: FRONT + 1.6 }, '#fffaf0', 1.3);
     } else if (r.act === 'leave') {
       const u = Math.min(1, r.actT / 0.55);
       r.z = -AWAY * u * u;
@@ -1207,7 +1208,7 @@ class PackTheBoot {
     for (const o of this.racers) if (o !== r) o.sagV -= 0.7 / (1 + Math.abs(o.i - r.i));
     const { W } = sizeOf(r.show);
     for (let k = 0; k < 14; k++) this.puffs.emit({ pos: { x: r.x + (k / 13 - 0.5) * W, y: 0.95, z: TAIL + 0.2 }, vel: { x: (k / 13 - 0.5) * 3, y: 0.7, z: 1.6 }, spread: 1.1, color: '#f0e6d4', size: 0.42, grow: 2, life: 0.55 });
-    this.pops.pop(pick(['SLAM!', 'THUNK!', 'BAM!']), { x: r.x, y: 1.9, z: TAIL + 1.6 }, '#fffaf0', 1.35);
+    this.pops.pop(pick(['SMÄLL!', 'DUNK!', 'PANG!']), { x: r.x, y: 1.9, z: TAIL + 1.6 }, '#fffaf0', 1.35);
   }
 
   moveGrandma(r, dt, t) {
@@ -1267,12 +1268,12 @@ class PackTheBoot {
   board() {
     const chips = chipsHud(this.ctx.players, (p) => {
       const r = this.racers.find((x) => x.p === p);
-      return r.done ? 'off!' : '●'.repeat(r.k) + `<s>${'●'.repeat(3 - r.k)}</s>`;
+      return r.done ? 'iväg!' : '●'.repeat(r.k) + `<s>${'●'.repeat(3 - r.k)}</s>`;
     }, (p) => {
       const r = this.racers.find((x) => x.p === p);
       return !r.done && r.k === 2 && r.put.size >= r.items.length - 1 && this.phase === 'pack' ? 'hot' : '';
     });
-    if (this.phase === 'end') return `${chips}<div class="mg-big">${esc(this.winner.p.name)} ${this.winner.done ? 'is on holiday!' : 'packed the most!'}</div>`;
+    if (this.phase === 'end') return `${chips}<div class="mg-big">${esc(this.winner.p.name)} ${this.winner.done ? 'har semester!' : 'packade mest!'}</div>`;
     const clock = this.phase === 'pack' && (this.lastCall || this.left < 10) ? `<div class="mg-timer last-call">${Math.max(0, Math.ceil(this.left))}</div>` : '';
     const news = this.news && this.time - this.newsAt < 2 ? `<div class="mg-news">${this.news}</div>` : '';
     return `${clock}${chips}${news}`;
@@ -1292,7 +1293,7 @@ class PackTheBoot {
         const results = rankBy(
           this.racers.map((r) => {
             const togo = this.boots.slice(r.k).reduce((s, b) => s + b.ids.length, 0) + r.late - r.put.size;
-            return { id: r.p.id, value: r.done ? 1000 - r.done : r.k + this.share(r), label: r.done ? `off after ${Math.round(r.done)} s` : `${togo} thing${togo === 1 ? '' : 's'} left over` };
+            return { id: r.p.id, value: r.done ? 1000 - r.done : r.k + this.share(r), label: r.done ? `iväg efter ${Math.round(r.done)} s` : `${count(togo, 'sak', 'saker')} kvar` };
           }),
           true,
         );
@@ -1395,9 +1396,9 @@ function bot(game, p, skill, rand) {
 export default {
   id: 'pack-the-boot',
   ownEnd: true, // (says itself how it ended)
-  name: 'Pack the Boot',
-  howTo: 'Grandma has packed for you, and she throws it all out of the window. Cram everything into the boot on your phone, then swipe down to slam the lid. The first to shut three boots is on holiday.',
-  controlsText: 'Drag things into the boot, swipe the lid shut',
+  name: 'Packa bagaget',
+  howTo: 'Mormor har packat åt dig, och hon kastar ut allt genom fönstret. Tryck in alltihop i bagaget på mobilen och svep sedan nedåt för att smälla igen luckan. Den som först har stängt luckan tre gånger får åka på semester.',
+  controlsText: 'Dra in sakerna i bagaget, svep igen luckan',
   practice: 22,
   create: (ctx) => new PackTheBoot(ctx),
   bot,

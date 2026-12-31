@@ -23,7 +23,7 @@ import { company } from './company.js';
 import { distance, isPitEntry } from './route.js';
 import { music } from './music.js';
 import { WORLDS, loadWorld } from './world/worlds/index.js';
-import { Hud, esc, ordinal, plural } from './hud.js';
+import { Hud, esc } from './hud.js';
 import { sfx, initAudio, toggleMute, keepAudioAlive, audioState, isMuted } from './sfx.js';
 import { MINIGAMES } from './minigames/index.js';
 import { makeConfetti } from './minigames/common.js';
@@ -31,6 +31,7 @@ import { hostRoom, randomRoomCode, netMode, keepNet } from '../net/transport.js'
 import { WAYS, palette } from '../shared/palette.js';
 import { icons } from '../shared/carSvg.js';
 import { device, tab } from '../shared/store.js';
+import { whose, nth, count, listed } from '../shared/svenska.js';
 import {
   CAR_COLORS,
   MAX_PLAYERS,
@@ -187,12 +188,12 @@ export class HostGame {
   toggleSound() {
     initAudio();
     const off = toggleMute();
-    this.hud.toast(off ? 'Sound off' : 'Sound on', 1200);
+    this.hud.toast(off ? 'Ljudet av' : 'Ljudet på', 1200);
   }
 
   toggleMusic() {
     initAudio();
-    this.hud.toast(music.toggle() ? 'Music on' : 'Music off', 1200);
+    this.hud.toast(music.toggle() ? 'Musiken på' : 'Musiken av', 1200);
   }
 
   // =========================================================================
@@ -245,7 +246,7 @@ export class HostGame {
             this.abandon();
           }
         : null,
-      hint: DEMO ? '' : 'or press P',
+      hint: DEMO ? '' : undefined,
       ...why,
     });
     for (const p of this.drivers()) if (p.connected && !p.bot) p.ch.send({ t: 'pause', on });
@@ -316,9 +317,9 @@ export class HostGame {
   /** No answer from the pairing server, which hands the phones their way here: say so, and keep trying. */
   noRoomYet(tries, why) {
     this.hud.showPanel(
-      `<h2>${why === 'browser-incompatible' ? 'This browser can’t host a race' : 'Opening a room…'}</h2>
-      <p>${why === 'browser-incompatible' ? 'Please use Chrome, Edge, Safari or Firefox.' : 'The pairing server doesn’t answer yet. Is this computer on the internet?'}</p>
-      <p class="hint">Trying again by itself · attempt ${tries + 1}</p>`,
+      `<h2>${why === 'browser-incompatible' ? 'Webbläsaren kan inte visa loppet' : 'Öppnar ett rum…'}</h2>
+      <p>${why === 'browser-incompatible' ? 'Använd Chrome, Edge, Safari eller Firefox.' : 'Servern som kopplar ihop mobilerna svarar inte än. Har datorn internet?'}</p>
+      <p class="hint">Provar igen av sig själv · försök ${tries + 1}</p>`,
       'room-panel',
     );
   }
@@ -410,10 +411,13 @@ export class HostGame {
   }
 
   handleJoin(ch, msg) {
+    if (this.drivers().some((x) => x.ch === ch)) return; // (this phone has its seat)
     const asked = String(msg.name || '').trim().slice(0, 12);
     let p = msg.pid && this.players.find((x) => x.id === msg.pid);
     // A different person on the same device (shared storage) must not take over a live player.
     if (p && p.connected && p.asked !== asked) p = null;
+    // The line broke before this phone heard that it is in: still the same driver.
+    if (!p && msg.key) p = this.players.find((x) => x.key === msg.key) || null;
     // A phone that lost its player id mid-race (a new tab, or the big screen came back in a new
     // room) gets its car back by name, if that driver is away.
     if (!p && this.phase !== 'lobby' && asked)
@@ -423,6 +427,7 @@ export class HostGame {
       const old = p.ch;
       clearTimeout(p.dropTimer);
       p.ch = ch;
+      p.key = msg.key;
       p.connected = true;
       p.noShow = false;
       p.played = sanitizePlayed([...(p.played || []), ...(msg.played || [])]);
@@ -437,7 +442,7 @@ export class HostGame {
       if (this.phase === 'lobby') this.refreshLobby();
       else this.refreshPlayers();
       if (this.phase === 'resume') this.updateResume();
-      this.hud.toast(`${esc(p.name)} is back!`);
+      this.hud.toast(`${esc(p.name)} är tillbaka!`);
       return;
     }
     if (this.phase !== 'lobby') return this.joinLate(ch, msg, asked);
@@ -448,7 +453,7 @@ export class HostGame {
     const gone = same || (this.players.length >= MAX_PLAYERS && away[0]);
     if (gone) this.dropFromLobby(gone);
     if (this.players.length >= MAX_PLAYERS) {
-      ch.send({ t: 'reject', reason: `The room is full (${MAX_PLAYERS} players max).` });
+      ch.send({ t: 'reject', reason: `Rummet är fullt (högst ${MAX_PLAYERS} förare).` });
       return setTimeout(() => ch.close(), 500);
     }
     p = this.newDriver(ch, { ...msg, car: msg.car || same?.car }, asked);
@@ -490,13 +495,14 @@ export class HostGame {
   newDriver(ch, msg, asked) {
     // Two drivers called Ada? The second one races as "Ada 2".
     const others = this.drivers();
-    const name = this.uniqueName(asked || `Player ${others.length + 1}`);
+    const name = this.uniqueName(asked || `Förare ${others.length + 1}`);
     const used = others.map((x) => x.car.primary);
     const free = CAR_COLORS.filter((c) => !used.includes(c.hex));
     // The phone brings the car its driver built last time, if that paint is still free.
     const car = sanitizeCar(msg.car, defaultCar(free[0].hex, others.length), used);
     return {
       id: 'p' + Math.random().toString(36).slice(2, 10),
+      key: msg.key,
       name,
       asked,
       car,
@@ -543,7 +549,7 @@ export class HostGame {
       reskill();
       this.arrangeOnNode(this.board.startNode, true);
       this.refreshLobby();
-      if (entrance && k === missing - 1) setTimeout(() => this.phase === 'lobby' && this.say('demoBots', { count: want }, { pinned: true, pose: 'present' }), 500);
+      if (entrance && k === missing - 1) setTimeout(() => this.phase === 'lobby' && this.say('demoBots', { bots: count(want, 'bot', 'botar') }, { pinned: true, pose: 'present' }), 500);
     };
     for (let k = 0; k < missing; k++) entrance ? setTimeout(() => add(k), 450 + k * 380) : add(k);
     reskill();
@@ -601,7 +607,7 @@ export class HostGame {
       p.dropTimer = setTimeout(() => this.dropFromLobby(p), LOBBY_GRACE_MS);
     } else {
       this.refreshPlayers();
-      this.hud.toast(`${esc(p.name)} disconnected — they can rejoin with code ${this.code}`, 4000);
+      this.hud.toast(`${esc(p.name)} tappade kontakten, men kan gå med igen med koden ${this.code}`, 4000);
     }
   }
 
@@ -610,7 +616,7 @@ export class HostGame {
     const p = this.players.find((x) => x.id === id && !x.bot);
     if (!p || this.phase !== 'lobby') return;
     const { ch } = p;
-    ch.send({ t: 'reject', reason: 'The big screen took you off the grid. You can join again.' });
+    ch.send({ t: 'reject', reason: 'Storskärmen plockade bort dig från startplattan. Du kan gå med igen.' });
     setTimeout(() => ch.close(), 500);
     p.connected = false;
     this.dropFromLobby(p);
@@ -709,9 +715,9 @@ export class HostGame {
         const slow = p.connected && waited > PATIENCE && !this.demo && !p.bot;
         if (slow && !this.skipWait) {
           this.skipWait = playOn;
-          this.feel(p, 'Your turn!', 'great');
+          this.feel(p, 'Din tur!', 'great');
         }
-        tell(!p.connected ? this.awayHint(p) : slow ? `Press Space to play on for ${p.name}` : '');
+        tell(!p.connected ? this.awayHint(p) : slow ? `Mellanslag spelar vidare åt ${p.name}` : '');
       }, 250);
       const cancel = () => {
         clearInterval(timer);
@@ -740,7 +746,7 @@ export class HostGame {
   }
 
   awayHint(p) {
-    return p.noShow || p.awayTurns > 1 ? `${p.name} is away: the race plays on` : `Pick up your phone, ${p.name}!`;
+    return p.noShow || p.awayTurns > 1 ? `${p.name} är borta: loppet går vidare` : `Ta fram mobilen, ${p.name}!`;
   }
 
   // =========================================================================
@@ -749,12 +755,14 @@ export class HostGame {
   /** Stand Anna by the start straight, facing the camera of the given shot. */
   placeAnna(spot = 'lobby') {
     const { board, anna } = this;
+    const own = spot === 'lobby' && board.world.lobby?.anna; // (a world with a lobby of its own)
     const n = board.nodes[0];
     const out = board._startOutward();
     const { at, cam } = ANNA_SPOTS[spot] || ANNA_SPOTS.lobby;
     const spotAt = (a, o) => n.pos.clone().addScaledVector(n.dir, a).addScaledVector(out, o).setY(0);
-    anna.position.copy(spotAt(...at));
-    const face = spotAt(...cam).sub(anna.position);
+    const place = ([x, z]) => new THREE.Vector3(x, 0, z);
+    anna.position.copy(own ? place(own.at) : spotAt(...at));
+    const face = (own ? place(own.face) : spotAt(...cam)).sub(anna.position);
     anna.rotation.set(0, Math.atan2(face.x, face.z), 0);
     anna.userData.look(null);
     anna.visible = true;
@@ -855,7 +863,7 @@ export class HostGame {
     const modes = this.modeList();
     this.hud.updateLobby(this.players, { modes, mode: this.settings.mode, rounds: this.settings.rounds }, this.settings.world, this.loadingWorld);
     const bots = this.players.filter((p) => p.bot).length;
-    if (this.demo) this.hud.setDemoChip(`You vs ${bots} bot${bots === 1 ? '' : 's'}`, BOT_LEVELS[this.demo.level].name);
+    if (this.demo) this.hud.setDemoChip(`Du mot ${count(bots, 'bot', 'botar')}`, BOT_LEVELS[this.demo.level].name);
     for (const p of this.players) {
       this.sendView(p, {
         screen: 'lobby',
@@ -911,7 +919,7 @@ export class HostGame {
         device.set('rallyparty-map', id);
         return location.reload(); // (same room, and in the world that was picked)
       }
-      this.hud.toast(`Couldn't load that world`, 2500);
+      this.hud.toast('Det gick inte att ladda världen', 2500);
     } finally {
       this.loadingWorld = null;
       this.settings.world = this.board.world.info.id;
@@ -986,6 +994,7 @@ export class HostGame {
       this.makeMesh(p);
     }
     this.late = [];
+    this.phase = 'lobby';
     this.tidyNames();
     this.arrangeOnNode(this.board.startNode, true);
     this.board.scene.add(this.anna);
@@ -1033,8 +1042,8 @@ export class HostGame {
     } catch (e) {
       console.error(e);
       this.hud.showPanel(
-        `<h2>Oops, something broke</h2><p>The race is saved: carry on, and it picks up where it was.</p>
-        <button class="btn gold big" onclick="location.reload()">Carry on</button><pre>${esc(e.stack || e)}</pre>`,
+        `<h2>Hoppsan, något gick sönder</h2><p>Loppet är sparat: fortsätt, så tar det vid där det var.</p>
+        <button class="btn gold big" onclick="location.reload()">Fortsätt</button><pre>${esc(e.stack || e)}</pre>`,
         'broke-panel',
       );
     }
@@ -1059,12 +1068,11 @@ export class HostGame {
         p.node = board.startNode;
       }
       this.resetStats();
-      this.arrangeOnNode(board.startNode, true);
     }
     this.refreshPlayers(null);
     // the world can follow the game (Uppsala NYE's clock counts down to midnight)
     board.world.onRound?.(resume ? Math.min(resume.round, rounds) : 0, rounds);
-    this.sendAll(() => (resume ? { screen: 'wait', title: 'Back on track!', text: 'Eyes on the big screen.' } : { screen: 'wait', title: 'Lights out!', text: 'Eyes on the big screen.' }));
+    this.sendAll(() => (resume ? { screen: 'wait', title: 'Då kör vi igen!', text: 'Titta på storskärmen.' } : { screen: 'wait', title: 'Dags för start!', text: 'Titta på storskärmen.' }));
     music.mood('board');
 
     // Minigame rush: skip the board and play minigames back to back.
@@ -1084,17 +1092,19 @@ export class HostGame {
     if (resume) return this.raceRounds(resume);
 
     // Up over the whole map, then down behind the grid
-    this.placeAnna('lights');
+    const lap = this.formationLap(4.3);
     board.orbit = 0;
     board.overview(1.9);
-    hud.banner(this.mode.name, `${this.players.length} driver${this.players.length > 1 ? 's' : ''} · ${this.settings.rounds} rounds`);
+    hud.banner(this.mode.name, `${this.players.length} förare · ${count(this.settings.rounds, 'runda', 'rundor')}`);
     sfx.fanfare();
-    await engine.wait(2.7);
+    await engine.wait(1.4);
+    this.placeAnna('lights');
+    await engine.wait(1.3);
     board.lightsView(1.8);
     sfx.whoosh();
-    await engine.wait(1.3);
+    await Promise.all([lap, engine.wait(1.3)]);
     hud.hideBanner();
-    const welcome = this.say('start', { rounds: this.settings.rounds }, { pinned: true, pose: 'present' });
+    const welcome = this.say('start', { rounds: count(this.settings.rounds, 'runda', 'rundor') }, { pinned: true, pose: 'present' });
     await engine.wait(Math.max(1.4, welcome - 0.9));
     // Formation: five red lights, then lights out and away we go
     this.say('lights', {}, { pinned: true, pose: 'point', ms: 4200 });
@@ -1108,7 +1118,7 @@ export class HostGame {
     sfx.go();
     sfx.crowdCheer();
     board.cheering = true;
-    hud.banner('Lights out!', 'And away we go');
+    hud.banner('Lamporna släcks!', 'Och starten går');
     this.say('lightsOut', {}, { pinned: true, pose: 'cheer', ms: 1700 });
     for (const p of this.players) p.mesh.userData.cheer(1.2);
     await engine.wait(1.6);
@@ -1118,7 +1128,7 @@ export class HostGame {
 
     // Turn order
     this.order = shuffle(this.players);
-    hud.banner('Starting order', this.order.map((p, i) => `P${i + 1} ${p.name}`).join('   '));
+    hud.banner('Startordning', this.order.map((p, i) => `P${i + 1} ${p.name}`).join('   '));
     this.say('order', { first: this.order[0].name }, { pose: 'present' });
     await engine.wait(2.5);
     this.placeAnna('race');
@@ -1127,7 +1137,7 @@ export class HostGame {
     const firstTrophy = shuffle(board.trophyCandidates.filter((n) => n !== 4))[0];
     board.placeTrophy(firstTrophy);
     board.trophyView(firstTrophy);
-    hud.banner('Chase the trophy!', `Drive past it with ${TROPHY_COST} coins to buy it`);
+    hud.banner('Jaga pokalen!', `Kör förbi den med ${TROPHY_COST} mynt för att köpa den`);
     this.say('trophy', { cost: TROPHY_COST }, { pose: 'point' });
     sfx.whoosh();
     // it drops onto its space as the camera arrives
@@ -1169,7 +1179,7 @@ export class HostGame {
         if (last && rounds > 1 && board.world.midnight) await strikeMidnight(this).catch((e) => console.error('Midnight broke off', e));
         // (after a minigame the curtain has said which round this is: see playMinigame)
         const signed = this.signed === this.round;
-        if (!signed) hud.banner(last ? 'Final lap!' : `Round ${this.round}`, last ? 'Make it count!' : `of ${rounds}`);
+        if (!signed) hud.banner(last ? 'Sista rundan!' : `Runda ${this.round}`, last ? 'Nu gäller det!' : `av ${rounds}`);
         if (last) this.say('finalLap', {}, { pose: 'cheer' });
         else if (this.round === 1 || Math.random() < 0.5) this.say('round', { round: this.round, total: rounds }, { pose: 'wave' });
         sfx.go();
@@ -1199,7 +1209,7 @@ export class HostGame {
     board.overview();
     const next = resume.round <= rounds && !this.mode.rush ? this.order[Math.max(0, resume.turn)] : null;
     hud.setRound(Math.min(resume.round, rounds), rounds, this.twistOn);
-    hud.banner('Back on track!', resume.round > rounds ? 'Only the podium is left' : `Round ${resume.round} of ${rounds}`);
+    hud.banner('Då kör vi igen!', resume.round > rounds ? 'Bara prisutdelningen är kvar' : `Runda ${resume.round} av ${rounds}`);
     if (next) this.say('resumed', { name: next.name }, { pose: 'present' });
     else this.say('resumedMinigame', {}, { pose: 'present' });
     sfx.go();
@@ -1228,16 +1238,16 @@ export class HostGame {
     p.noShow = false;
     this.refreshPlayers(p.id);
     // Everyone else bets on the roll from the pit wall (C2) before the driver may roll.
-    const guess = this.openPrediction(p, `Will ${p.name} roll high or low?`, [
-      { value: 'high', label: 'High', sub: '6 to 10' },
-      { value: 'low', label: 'Low', sub: '1 to 5' },
+    const guess = this.openPrediction(p, `Slår ${p.name} högt eller lågt?`, [
+      { value: 'high', label: 'Högt', sub: '6–10' },
+      { value: 'low', label: 'Lågt', sub: '1–5' },
     ]);
     if (!guess) this.sendSpectators();
 
     this.film(p, 'roll');
-    const howTo = p.bot ? 'Bot driver' : this.demo ? 'Tap ROLL on your controller' : 'Roll the dice from your phone';
+    const howTo = p.bot ? 'En bot kör' : this.demo ? 'Tryck på SLÅ på kontrollen' : 'Slå tärningen på mobilen';
     const rollHint = () => (p.connected ? howTo : this.awayHint(p));
-    hud.banner(`${p.name}'s turn`, !guess ? rollHint() : p.connected ? 'Place your bets on the pit wall!' : `${this.awayHint(p)} · Place your bets, everyone`);
+    hud.banner(`${whose(p.name)} tur`, !guess ? rollHint() : p.connected ? 'Alla andra: satsa era mynt!' : `${this.awayHint(p)} · Satsa era mynt så länge`);
     if (Math.random() < 0.45) this.say('roll', { name: p.name }, { pose: 'point' });
 
     dice.start(10);
@@ -1248,7 +1258,7 @@ export class HostGame {
     const offDice = (this._offDice = engine.onUpdate(head));
     head();
     if (guess) {
-      this.sendView(p, { screen: 'wait', title: 'Your turn!', text: 'The pit wall is betting on your roll. Get ready…', color: p.color, timer: this.betLeft(guess) });
+      this.sendView(p, { screen: 'wait', title: 'Din tur!', text: 'De andra slår vad om vad du slår. Gör dig redo…', color: p.color, timer: this.betLeft(guess) });
       await this.betWindow(guess);
       hud.bannerSub(rollHint());
     }
@@ -1268,14 +1278,14 @@ export class HostGame {
       await this.useItem(p);
       this.film(p, 'roll');
       dice.mesh.visible = true;
-      hud.banner(`${p.name}'s turn`, rollHint());
+      hud.banner(`${whose(p.name)} tur`, rollHint());
       res = await this.ask(p, { screen: 'roll', item: null }, { kinds: ['roll'], timeout: 40, said: howTo });
     }
     const n = dice.stop();
     sfx.dice();
     p.mesh.userData.cheer(0.6);
     await engine.tween(0.25, (k) => dice.mesh.scale.setScalar(1 + Math.sin(k * Math.PI) * 0.5));
-    hud.banner(`${p.name} rolled ${n}!`);
+    hud.banner(`${p.name} slog ${n}!`);
     if (n >= 8) {
       this.say('rolledHigh', { n, name: p.name }, { pose: 'cheer' });
       this.botsReact('good', p, 0.25);
@@ -1284,13 +1294,13 @@ export class HostGame {
       this.botsReact('bad', p, 0.3);
     }
     this.resolvePrediction(n >= 6 ? 'high' : 'low');
-    this.sendView(p, { screen: 'wait', title: `You rolled ${n}!`, text: 'Driving…', color: p.color });
+    this.sendView(p, { screen: 'wait', title: `Du slog ${n}!`, text: 'Kör…', color: p.color });
     await engine.wait(0.8);
     let total = n;
     if (p.turbo) {
       // Turbo: an extra die (from the card, or the final-lap wheel).
       p.turbo = false;
-      hud.banner('Turbo!', 'Rolling the extra die…');
+      hud.banner('Turbo!', 'Slår den extra tärningen…');
       sfx.rev();
       dice.start(10);
       await engine.wait(0.8);
@@ -1298,7 +1308,7 @@ export class HostGame {
       sfx.dice();
       total += n2;
       dice.draw(total);
-      hud.banner(`Turbo! +${n2}`, `${p.name} drives ${total} spaces`);
+      hud.banner(`Turbo! +${n2}`, `${p.name} kör ${count(total, 'ruta', 'rutor')}`);
       await engine.wait(1);
     }
     const slip = this.slipstreamFor(p);
@@ -1308,7 +1318,7 @@ export class HostGame {
       dice.draw(total);
     }
     hud.hideBanner();
-    if (total !== n) this.sendView(p, { screen: 'wait', title: `${total} to go!`, text: 'Driving…', color: p.color });
+    if (total !== n) this.sendView(p, { screen: 'wait', title: `${total} kvar!`, text: 'Kör…', color: p.color });
 
     await this.movePlayer(p, total);
     offDice();
@@ -1354,14 +1364,14 @@ export class HostGame {
           this._hum.rev(0);
           this.film(p, 'fork');
           this.fx.fork(node.next.map((to, i) => ({ at: node.pos, to: board.nodes[to].pos, label: node.choices[i] })));
-          this.hud.banner('Which way?', `${p.name} is choosing…`);
+          this.hud.banner('Vilken väg?', `${p.name} väljer…`);
           this.say('choice', { name: p.name }, { pose: 'think' });
           const res = await this.ask(
             p,
             {
               screen: 'choice',
-              title: 'Which way?',
-              text: p.item ? '' : 'The pit lane has a shop: team radio cards for sale.',
+              title: 'Vilken väg?',
+              text: p.item ? '' : 'I depån finns en butik som säljer teamradiokort.',
               options: node.choices.map((label, i) => ({ label, value: i, color: WAYS[i], sub: this.toTrophy(p, node.next[i], remaining) })),
             },
             {
@@ -1376,7 +1386,7 @@ export class HostGame {
           this.fx.mark(null);
           this.film(p, 'drive');
           this.hud.hideBanner();
-          this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+          this.sendView(p, { screen: 'wait', title: `${remaining} kvar`, text: 'Kör…', color: p.color });
         }
         await this.drive(p, nextId, remaining === steps, remaining === 1, fast);
         if (p.stats) p.stats.distance++;
@@ -1389,7 +1399,7 @@ export class HostGame {
         if (isPitEntry(board, nextId)) {
           this._hum.rev(0);
           await this.pitShop(p);
-          if (remaining > 0) this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+          if (remaining > 0) this.sendView(p, { screen: 'wait', title: `${remaining} kvar`, text: 'Kör…', color: p.color });
         }
         if (nextId === board.trophyNode) {
           this._hum.rev(0);
@@ -1404,13 +1414,13 @@ export class HostGame {
     }
   }
 
-  /** "Trophy: 12 spaces", if p's next space were `next`, with so many left to drive this turn. */
+  /** "Pokalen: 12 rutor", if p's next space were `next`, with so many left to drive this turn. */
   toTrophy(p, next, remaining) {
     const { board } = this;
     const far = board.trophyNode == null ? Infinity : 1 + distance(board, next, board.trophyNode);
     if (!Number.isFinite(far)) return '';
-    if (far > remaining) return `Trophy: ${far} spaces`;
-    return p.coins < TROPHY_COST ? `Trophy: this turn (${TROPHY_COST} coins)` : 'Trophy: this turn!';
+    if (far > remaining) return `Pokalen: ${far} rutor`;
+    return p.coins < TROPHY_COST ? `Pokalen: nu direkt (${TROPHY_COST} mynt)` : 'Pokalen: nu direkt!';
   }
 
   /** Drive one space along the track: accelerate on the first, brake on the last (`fast`: a DRS zoom). */
@@ -1454,11 +1464,24 @@ export class HostGame {
       });
   }
 
+  /**
+   * Who stands on a node, in the order they park there. On the start line, and in the lobby, the camper vans go to
+   * the back: everybody is looking for their own car there, and nobody finds the ones behind a van. (In the demo
+   * your car is in front, whatever it is.)
+   */
+  parked(nodeId) {
+    const here = this.players.filter((p) => p.node === nodeId);
+    const tall = (p) => (p.car.type === 'van' ? 1 : 0);
+    return nodeId === this.board.startNode && !this.demo ? here.sort((a, b) => tall(a) - tall(b)) : here;
+  }
+
   /** Park every car standing on a node in a tidy grid formation. */
   arrangeOnNode(nodeId, instant = false) {
-    const here = this.players.filter((p) => p.node === nodeId);
+    const here = this.parked(nodeId);
+    // (before the race, and all through a race without the board, they wait where the lobby is)
+    const lobby = nodeId === this.board.startNode && (this.phase === 'lobby' || this.mode.rush);
     here.forEach((p, i) => {
-      const { pos, yaw } = this.board.slot(nodeId, i, here.length);
+      const { pos, yaw } = lobby ? this.board.lobbySlot(i, here.length) : this.board.slot(nodeId, i, here.length);
       p.mesh.userData.state.moving = 0;
       if (instant) {
         p.mesh.position.copy(pos);
@@ -1475,6 +1498,24 @@ export class HostGame {
         });
       }
     });
+  }
+
+  /** The formation lap: from the lobby to the start line, all together (where the lobby is on the grid, they are there). */
+  async formationLap(secs) {
+    const { board, engine } = this;
+    const start = board.startNode;
+    if (!board.world.lobby) return this.arrangeOnNode(start, true);
+    sfx.rev();
+    const here = this.parked(start);
+    await engine.tween(secs, (k) =>
+      here.forEach((p, i) => {
+        const { pos, yaw } = board.formation(k, i, here.length);
+        p.mesh.position.copy(pos);
+        p.mesh.rotation.y = yaw;
+        p.mesh.userData.state.moving = k < 0.97 ? 1 : 0;
+      }),
+    );
+    this.arrangeOnNode(start, true);
   }
 
   async trophyOffer(p, remaining) {
@@ -1496,7 +1537,7 @@ export class HostGame {
   async _trophyOffer(p, remaining) {
     const { engine, hud, board } = this;
     if (p.coins < TROPHY_COST) {
-      hud.banner('Not enough coins!', `${p.name} needs ${TROPHY_COST} coins for the trophy`);
+      hud.banner('För få mynt!', `${p.name} behöver ${TROPHY_COST} mynt till pokalen`);
       this.say('trophyPoor', { name: p.name, cost: TROPHY_COST }, { pose: 'shrug' });
       p.mesh.userData.sad(1.5);
       sfx.lose();
@@ -1506,23 +1547,23 @@ export class HostGame {
       if (remaining > 0) this.film(p, 'drive');
       return;
     }
-    hud.banner('The trophy!', `Will ${p.name} buy it for ${TROPHY_COST} coins?`);
-    const guess = this.openPrediction(p, `Will ${p.name} buy the trophy?`, [
-      { value: 'yes', label: 'Buy it' },
-      { value: 'no', label: 'Pass' },
+    hud.banner('Pokalen!', `Köper ${p.name} den för ${TROPHY_COST} mynt?`);
+    const guess = this.openPrediction(p, `Köper ${p.name} pokalen?`, [
+      { value: 'yes', label: 'Ja, köper' },
+      { value: 'no', label: 'Nej, avstår' },
     ]);
     if (guess) {
-      this.sendView(p, { screen: 'wait', title: 'The trophy!', text: 'The pit wall is betting on what you do. Decide in a moment…', color: p.color, timer: this.betLeft(guess) });
+      this.sendView(p, { screen: 'wait', title: 'Pokalen!', text: 'De andra slår vad om vad du gör. Du får välja strax…', color: p.color, timer: this.betLeft(guess) });
       await this.betWindow(guess);
     }
     const res = await this.ask(
       p,
       {
         screen: 'confirm',
-        title: 'Buy the trophy?',
-        text: `It costs ${TROPHY_COST} coins. You have ${p.coins}.`,
-        yes: 'Buy it!',
-        no: 'No thanks',
+        title: 'Köpa pokalen?',
+        text: `Den kostar ${TROPHY_COST} mynt. Du har ${p.coins}.`,
+        yes: 'Köp den!',
+        no: 'Nej tack',
       },
       { kinds: ['confirm'], timeout: 30, auto: { value: true } },
     );
@@ -1533,10 +1574,10 @@ export class HostGame {
       sfx.trophy();
       p.mesh.userData.cheer(2.5);
       board.cheering = true;
-      hud.banner(`${p.name} takes the trophy!`, `That's ${p.trophies} so far`);
+      hud.banner(`${p.name} tar pokalen!`, `Pokal nummer ${p.trophies}`);
       this.say('trophyBuy', { name: p.name }, { pose: 'cheer' });
       this.refreshPlayers();
-      this.floatAt(p.mesh.position, '+1 trophy', '#F6D88E');
+      this.floatAt(p.mesh.position, '+1 pokal', '#F6D88E');
       this.fx.ring(p.mesh.position, palette.gold[300], 5);
       this.fx.stars(p.mesh.position, 18);
       this.fx.confetti(p.mesh.position, [p.color, palette.gold[300], '#ffffff'], 90, 10);
@@ -1549,14 +1590,14 @@ export class HostGame {
       this.film(p, remaining > 0 ? 'drive' : 'close');
       await engine.wait(0.9);
     } else {
-      hud.banner(`${p.name} passes on the trophy`, '');
+      hud.banner(`${p.name} avstår från pokalen`, '');
       this.say('trophyPass', { name: p.name }, { pose: 'shrug' });
       this.crowdReacts(false, p.mesh.position);
       await engine.wait(1.2);
     }
     hud.hideBanner();
     if (remaining > 0) {
-      this.sendView(p, { screen: 'wait', title: `${remaining} to go`, text: 'Driving…', color: p.color });
+      this.sendView(p, { screen: 'wait', title: `${remaining} kvar`, text: 'Kör…', color: p.color });
       this.film(p, 'drive');
     }
   }
@@ -1572,7 +1613,7 @@ export class HostGame {
       case 'boost': {
         // The final-lap twist (A6) doubles boosts.
         const coins = this.twistOn ? 6 : 3;
-        hud.banner(this.twistOn ? 'Double boost!' : 'Boost!', `${p.name} +${coins} coins`);
+        hud.banner(this.twistOn ? 'Dubbel bonus!' : 'Bonus!', `${p.name} +${coins} mynt`);
         if (Math.random() < 0.5) this.say('boost', { name: p.name }, { pose: 'cheer' });
         this.addCoins(p, coins, true, null, node.pos);
         p.mesh.userData.cheer(0.8);
@@ -1580,9 +1621,9 @@ export class HostGame {
         break;
       }
       case 'penalty':
-        hud.banner('Penalty!', `${p.name} −3 coins`);
+        hud.banner('Straff!', `${p.name} −3 mynt`);
         if (Math.random() < 0.6) this.say('penalty', { name: p.name }, { pose: 'shrug' });
-        this.addCoins(p, -3, true, 'a penalty space');
+        this.addCoins(p, -3, true, 'en straffruta');
         if (p.stats) p.stats.hazards++;
         sfx.lose();
         p.mesh.userData.sad(1.2);
@@ -1619,12 +1660,12 @@ export class HostGame {
     const others = this.players.filter((o) => o !== p);
     const events = [
       () => {
-        hud.banner('New sponsor!', `${p.name} signs a deal worth 8 coins`);
+        hud.banner('Ny sponsor!', `${p.name} skriver på ett avtal värt 8 mynt`);
         this.addCoins(p, 8, true, null, p.mesh.position);
         this.fx.confetti(p.mesh.position, [p.color, palette.gold[300], '#ffffff'], 40, 8);
       },
       () => {
-        hud.banner('Fan zone party!', `Everyone gets 3 coins · ${p.name} gets 6`);
+        hud.banner('Fest bland fansen!', `Alla får 3 mynt · ${p.name} får 6`);
         board.cheering = true;
         this.fx.confetti(p.mesh.position, this.players.map((o) => o.color), 90, 10);
         for (const o of this.players) this.addCoins(o, o === p ? 6 : 3, true, null, o.mesh.position);
@@ -1632,18 +1673,18 @@ export class HostGame {
     ];
     if (others.length)
       events.push(() => {
-        hud.banner('The undercut!', `${p.name} takes 3 coins from every rival`);
-        for (const o of others) this.payOver(o, p, 3, `${p.name}’s undercut`);
+        hud.banner('Fräck omkörning!', `${p.name} tar 3 mynt från varje rival`);
+        for (const o of others) this.payOver(o, p, 3, `${whose(p.name)} omkörning`);
       });
     // A team radio card from the garage (B2), when the driver holds none.
     if (!p.item)
       events.push(() => {
         const it = ITEMS[Math.floor(Math.random() * ITEMS.length)];
-        hud.banner('A present from the garage!', `${p.name} gets a ${it.name}: ${it.text.toLowerCase()}`);
+        hud.banner('En present från garaget!', `${p.name} får en ${it.name.toLowerCase()}: ${it.text.toLowerCase()}`);
         this.giveItem(p, it.id);
       });
     events[Math.floor(Math.random() * events.length)]();
-    this.sendView(p, { screen: 'wait', title: 'Team radio', text: hud.el.bannerSub.textContent, color: p.color });
+    this.sendView(p, { screen: 'wait', title: 'Teamradio', text: hud.el.bannerSub.textContent, color: p.color });
     await engine.wait(2.4);
     board.cheering = false;
   }
@@ -1656,13 +1697,13 @@ export class HostGame {
     const others = this.players.filter((o) => o !== p);
     const events = [
       async () => {
-        hud.banner('Puncture!', `${p.name} pays 6 coins for new tyres`);
+        hud.banner('Punktering!', `${p.name} betalar 6 mynt för nya däck`);
         p.mesh.userData.sad(2.2);
-        this.addCoins(p, -6, true, 'a puncture');
+        this.addCoins(p, -6, true, 'en punktering');
         await engine.wait(2.2);
       },
       async () => {
-        hud.banner('Spin out!', `Anna’s claw takes ${p.name} somewhere random`);
+        hud.banner('Snurr!', `Annas klo släpper av ${p.name} var som helst`);
         const choices = board.nodes.filter((n) => n.id !== board.trophyNode && n.id !== p.node);
         const dest = choices[Math.floor(Math.random() * choices.length)];
         const to = dest.pos.clone().setY(dest.surfaceY);
@@ -1689,24 +1730,24 @@ export class HostGame {
     if (others.length) {
       events.push(async () => {
         const o = others[Math.floor(Math.random() * others.length)];
-        hud.banner('Team orders!', `${p.name} swaps coins with ${o.name}`);
+        hud.banner('Stallorder!', `${p.name} byter mynt med ${o.name}`);
         const [a, b] = [p.coins, o.coins];
-        this.addCoins(p, b - a, true, 'team orders');
-        this.addCoins(o, a - b, true, 'team orders');
+        this.addCoins(p, b - a, true, 'stallorder');
+        this.addCoins(o, a - b, true, 'stallorder');
         this.fx.send(this.offstage(o, p), p.mesh, Math.min(b, 6));
         this.fx.send(p.mesh.position, this.offstage(p, o, true), Math.min(a, 6));
         sfx.whoosh();
         await engine.wait(2.4);
       });
       events.push(async () => {
-        hud.banner('Pit stop fee!', `${p.name} pays 2 coins to every rival`);
+        hud.banner('Depåavgift!', `${p.name} betalar 2 mynt till varje rival`);
         p.mesh.userData.sad(1.5);
-        for (const o of others) this.payOver(p, o, 2, 'pit stop fees');
+        for (const o of others) this.payOver(p, o, 2, 'depåavgifter');
         await engine.wait(2.4);
       });
     }
     const ev = events[Math.floor(Math.random() * events.length)];
-    this.sendView(p, { screen: 'wait', title: 'Hazard!', text: 'Look at the big screen…', color: p.color });
+    this.sendView(p, { screen: 'wait', title: 'Olycka!', text: 'Titta på storskärmen…', color: p.color });
     await ev();
   }
 
@@ -1812,7 +1853,7 @@ export class HostGame {
     this.phase = 'mgVote';
     this.camFollow = null;
     this.board.overview();
-    hud.banner('Minigame time!', this.doublePrizes ? 'Double prizes!' : 'Vote on your phone');
+    hud.banner('Dags för minispel!', this.doublePrizes ? 'Dubbla priser!' : 'Rösta på mobilen');
     this.say(this.doublePrizes ? 'minigame' : 'vote', {}, { pose: 'cheer' });
     sfx.fanfare();
     await engine.wait(1.8);
@@ -1844,7 +1885,7 @@ export class HostGame {
     // on a throwaway copy: the real one is built once the practice is over.
     const novel = this.needsPractice(def);
     let practice = null;
-    let box = await this.behindCurtain({ title: def.name, sub: novel ? 'A practice lap first' : this.doublePrizes ? 'Double prizes!' : '', after: 0.75 }, () => {
+    let box = await this.behindCurtain({ title: def.name, sub: novel ? 'Först ett övningsvarv' : this.doublePrizes ? 'Dubbla priser!' : '', after: 0.75 }, () => {
       hud.hidePanel();
       hud.renderPlayers(this.players, null, { hidden: true });
       if (novel)
@@ -1860,7 +1901,7 @@ export class HostGame {
     // Intro & ready-up
     this.phase = 'mgIntro';
     for (const p of this.players) p.ready = !p.connected;
-    hud.minigameIntro(def, this.players, this.demo ? 'Tap <b>Ready</b> on your controller' : undefined, { practice: !!practice });
+    hud.minigameIntro(def, this.players, this.demo ? 'Tryck på <b>Redo</b> på kontrollen' : undefined, { practice: !!practice });
     // Bots read the rules for a moment too.
     for (const p of this.players.filter((x) => x.bot))
       engine.wait(0.8 + Math.random() * 2).then(() => {
@@ -1890,8 +1931,8 @@ export class HostGame {
     if (practice) {
       await this.practiceRun(def, practice);
       if (this._off) throw new Error(this._off);
-      this.sendAll(() => ({ screen: 'wait', title: 'Now for real!', text: 'Coins on the line this time. Get ready…' }));
-      box = await this.behindCurtain({ title: 'Now for real!', sub: this.doublePrizes ? 'Double prizes!' : 'Coins on the line', hold: 0.8 }, () => {
+      this.sendAll(() => ({ screen: 'wait', title: 'Nu på riktigt!', text: 'Den här gången gäller det mynt. Gör dig redo…' }));
+      box = await this.behindCurtain({ title: 'Nu på riktigt!', sub: this.doublePrizes ? 'Dubbla priser!' : 'Nu gäller det mynt', hold: 0.8 }, () => {
         const real = stage();
         practice.end(true);
         return real;
@@ -1911,7 +1952,7 @@ export class HostGame {
         mg.onCountdown?.(i + 1);
         await engine.wait(0.8);
       }
-      hud.countdown('GO!');
+      hud.countdown('KÖR!');
       sfx.go();
       mg.onCountdown?.(4);
       setTimeout(() => hud.countdown(''), 700);
@@ -1925,7 +1966,7 @@ export class HostGame {
     this.notePlayed(def);
 
     // Finish! (Some minigames say themselves how they ended.) Then the winner's moment, and the prizes beside it.
-    if (!def.ownEnd) hud.countdown('FINISH!');
+    if (!def.ownEnd) hud.countdown(def.endWord || 'KLART!');
     sfx.whistle();
     await engine.wait(def.ownEnd ? 0.3 : 0.95);
     hud.countdown('');
@@ -1943,16 +1984,17 @@ export class HostGame {
       this.addCoins(r.player, r.prize, false);
       this.sendView(r.player, {
         screen: 'results',
-        title: r.place === 0 ? 'Victory!' : `P${r.place + 1}`,
+        title: r.place === 0 ? 'Seger!' : `P${r.place + 1}`,
         text: r.label || '',
+        won: r.place === 0,
         prize: r.prize,
-        anna: r.place === 0 ? 'Grattis! That was a great drive.' : r.place === rows.length - 1 && rows.length > 2 ? 'Shake it off. Next one is yours!' : '',
+        anna: r.place === 0 ? 'Grattis! Vilken körning.' : r.place === rows.length - 1 && rows.length > 2 ? 'Skaka av dig det. Nästa är din!' : '',
       });
     }
     this.noteMinigame(rows);
     const top = rows.filter((r) => r.place === 0).map((r) => r.player);
     hud.hideBanner();
-    const card = hud.minigameResults(def.name + (mult > 1 ? ' · double prizes' : ''), rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: top.map((p) => p.name).join(' & ') }));
+    const card = hud.minigameResults(def.name + (mult > 1 ? ' · dubbla priser' : ''), rows, line(top.length > 1 ? 'mgTie' : 'mgWin', { name: listed(top.map((p) => p.name)) }));
     // On a wide screen the card stands to one side, and the winner stays in the picture beside it.
     const free = card.getBoundingClientRect().left;
     if (free > innerWidth * 0.3) moment.aside((free / 2 - innerWidth / 2) / innerWidth);
@@ -1979,7 +2021,7 @@ export class HostGame {
     const last = next === rounds;
     const quiet = next > rounds || (last && !this.mode.rush && this.board.world.midnight);
     this.signed = quiet ? 0 : next;
-    return quiet ? {} : { title: last ? 'Final lap!' : `Round ${next}`, sub: last ? 'Make it count!' : `of ${rounds}` };
+    return quiet ? {} : { title: last ? 'Sista rundan!' : `Runda ${next}`, sub: last ? 'Nu gäller det!' : `av ${rounds}` };
   }
 
   /** The board in the picture again, after a minigame. */
@@ -2038,9 +2080,11 @@ export class HostGame {
     hud.setRound(0);
     board.world.onRound?.(this.settings.rounds + 1, this.settings.rounds);
     board.overview();
-    this.sendAll(() => ({ screen: 'wait', title: 'Chequered flag!', text: 'Most trophies wins. Coins break a tie.' }));
-    hud.banner('Chequered flag!', 'Most trophies wins. Coins break a tie.');
-    this.say('gameOver', {}, { pose: 'think' });
+    // (minigames back to back have no trophies: there it is all about the coins)
+    const how = this.mode.rush ? 'Flest mynt vinner.' : 'Flest pokaler vinner. Blir det lika avgör mynten.';
+    this.sendAll(() => ({ screen: 'wait', title: 'Målflagg!', text: how }));
+    hud.banner('Målflagg!', how);
+    this.say(this.mode.rush ? 'rushOver' : 'gameOver', {}, { pose: 'think' });
     await engine.wait(3);
     hud.hush();
     hud.hideBanner();
@@ -2056,24 +2100,24 @@ export class HostGame {
     const winners = rows.filter((r) => r.place === 0).map((r) => r.player);
 
     // Victory stage
-    await this.behindCurtain({ title: 'And the winner is…', hold: 1.3 }, () => {
+    await this.behindCurtain({ title: 'Och vinnaren är…', hold: 1.3 }, () => {
       hud.hidePanel();
       music.mood('podium');
       this.podium = createPodium(engine, rows, { anna: this.anna });
       engine.setView(this.podium.scene, this.podium.camera);
       hud.renderPlayers(this.players, null, { hidden: true });
     });
-    hud.banner(winners.map((p) => p.name).join(' & ') + (winners.length > 1 ? ' win!' : ' wins!'), 'Champion of the RallyParty Grand Prix');
+    hud.banner(`${listed(winners.map((p) => p.name))} vinner!`, 'Mästare i RallyParty Grand Prix');
     sfx.fanfare();
     await engine.wait(0.6);
-    const crown = this.say(winners.length > 1 ? 'champions' : 'champion', { name: winners.map((p) => p.name).join(' & ') }, { pinned: true, pose: 'present', ms: 4200 });
+    const crown = this.say(winners.length > 1 ? 'champions' : 'champion', { name: listed(winners.map((p) => p.name)) }, { pinned: true, pose: 'present', ms: 4200 });
     const report = this.raceReport(rows);
     for (const r of rows)
       this.sendView(r.player, {
         screen: 'gameover',
         place: r.place,
-        title: r.place === 0 ? 'Champion!' : `${ordinal(r.place + 1)} place`,
-        text: `${plural(r.player.trophies, 'trophy', 'trophies')} · ${plural(r.player.coins, 'coin')}`,
+        title: r.place === 0 ? 'Mästare!' : `${nth(r.place + 1)} plats`,
+        text: `${count(r.player.trophies, 'pokal', 'pokaler')} · ${r.player.coins} mynt`,
         vip: this.isVip(r.player),
         report,
       });
@@ -2103,7 +2147,7 @@ export class HostGame {
     await this.waitOrSkip(2.4);
     for (const r of this.awardResults) {
       for (const w of r.winners) w.trophies++;
-      const names = r.winners.map((w) => w.name).join(' & ');
+      const names = listed(r.winners.map((w) => w.name));
       hud.awardCard(r, line(r.winners.length > 1 ? 'awardTie' : names ? 'award' : 'awardNone', { award: r.award.name, name: names }));
       sfx.trophy();
       for (const w of r.winners) w.mesh?.userData.cheer(1.5);

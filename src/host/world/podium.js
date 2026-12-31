@@ -127,6 +127,8 @@ export function createPodium(engine, rows, { anna = null } = {}) {
     camera.position.set(Math.sin(t * 0.3) * THREE.MathUtils.lerp(1.8, 0.5, k), 4.6, THREE.MathUtils.lerp(dist, closeDist, k));
     camera.lookAt(0, 2.4, 0);
     if (closeTo) engine.setShift(shiftTo * k);
+    // (from the fourth on they end up at the edge, where a name would be cut off: the card has them all)
+    cars.slice(3).forEach((c) => (c.userData.label.material.opacity = 1 - k));
   });
 
   return {
@@ -215,7 +217,7 @@ function buildSquare(S, [x0, x1]) {
     for (const [x, color, s] of [[0, METALS[0], 0.52], [-1.02, METALS[1], 0.42], [1.02, METALS[2], 0.38]]) p.at(x, 0.32, 0, { s }, () => cup(K, p, color));
   });
   // the arch, and curtains of paper garlands on either side of it
-  K.gateway('CHAMPIONS', { z: -3.5, w: 13.4, y: 4.95, h: 1.3 });
+  K.gateway('MÄSTARE', { z: -3.5, w: 13.4, y: 4.95, h: 1.3 });
   for (const s of [-1, 1]) {
     K.bunting([s * 6.7, 6.1, -3.5], [s * 14, 4.4, -5.4], { sag: 0.9, size: 0.6 });
     p.at(s * 14, SQUARE, -5.4, 0, () => K.pole(0, 0, 5.1, { r: 0.13, bead: C.gold }));

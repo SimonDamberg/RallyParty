@@ -286,7 +286,7 @@ export function clayPitLane(board, T) {
   logo.rotation.set(-Math.PI / 2, psi - c.pit.yaw, 0);
   logo.position.set(0, 5.48, back);
   garage.add(logo);
-  const sign = mesh(new THREE.PlaneGeometry(Math.min(10, len * 0.6), 0.9), clay('#ffffff', { role: 'decal', map: bannerTexture('PIT LANE', { bg: '#2a2326', fg: '#fbf6ee', accent: T.gold }) }), 0, 3.65, back + depth / 2 + 1.42, garage);
+  const sign = mesh(new THREE.PlaneGeometry(Math.min(10, len * 0.6), 0.9), clay('#ffffff', { role: 'decal', map: bannerTexture('DEPÅ', { bg: '#2a2326', fg: '#fbf6ee', accent: T.gold }) }), 0, 3.65, back + depth / 2 + 1.42, garage);
   sign.castShadow = false;
   const doors = 6;
   const doorW = len / doors;

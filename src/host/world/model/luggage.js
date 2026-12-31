@@ -35,14 +35,14 @@ function bag(K, w, h, d, color, strap, { lying = false } = {}) {
 
 export const LUGGAGE = {
   suitcase: {
-    name: 'Suitcase', w: 1.8, h: 0.66, d: 1.3, heavy: 1, grip: 0.62,
+    name: 'Resväska', the: 'resväskan', w: 1.8, h: 0.66, d: 1.3, heavy: 1, grip: 0.62,
     draw(K) {
       bag(K, 1.8, 0.66, 1.3, '#9a5a34', '#5d3322', { lying: true });
       sticker(K, -0.02, 0.17, 0.665, 0.26, '#2f6f86', '71°');
     },
   },
   handbag: {
-    name: 'Weekend bag', w: 1.3, h: 0.98, d: 0.85, heavy: 0.9, grip: 0.62,
+    name: 'Weekendväska', the: 'väskan', w: 1.3, h: 0.98, d: 0.85, heavy: 0.9, grip: 0.62,
     draw(K) {
       bag(K, 1.3, 0.98, 0.85, '#2f6f86', '#7b4a2e');
       sticker(K, -0.02, 0.05, 0.44, 0.36, '#c8402f', 'SKÅL');
@@ -50,7 +50,7 @@ export const LUGGAGE = {
     },
   },
   trunk: {
-    name: 'Old trunk', w: 1.95, h: 1, d: 1.15, heavy: 1.2, grip: 0.62,
+    name: 'Gammal koffert', the: 'kofferten', w: 1.95, h: 1, d: 1.15, heavy: 1.2, grip: 0.62,
     draw(K, p) {
       K.block(1.95, 1, 1.15, '#4f7a5c', { y: -0.5, bevel: 0.05, kind: KIND.wood });
       for (const x of [-0.9, -0.3, 0.3, 0.9]) p.ink('#c08f55', { kind: KIND.wood }).box(0.12, 1.04, 1.19, { x, y: -0.52 });
@@ -61,7 +61,7 @@ export const LUGGAGE = {
     },
   },
   coolbox: {
-    name: 'Cool box', w: 1.3, h: 0.92, d: 0.95, heavy: 1, grip: 0.55,
+    name: 'Kylbox', the: 'kylboxen', w: 1.3, h: 0.92, d: 0.95, heavy: 1, grip: 0.55,
     draw(K, p) {
       K.block(1.24, 0.64, 0.9, '#3d86a6', { y: -0.46, bevel: 0.1, gloss: 0.6 });
       K.block(1.3, 0.28, 0.95, CARD, { y: 0.18, bevel: 0.09, gloss: 0.6 });
@@ -70,7 +70,7 @@ export const LUGGAGE = {
     },
   },
   mattress: {
-    name: 'Mattress', w: 3, h: 0.44, d: 1.55, heavy: 0.45, grip: 0.95,
+    name: 'Madrass', the: 'madrassen', w: 3, h: 0.44, d: 1.55, heavy: 0.45, grip: 0.95,
     draw(K, p) {
       const n = 10;
       for (let i = 0; i < n; i++) K.block(3 / n - 0.004, 0.44, 1.55, i % 2 ? '#7f9fb8' : '#f3ead6', { x: ((i + 0.5) / n - 0.5) * 3, y: -0.22, bevel: 0.035, kind: CRAFT.cloth });
@@ -80,7 +80,7 @@ export const LUGGAGE = {
     },
   },
   skis: {
-    name: 'Skis', w: 3.3, h: 0.26, d: 0.6, heavy: 0.6, grip: 0.3,
+    name: 'Skidor', the: 'skidorna', w: 3.3, h: 0.26, d: 0.6, heavy: 0.6, grip: 0.3,
     draw(K, p) {
       const pair = [['#c8402f', 0.16], ['#e6b04e', -0.16]];
       for (const [c, z] of pair) {
@@ -100,7 +100,7 @@ export const LUGGAGE = {
     },
   },
   ball: {
-    name: 'Beach ball', r: 0.58, heavy: 0.22, grip: 0.7,
+    name: 'Badboll', the: 'badbollen', r: 0.58, heavy: 0.22, grip: 0.7,
     draw(K, p) {
       const colors = ['#c8402f', CARD, '#e6b04e', CARD, '#2f6f86', CARD];
       colors.forEach((c, i) => {
@@ -112,7 +112,7 @@ export const LUGGAGE = {
     },
   },
   moose: {
-    name: 'Moose head', w: 1.15, h: 1.35, d: 1.1, heavy: 0.9, grip: 0.6,
+    name: 'Älghuvud', the: 'älgen', w: 1.15, h: 1.35, d: 1.1, heavy: 0.9, grip: 0.6,
     draw(K, p) {
       const fur = { kind: CRAFT.cloth };
       K.block(1.15, 1.3, 0.16, '#7b4a2e', { y: -0.67, z: -0.46, bevel: 0.06, kind: KIND.wood, gloss: 0.4 });
@@ -138,7 +138,7 @@ export const LUGGAGE = {
     },
   },
   chair: {
-    name: 'Armchair', w: 1.45, h: 1.4, d: 1.25, heavy: 0.75, grip: 0.75,
+    name: 'Fåtölj', the: 'fåtöljen', w: 1.45, h: 1.4, d: 1.25, heavy: 0.75, grip: 0.75,
     draw(K) {
       const c = { kind: CRAFT.cloth, bevel: 0.13 };
       K.block(1.4, 0.4, 1.2, '#96142a', { y: -0.54, ...c });
@@ -153,7 +153,7 @@ export const LUGGAGE = {
     },
   },
   cactus: {
-    name: 'Cactus', w: 0.76, h: 1.55, d: 0.76, heavy: 0.8, grip: 0.65,
+    name: 'Kaktus', the: 'kaktusen', w: 0.76, h: 1.55, d: 0.76, heavy: 0.8, grip: 0.65,
     draw(K, p) {
       K.turned([[0, -0.775], [0.27, -0.775], [0.36, -0.28], [0.38, -0.28], [0.38, -0.16], [0.31, -0.16], [0.3, -0.22], [0, -0.22]], '#c06a43', { seg: 18, gloss: 0.2 });
       const green = { kind: CRAFT.cloth };
@@ -175,7 +175,7 @@ export const LUGGAGE = {
     },
   },
   fridge: {
-    name: 'Fridge', w: 1, h: 1.85, d: 0.95, heavy: 1.35, grip: 0.55,
+    name: 'Kylskåp', the: 'kylskåpet', w: 1, h: 1.85, d: 0.95, heavy: 1.35, grip: 0.55,
     draw(K, p) {
       K.block(1, 1.85, 0.88, '#f3ead6', { y: -0.925, z: -0.03, bevel: 0.13, gloss: 0.7 });
       p.ink('#8d8580').box(0.98, 0.03, 0.06, { y: 0.32, z: 0.405 });
@@ -186,7 +186,7 @@ export const LUGGAGE = {
     },
   },
   gnome: {
-    name: 'Garden gnome', w: 0.7, h: 1.25, d: 0.66, heavy: 1.1, grip: 0.6,
+    name: 'Trädgårdstomte', the: 'tomten', w: 0.7, h: 1.25, d: 0.66, heavy: 1.1, grip: 0.6,
     draw(K, p) {
       const paint = { gloss: 0.45 };
       K.turned([[0, -0.625], [0.32, -0.625], [0.33, -0.3], [0.24, -0.02], [0, 0]], '#2f6f86', { seg: 16, ...paint });
@@ -200,7 +200,7 @@ export const LUGGAGE = {
     },
   },
   tv: {
-    name: 'Television', w: 1.4, h: 1.1, d: 0.95, heavy: 1, grip: 0.6,
+    name: 'Tjock-tv', the: 'tv:n', w: 1.4, h: 1.1, d: 0.95, heavy: 1, grip: 0.6,
     draw(K, p) {
       K.block(1.4, 0.98, 0.82, '#8a5a34', { y: -0.55, z: -0.05, bevel: 0.1, kind: KIND.wood, gloss: 0.5 });
       K.block(0.98, 0.74, 0.08, '#e8dcc2', { x: -0.13, y: -0.44, z: 0.36, bevel: 0.08, gloss: 0.4 });
@@ -216,7 +216,7 @@ export const LUGGAGE = {
     },
   },
   tub: {
-    name: 'Bathtub', w: 2.2, h: 0.92, d: 1.15, heavy: 0.8, grip: 0.55,
+    name: 'Badkar', the: 'badkaret', w: 2.2, h: 0.92, d: 1.15, heavy: 0.8, grip: 0.55,
     draw(K, p) {
       const u = Array.from({ length: 25 }, (_, i) => i / 24);
       const wall = (a, k) => {
@@ -250,7 +250,7 @@ export const LUGGAGE = {
     },
   },
   flamingo: {
-    name: 'Flamingo', w: 1.5, h: 0.56, d: 1.4, heavy: 0.3, grip: 0.75,
+    name: 'Flamingo', the: 'flamingon', w: 1.5, h: 0.56, d: 1.4, heavy: 0.3, grip: 0.75,
     draw(K, p) {
       const pink = { gloss: 0.65 };
       const ring = Array.from({ length: 25 }, (_, i) => {
@@ -269,7 +269,7 @@ export const LUGGAGE = {
     },
   },
   piano: {
-    name: "Grandma's piano", w: 2, h: 1.42, d: 1, heavy: 1.7, grip: 0.7,
+    name: 'Mormors piano', the: 'pianot', w: 2, h: 1.42, d: 1, heavy: 1.7, grip: 0.7,
     draw(K, p) {
       const wood = { kind: KIND.wood, gloss: 0.55, bevel: 0.04 };
       K.block(1.94, 1.36, 0.5, '#4a2d22', { y: -0.71, z: -0.24, ...wood });

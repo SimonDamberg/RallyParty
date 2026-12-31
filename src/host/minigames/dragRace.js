@@ -4,6 +4,7 @@ import { clamp } from '../engine.js';
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
+import { nth, num } from '../../shared/svenska.js';
 
 const LENGTH = 60;
 const LANE = 3.2;
@@ -30,7 +31,7 @@ function buildStrip(S, n) {
   const W = (n * LANE) / 2;
   const [X0, X1] = [-24, LENGTH + 34];
   S.table(-1.7, 150);
-  S.base([X0, X1, -W - 40, W + 3.5], { plate: 'DRAG RACE' });
+  S.base([X0, X1, -W - 40, W + 3.5], { plate: 'DRAGRACE' });
   S.sky({ r: 118, h: 54, x: LENGTH / 2, z: 6, y: -6, arc: 3.3 });
 
   // the strip
@@ -39,11 +40,11 @@ function buildStrip(S, n) {
   K.stripe([0, -W], [0, W], 0.42, 0.026, CARD);
   K.chequers(LENGTH - 0.8, LENGTH + 0.8, -W, W, { size: 0.53 });
   for (const s of [-1, 1]) K.blocks([-16, s * (W + 1.62)], [LENGTH + 25, s * (W + 1.62)], { w: 0.62, h: 0.18, len: 1.5 });
-  K.gateway('FINISH', { x: LENGTH, ry: -Math.PI / 2, w: n * LANE + 5, y: 4.6 });
+  K.gateway('MÅL', { x: LENGTH, ry: -Math.PI / 2, w: n * LANE + 5, y: 4.6 });
   K.gateway('START', { x: -7.5, ry: -Math.PI / 2, w: n * LANE + 5, y: 4.6, bg: '#2e4a63' });
 
   // behind it: hoardings, stands, flags, then the town
-  K.hoarding([-15, -W - 3], [LENGTH + 24, -W - 3], ['FULL THROTTLE', 'GRAND PRIX', 'RALLYPARTY', 'PIT LANE']);
+  K.hoarding([-15, -W - 3], [LENGTH + 24, -W - 3], ['FULL GAS', 'GRAND PRIX', 'RALLYPARTY', 'DEPÅN']);
   for (const x of [5, 25, 45]) K.grandstand(x, -W - 4.4, 0, 15.5);
   for (const x of [-5.4, 15, 35, 55]) K.flag(x, -W - 4.2, { color: x === 15 ? C.gold : x === 35 ? '#2f6f86' : C.brand, h: 5.4, w: 2 });
   K.tent(-10.5, -W - 6, 0, { w: 4.4, d: 3.6 });
@@ -172,11 +173,11 @@ class DragRace {
       r.v *= 0.45;
       sfx.steam();
       sfx.crash();
-      feel(r.p, 'Too hot!', 'bad');
+      feel(r.p, 'För varmt!', 'bad');
       this.ctx.setView(r.p, this.view(r.p));
       r.mesh.userData.sad(this.T.stall);
       const at = { x: r.x + 0.8, y: 1, z: r.mesh.position.z };
-      this.pops?.pop('POOF!', { ...at, y: 3.2 }, '#ff8a5c', 1.4);
+      this.pops?.pop('POFF!', { ...at, y: 3.2 }, '#ff8a5c', 1.4);
       this.puffs?.emit({ pos: at, vel: { x: -0.4, y: 3, z: 0 }, spread: 2, color: '#f4f1ea', size: 1.3, grow: 2.4, life: 1.5, count: 14 });
       this.puffs?.emit({ pos: at, vel: { x: 0, y: 5, z: 0 }, spread: 3, color: '#4a4448', size: 0.5, gravity: 9, life: 1, count: 7 });
     }
@@ -255,7 +256,7 @@ class DragRace {
   view(p) {
     const { add, cool, gold, stall } = this.T;
     const r = this.racers.find((x) => x.p === p);
-    return { screen: 'mg', controls: 'mash', name: 'Drag Race', gauge: { add, cool, gold, stall }, stalls: r?.stalls || 0, done: r?.finished != null, text: 'Keep the needle in the gold' };
+    return { screen: 'mg', controls: 'mash', name: 'Dragrace', gauge: { add, cool, gold, stall }, stalls: r?.stalls || 0, done: r?.finished != null, text: 'Håll visaren i guldfältet' };
   }
 
   input(p, msg) {
@@ -292,8 +293,8 @@ class DragRace {
       if (r.stall > 0) continue;
       r.v = this.zone(r) === 1 ? this.T.launch : r.heat * 3;
       if (this.zone(r) === 1) {
-        this.pops?.pop('Perfect launch!', { x: r.x, y: 3.2, z: r.mesh.position.z }, '#ffd35c', 0.9);
-        feel(r.p, 'Perfect launch!', 'great');
+        this.pops?.pop('Perfekt start!', { x: r.x, y: 3.2, z: r.mesh.position.z }, '#ffd35c', 0.9);
+        feel(r.p, 'Perfekt start!', 'great');
       }
     }
     return new Promise((resolve) => {
@@ -313,7 +314,7 @@ class DragRace {
               sfx.whoosh();
               const place = this.racers.filter((o) => o.finished != null && o !== r).length;
               r.place = place;
-              feel(r.p, ['1st!', '2nd!', '3rd!'][place] || `${place + 1}th!`, place ? 'good' : 'great');
+              feel(r.p, `${nth(place + 1)}!`, place ? 'good' : 'great');
               if (!this.broken) {
                 sfx.crowdCheer();
                 this.broken = 0.01;
@@ -332,7 +333,7 @@ class DragRace {
         const order = [...this.racers].sort((a, b) => (a.finished ?? 1e3) - (b.finished ?? 1e3) || b.x - a.x);
         order.forEach((r, i) => {
           const pos = `P${(r.place ?? i) + 1}`;
-          this.line(r.p, r.finished != null ? `${pos} · ${r.finished.toFixed(2)} s` : r.stall > 0 ? 'Too hot! Let her cool down…' : this.zone(r) === 1 ? `${pos} · full power!` : this.zone(r) ? `${pos} · careful!` : `${pos} · tap faster!`);
+          this.line(r.p, r.finished != null ? `${pos} · ${num(r.finished, 2)} s` : r.stall > 0 ? 'För varmt! Låt motorn svalna…' : this.zone(r) === 1 ? `${pos} · full kraft!` : this.zone(r) ? `${pos} · försiktigt!` : `${pos} · tryck fortare!`);
         });
         const first = Math.min(...this.racers.map((r) => r.finished ?? Infinity));
         const left = Math.min(TIME_LIMIT, first + this.T.grace) - this.time;
@@ -341,7 +342,7 @@ class DragRace {
           <div class="mg-scores">${this.racers
             .map(
               (r) =>
-                `<div class="mg-score" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${r.finished != null ? r.finished.toFixed(2) + 's' : r.stall > 0 ? 'Too hot!' : Math.round(r.v * 18) + ' km/h'}</b></div>`,
+                `<div class="mg-score" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${r.finished != null ? num(r.finished, 2) + ' s' : r.stall > 0 ? 'För varmt!' : Math.round(r.v * 18) + ' km/h'}</b></div>`,
             )
             .join('')}</div>`);
         if (left <= 0 || this.racers.every((r) => r.finished != null)) {
@@ -352,7 +353,7 @@ class DragRace {
             id: r.p.id,
             // finishers rank by time; the rest by distance covered
             value: r.finished != null ? 1000 - r.finished : Math.max(0, r.x) / LENGTH,
-            label: r.finished != null ? `${r.finished.toFixed(2)}s` : `${Math.round((Math.max(0, r.x) / LENGTH) * 100)}% of the strip`,
+            label: r.finished != null ? `${num(r.finished, 2)} s` : `${Math.round((Math.max(0, r.x) / LENGTH) * 100)} % av banan`,
           }));
           const results = rankBy(entries, true);
           this.off = engine.onUpdate((dt2, t2) => {
@@ -429,9 +430,10 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'drag-race',
-  name: 'Drag Race',
-  howTo: 'A flat-out sprint! Every tap warms the engine up: with the needle in the gold you have full power, but too hot and it blows. Rev it before the green light for a perfect launch.',
-  controlsText: 'Tap in a rhythm that keeps the needle in the gold',
+  name: 'Dragrace',
+  endWord: 'I MÅL!',
+  howTo: 'Full gas rakt fram! Varje tryck värmer motorn. Med visaren i guldfältet har du full kraft, men blir motorn för varm lägger den av. Varva upp innan det blir grönt, så får du en perfekt start.',
+  controlsText: 'Tryck i en takt som håller visaren i guldfältet',
   create: (ctx) => new DragRace(ctx),
   bot,
 };

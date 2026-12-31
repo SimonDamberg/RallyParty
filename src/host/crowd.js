@@ -8,6 +8,7 @@ import { nextQuestion } from './quiz.js';
 import { line, teaseFor } from './annaLines.js';
 import { botPredict, botQuiz, botReaction } from './bots.js';
 import { sfx } from './sfx.js';
+import { whose, listed } from '../shared/svenska.js';
 
 export const crowd = {
   // --- C1 Phone reactions ------------------------------------------------------------------
@@ -168,7 +169,7 @@ export const crowd = {
       const quiet = performance.now() - (this._saidAt || 0) > 2500;
       if (best && best.net >= 8 && quiet) this.say('betBig', { name: best.p.name, n: pr.payouts.get(best.p.id) }, { pose: 'cheer' });
       else if (pr.rolledOver >= 6 && quiet) this.say('betRollover', { pot: pr.rolledOver }, { pose: 'shrug' });
-      else if (right.length && Math.random() < 0.35 && quiet) this.say('predictRight', { name: right.map((b) => b.p.name).join(' & ') }, { pose: 'point' });
+      else if (right.length && Math.random() < 0.35 && quiet) this.say('predictRight', { name: listed(right.map((b) => b.p.name)) }, { pose: 'point' });
       if (best && best.net > 0) sfx.coin();
     }
     this.sendSpectators();
@@ -239,7 +240,7 @@ export const crowd = {
         prize: PREDICT_PRIZE,
       };
     }
-    return { screen: 'wait', title: `${t.name}'s turn`, text: 'Watch the big screen!', color: t.color, react: true, predict };
+    return { screen: 'wait', title: `${whose(t.name)} tur`, text: 'Titta på storskärmen!', color: t.color, react: true, predict };
   },
 
   sendSpectator(p) {
@@ -257,7 +258,7 @@ export const crowd = {
     const { hud, engine } = this;
     const q = nextQuestion();
     const players = this.players.filter((p) => p.connected);
-    hud.banner("Anna's quiz!", `${lander.name} found a quiz space · everyone answers`);
+    hud.banner('Annas frågesport!', `${lander.name} hamnade på en frågeruta · alla svarar`);
     sfx.reveal();
     this.say('quiz', { name: lander.name }, { pose: 'present' });
     await engine.wait(1.8);
@@ -290,8 +291,8 @@ export const crowd = {
       const ok = a?.value === q.answer;
       this.sendView(p, {
         screen: 'wait',
-        title: !a ? 'Too slow!' : ok ? (p === winner ? 'Fastest!' : 'Right!') : 'Not quite',
-        text: `The answer was ${q.options[q.answer]}.${winner ? ` ${p === winner ? 'You win' : `${winner.name} wins`} ${QUIZ_PRIZE} coins.` : ''}`,
+        title: !a ? 'För långsam!' : ok ? (p === winner ? 'Snabbast!' : 'Rätt!') : 'Inte riktigt',
+        text: `Rätt svar var ${q.options[q.answer]}.${winner ? ` ${p === winner ? 'Du' : winner.name} vinner ${QUIZ_PRIZE} mynt.` : ''}`,
         color: ok ? palette.flag.green : palette.brand[400],
       });
     }

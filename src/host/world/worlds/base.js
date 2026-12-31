@@ -79,7 +79,7 @@ export class World {
   static layout = {};
 
   /** Advertising board texts around the circuit. */
-  ads = ['RALLYPARTY', 'FULL THROTTLE', 'PIT STOP', 'GRAND PRIX', 'LIGHTS OUT', 'FASTEST LAP'];
+  ads = ['RALLYPARTY', 'FULL GAS', 'DEPÅSTOPP', 'GRAND PRIX', 'GASEN I BOTTEN', 'SNABBASTE VARV'];
 
   constructor({ look = {}, layout = {} } = {}) {
     const C = this.constructor;

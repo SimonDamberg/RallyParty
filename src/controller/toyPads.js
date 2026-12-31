@@ -39,7 +39,7 @@ const trigger = {
   update(c, v) {
     const btn = c.main.querySelector('.trigger');
     if (!btn) return;
-    btn.querySelector('b').textContent = v.label || 'GO';
+    btn.querySelector('b').textContent = v.label || 'KÖR';
     btn.querySelector('small').textContent = v.sub || '';
     btn.classList.toggle('waiting', !!v.wait);
     btn.classList.toggle('hot', (v.heat || 0) > 0.6);
@@ -56,7 +56,7 @@ const lever = {
     c.main.innerHTML = frame(
       v,
       `<div class="lever">
-        <div class="lever-slot"><i class="lever-fill"></i><span class="lever-end top">Sprint <small>noisy</small></span><span class="lever-end mid">Tiptoe</span><span class="lever-end low">Stop</span><div class="lever-grip"></div></div>
+        <div class="lever-slot"><i class="lever-fill"></i><span class="lever-end top">Full gas <small>högljutt</small></span><span class="lever-end mid">Smyg</span><span class="lever-end low">Stopp</span><div class="lever-grip"></div></div>
       </div>`,
       'lever-pad',
     );
@@ -215,13 +215,13 @@ const sling = {
         g.fillStyle = 'rgba(70,35,20,0.8)';
         g.font = '800 17px Saira, sans-serif';
         g.textAlign = 'center';
-        g.fillText('PULL BACK', cx, cy + h * 0.33);
+        g.fillText('DRA BAKÅT', cx, cy + h * 0.33);
         g.font = '800 26px Saira, sans-serif';
         g.fillText('↓', cx, cy + h * 0.33 + 28);
       }
     });
     const show = () => {
-      power.textContent = st.p ? `${Math.round(st.p * 100)}%` : '';
+      power.textContent = st.p ? `${Math.round(st.p * 100)} %` : '';
       wrap.classList.toggle('locked', st.locked);
       pad.paint();
     };
@@ -300,7 +300,7 @@ const sketch = {
           c.send({ t: 'guess', k: v.k, i: Number(b.dataset.i) });
         }),
       );
-    } else c.main.innerHTML = frame(v, `<div class="sketch-wait">${v.word ? `<small>Your sign</small><b>${esc(v.word)}</b>` : ''}</div>`, 'sketch-pad');
+    } else c.main.innerHTML = frame(v, `<div class="sketch-wait">${v.word ? `<small>Din skylt</small><b>${esc(v.word)}</b>` : ''}</div>`, 'sketch-pad');
     sketch.update(c, v);
   },
   update(c, v) {
@@ -317,11 +317,11 @@ const sketch = {
 function sketchDraw(c, v) {
   c.main.innerHTML = frame(
     v,
-    `<div class="sk-word"><small>Draw</small><b>${esc(v.word)}</b>${v.not?.length ? `<span>not ${v.not.map(esc).join(', ')}</span>` : ''}</div>
+    `<div class="sk-word"><small>Rita</small><b>${esc(v.word)}</b>${v.not?.length ? `<span>inte ${v.not.map(esc).join(', ')}</span>` : ''}</div>
      <div class="sk-row"><div class="sk-wrap"><canvas class="sk-canvas"></canvas></div>
-     <div class="sk-tools">${INKS.map((k, i) => `<button class="sk-ink ${i ? '' : 'on'} ${k === PAPER ? 'rub' : ''}" data-i="${i}" style="--k:${k}" aria-label="Paint ${i + 1}"></button>`).join('')}
-       <button class="sk-tool sk-fat" aria-label="Fat brush"><i></i></button><button class="sk-tool sk-undo" aria-label="Undo">↶</button></div></div>
-     <div class="sk-foot"><div class="timer pad-timer"><i style="animation-duration:${v.secs || 25}s"></i></div><button class="btn gold sk-done">Done</button></div>`,
+     <div class="sk-tools">${INKS.map((k, i) => `<button class="sk-ink ${i ? '' : 'on'} ${k === PAPER ? 'rub' : ''}" data-i="${i}" style="--k:${k}" aria-label="Färg ${i + 1}"></button>`).join('')}
+       <button class="sk-tool sk-fat" aria-label="Tjock pensel"><i></i></button><button class="sk-tool sk-undo" aria-label="Ångra">↶</button></div></div>
+     <div class="sk-foot"><div class="timer pad-timer"><i style="animation-duration:${v.secs || 25}s"></i></div><button class="btn gold sk-done">Klar</button></div>`,
     'sketch-pad drawing',
   );
   const st = (c.pad = { kind: 'sketch', strokes: [], ink: 0, fat: 0, done: false });
@@ -338,7 +338,7 @@ function sketchDraw(c, v) {
         g.fillStyle = 'rgba(43,38,40,0.28)';
         g.font = `italic 800 ${Math.round(w * 0.06)}px Saira, sans-serif`;
         g.textAlign = 'center';
-        g.fillText('draw here', w / 2, w / 2);
+        g.fillText('rita här', w / 2, w / 2);
       }
     },
     { square: true },
@@ -412,7 +412,7 @@ function sketchDraw(c, v) {
     if (st.done || !st.strokes.length) return;
     st.done = true;
     done.disabled = true;
-    done.textContent = 'Drying…';
+    done.textContent = 'Torkar…';
     vibrate(20);
     c.send({ t: 'done' });
   });

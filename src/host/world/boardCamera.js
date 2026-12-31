@@ -105,7 +105,7 @@ export class CameraRig {
       const before = [this.look.clone(), this.pos.clone()];
       g.t += dt;
       const k = Math.min(1, g.t / g.secs);
-      const e = settle(k);
+      const e = (g.done = settle(k));
       const coast = g.t * (1 - k) ** 3; // the speed it had, dying away
       this.look.copy(g.look).addScaledVector(g.lookV, coast).lerp(look, e);
       this.pos.copy(g.pos).addScaledVector(g.posV, coast).lerp(pos, e);

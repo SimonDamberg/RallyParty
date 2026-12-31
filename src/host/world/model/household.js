@@ -7,7 +7,7 @@ import { rng } from '../nye/util.js';
 import { SetKit } from './props.js';
 
 const COVERS = ['#96142a', '#2f5a6e', '#e0a83f', '#4f7a5c', '#7b4a2e', '#35456b', '#c9694a', '#8a9a7a', '#5d3a55', '#d8c49a'];
-const TITLES = ['APEX', 'LATE BRAKING', 'GRAVEL', 'FIKA', 'HOW TO TURN LEFT', 'KERBS I HAVE MET', 'ROUNDABOUTS', 'KNITTED TYRES', 'MOOSE CROSSING', 'RAIN, VOL. 2'];
+const TITLES = ['APEX', 'SEN INBROMSNING', 'GRUS', 'FIKA', 'ATT SVÄNGA VÄNSTER', 'KANTSTENAR JAG MÖTT', 'RONDELLER', 'STICKADE DÄCK', 'VARNING FÖR ÄLG', 'REGN, DEL 2'];
 
 export class HomeKit extends SetKit {
   /** A title along the back of a book, read from the top down. */

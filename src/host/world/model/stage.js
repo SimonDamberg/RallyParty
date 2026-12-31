@@ -280,9 +280,9 @@ export class Stage {
   }
   /**
    * A wooden board with a word painted on it that can change while you play: userData.draw(text, { bg, fg }).
-   * Faces +z, centred.
+   * Faces +z, centred. Boards that belong together get letters of one size: `like` is the longest word on them.
    */
-  sign(text, { w = 4, h = 1.2, bg = this.C.brand, fg = CARD, px = 512, glow = 0.3, frame = this.C.woodLight, back = true } = {}) {
+  sign(text, { w = 4, h = 1.2, bg = this.C.brand, fg = CARD, px = 512, glow = 0.3, frame = this.C.woodLight, back = true, like = '' } = {}) {
     const c = document.createElement('canvas');
     c.width = px;
     c.height = Math.round((px * h) / w);
@@ -300,7 +300,13 @@ export class Stage {
       const i = c.height * 0.09;
       g.strokeRect(i, i, c.width - i * 2, c.height - i * 2);
       g.globalAlpha = 1;
-      lettering(g, t, c.width / 2, c.height / 2, c.width - c.height * 0.5, c.height * 0.62, ink, { font: 'Saira, sans-serif', weight: 800, style: 'italic', track: 1 });
+      const room = c.width - c.height * 0.5;
+      let tall = c.height * 0.62;
+      if (like) {
+        g.font = 'italic 800 100px Saira, sans-serif';
+        tall = Math.min(tall, (97 * room) / g.measureText(like).width);
+      }
+      lettering(g, t, c.width / 2, c.height / 2, room, tall, ink, { font: 'Saira, sans-serif', weight: 800, style: 'italic', track: 1 });
       map.needsUpdate = true;
     };
     draw(text);

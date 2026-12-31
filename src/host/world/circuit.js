@@ -138,7 +138,7 @@ export function buildCircuit(layout = LAYOUTS.classic) {
 }
 
 /** Arc-length position nearest to (x, z). */
-function nearestU(curve, [x, z]) {
+export function nearestU(curve, [x, z]) {
   let best = 0;
   let bestD = Infinity;
   for (let i = 0; i < 2000; i++) {

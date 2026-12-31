@@ -3,6 +3,7 @@ import { makeConfetti, makeParticles, makePops, makeShake, rankBy, secs } from '
 import { createCar } from '../world/car.js';
 import { esc } from '../hud.js';
 import { BRASS, CARD, CRAFT, KIND, makeSet } from '../world/model/stage.js';
+import { num } from '../../shared/svenska.js';
 
 /**
  * Slot Car Sprint: toy cars on a slot track that somebody has laid out over their desk. Hold the
@@ -318,8 +319,8 @@ function buildDesk(S, T) {
   // round the outside
   const X = 38 * k;
   p.at(-X - 2.5, 0, -14, 0.25, () => {
-    K.book(0, 0, 0, { color: '#2f5a6e', title: 'LATE BRAKING', w: 8, d: 10.4, t: 1.5 });
-    K.book(0.4, 1.5, -0.2, { ry: 0.16, color: '#e0a83f', title: 'GRAVEL', w: 7.2, d: 9.6, t: 1.3 });
+    K.book(0, 0, 0, { color: '#2f5a6e', title: 'SEN INBROMSNING', w: 8, d: 10.4, t: 1.5 });
+    K.book(0.4, 1.5, -0.2, { ry: 0.16, color: '#e0a83f', title: 'GRUS', w: 7.2, d: 9.6, t: 1.3 });
     K.book(0.2, 2.8, 0, { ry: -0.1, color: '#96142a', title: 'APEX', w: 6.6, d: 9, t: 1.1 });
     K.tape(0.3, 3.9, 0.4, '#e6b04e', { s: 1 });
   });
@@ -330,8 +331,8 @@ function buildDesk(S, T) {
   K.paintbrush(-X + 5, 0, 18.4 * k + 1, 0.16, { color: '#2f6f86' });
   K.ruler(-27 * k, 0.06, 17.2 * k, -0.05, { len: 17 });
   K.pencil(23 * k, 0, 17.6 * k, -0.12, { color: '#e6b04e', len: 10 });
-  K.note(X - 1, 0, -20 * k, -0.18, ['HOLD', 'TO GO!'], { w: 5, h: 4.4 });
-  K.note(-3, 0, -17.6 * k, 0.12, ['LET GO', 'TO TURN'], { w: 5, h: 4, color: '#e8a48c' });
+  K.note(X - 1, 0, -20 * k, -0.18, ['HÅLL IN', 'FÖR GAS!'], { w: 5, h: 4.4 });
+  K.note(-3, 0, -17.6 * k, 0.12, ['SLÄPP', 'I KURVAN'], { w: 5, h: 4, color: '#e8a48c' });
   for (const [x, z, c] of [[-31, 15.2, '#2f6f86'], [31.5, 13.4, '#c8402f'], [13, 14.6, '#e6b04e'], [-36, -5, '#4f8a5c']]) K.button(x * k, 0, z * k, c, 1.3);
   for (const s of [-1, 1]) for (const z of [-1, 1]) K.cone(s * 34.5 * k, z * 15 * k, { s: 1.3 });
 }
@@ -359,7 +360,7 @@ function buildPower(S, T) {
   p.at(BOX[0] * T.scale, 0.05, BOX[1] * T.scale, 0, () => {
     K.block(5, 1.7, 2.7, '#3b3f46', { bevel: 0.2, gloss: 0.5 });
     K.block(4.4, 0.1, 2.1, C.gold, { y: 1.68, bevel: 0.03, gloss: 0.4 });
-    const name = S.word('POWER', { bg: C.gold, fg: '#4a2a22' });
+    const name = S.word('STRÖM', { bg: C.gold, fg: '#4a2a22' });
     p.ink('#ffffff').quad([-2, 1.79, 0.62], [0.9, 1.79, 0.62], [0.9, 1.79, -0.62], [-2, 1.79, -0.62], name);
     p.at(1.55, 1.78, 0, 0, () => K.turned([[0, 0], [0.5, 0], [0.5, 0.36], [0.42, 0.44], [0, 0.44]], '#2a2527', { seg: 20, gloss: 0.6 }));
     K.block(0.1, 0.06, 0.5, CARD, { x: 1.55, y: 2.21, z: -0.18, bevel: 0 });
@@ -538,8 +539,8 @@ class SlotCars {
       this.paw = { ...near[Math.floor(Math.random() * near.length)], t: 0, down: false };
       this.cats = (this.cats || 0) + 1;
       ctx.sfx.meow();
-      for (const r of this.racers) if (r.finished == null) ctx.feel(r.p, 'The cat!', 'tick');
-      this.pops?.pop('MEOW!', { x: this.paw.x, y: this.paw.y + 3.4, z: this.paw.z }, '#e5913f', 1.7);
+      for (const r of this.racers) if (r.finished == null) ctx.feel(r.p, 'Katten!', 'tick');
+      this.pops?.pop('MJAU!', { x: this.paw.x, y: this.paw.y + 3.4, z: this.paw.z }, '#e5913f', 1.7);
       return;
     }
     paw.t += dt;
@@ -569,7 +570,7 @@ class SlotCars {
     this.ctx.sfx.boing();
     r.v = Math.max(r.v, 12);
     r.bats = (r.bats || 0) + 1;
-    this.crash(r, ['BOP!', 'SWAT!', 'MINE!']);
+    this.crash(r, ['DUTT!', 'KLATSCH!', 'MIN!']);
   }
 
   /** The paw hovers over the track, comes down, wiggles its toes and goes home again. */
@@ -620,10 +621,10 @@ class SlotCars {
     const r = this.racers.find((x) => x.p === p);
     const lap = Math.min(LAPS, Math.floor(r.dist / this.track.L) + 1);
     const place = this.rank ? `P${this.rank.indexOf(r) + 1} · ` : '';
-    const base = { screen: 'mg', controls: 'trigger', name: 'Slot Car Sprint', label: 'HOLD', sub: this.paw ? 'mind the cat!' : 'let go before the bends' };
-    if (r.finished != null) return { ...base, label: 'DONE', sub: '', wait: true, text: `${place}home in ${secs(r.finished)}` };
-    if (r.state !== 'run') return { ...base, label: 'OOPS', sub: 'the peg is on its way', wait: true, text: `${place}lap ${lap} of ${LAPS}`, buzz: r.crashes, bad: true };
-    return { ...base, text: place + (r.held && r.wait ? 'the cat is in the way!' : lap === LAPS ? 'last lap!' : `lap ${lap} of ${LAPS}`), heat: [0, 0.35, 0.7, 1][Math.min(3, Math.floor(r.slip * 4))] };
+    const base = { screen: 'mg', controls: 'trigger', name: 'Bilbanan', label: 'HÅLL IN', sub: this.paw ? 'akta katten!' : 'släpp före kurvorna' };
+    if (r.finished != null) return { ...base, label: 'KLART', sub: '', wait: true, text: `${place}i mål på ${secs(r.finished)}` };
+    if (r.state !== 'run') return { ...base, label: 'HOPPSAN', sub: 'klädnypan är på väg', wait: true, text: `${place}varv ${lap} av ${LAPS}`, buzz: r.crashes, bad: true };
+    return { ...base, text: place + (r.held && r.wait ? 'katten är i vägen!' : lap === LAPS ? 'sista varvet!' : `varv ${lap} av ${LAPS}`), heat: [0, 0.35, 0.7, 1][Math.min(3, Math.floor(r.slip * 4))] };
   }
 
   sendView(r) {
@@ -640,7 +641,7 @@ class SlotCars {
     else if (r && msg.t === 'joy') r.held = false; // (the game lets go for a phone that dropped out)
   }
 
-  crash(r, words = ['OOPS!', 'WHOOPS!', 'WHEEE!', 'OFF!']) {
+  crash(r, words = ['HOPPSAN!', 'OJDÅ!', 'TJOHOO!', 'UR SPÅR!']) {
     const { sfx } = this.ctx;
     const word = words[Math.floor(Math.random() * words.length)];
     this.ctx.feel(r.p, word, 'bad');
@@ -735,8 +736,8 @@ class SlotCars {
     if (r.peak > 0.7 && r.slip < 0.3) {
       r.peak = 0;
       r.saves = (r.saves || 0) + 1;
-      this.pops?.pop('PHEW!', { x: r.mesh.position.x, y: r.mesh.position.y + 2.2, z: r.mesh.position.z }, r.p.color, 1.1);
-      ctx.feel(r.p, 'Phew!', 'good');
+      this.pops?.pop('PUH!', { x: r.mesh.position.x, y: r.mesh.position.y + 2.2, z: r.mesh.position.z }, r.p.color, 1.1);
+      ctx.feel(r.p, 'Puh!', 'good');
     } else if (r.slip < 0.1) r.peak = 0;
     const lap = Math.floor(r.dist / T.L);
     r.dist += (r.v * dt) / Math.max(0.2, 1 - q.k * r.o);
@@ -751,13 +752,13 @@ class SlotCars {
     } else r.wait = false;
     if (Math.floor(r.dist / T.L) > lap && lap + 1 < LAPS) {
       const last = lap + 2 === LAPS;
-      ctx.feel(r.p, last ? 'Last lap!' : `Lap ${lap + 2}`, 'good');
+      ctx.feel(r.p, last ? 'Sista varvet!' : `Varv ${lap + 2}`, 'good');
       if (this.lapSeen === lap + 1) ctx.sfx.tok(2);
       else {
         this.lapSeen = lap + 1;
         if (last) {
           for (const at of [0, 0.22, 0.44]) this.bells.push(this.time + at);
-          ctx.hud.countdown('LAST LAP!');
+          ctx.hud.countdown('SISTA VARVET!');
           this.callOff = this.time + 1.3;
         } else ctx.sfx.ding();
       }
@@ -827,11 +828,11 @@ class SlotCars {
     const lead = order[0];
     const lap = Math.min(LAPS, Math.floor(lead.dist / L) + 1);
     const call = this.firstHome != null ? Math.ceil(Math.max(0, LAST_CALL - (this.time - this.firstHome))) : null;
-    const head = call != null ? `<div class="mg-timer last-call">${call}</div>` : `<div class="mg-big">${lap === LAPS ? 'Last lap' : `Lap ${lap}<small>of ${LAPS}</small>`}</div>`;
+    const head = call != null ? `<div class="mg-timer last-call">${call}</div>` : `<div class="mg-big">${lap === LAPS ? 'Sista varvet' : `Varv ${lap}<small>av ${LAPS}</small>`}</div>`;
     return `${head}<div class="mg-scores">${this.racers
       .map((r) => {
         const at = order.indexOf(r) + 1;
-        const what = r.finished != null ? secs(r.finished) : r.state === 'run' ? `P${at}` : 'OFF!';
+        const what = r.finished != null ? secs(r.finished) : r.state === 'run' ? `P${at}` : 'OJ!';
         return `<div class="mg-score ${r.state === 'run' ? '' : 'out'}" style="--c:${r.p.color}"><span>${esc(r.p.name)}</span><b>${what}</b></div>`;
       })
       .join('')}</div>`;
@@ -891,7 +892,7 @@ class SlotCars {
           this.racers.map((r) => ({
             id: r.p.id,
             value: r.finished != null ? 1e4 - r.finished : r.dist / total,
-            label: r.finished != null ? secs(r.finished) : `${(r.dist / this.track.L).toFixed(1)} laps`,
+            label: r.finished != null ? secs(r.finished) : `${num(r.dist / this.track.L, 1)} varv`,
           })),
           true,
         );
@@ -985,9 +986,10 @@ function bot(game, p, skill, rng) {
 
 export default {
   id: 'slot-cars',
-  name: 'Slot Car Sprint',
-  howTo: `Somebody has built a slot track on their desk! Hold the trigger to go and let go before the bends: too fast and you fly off. And mind the cat: stop when its paw is on the track. First to finish ${LAPS} laps wins.`,
-  controlsText: 'Hold to go, let go to slow down',
+  name: 'Bilbanan',
+  endWord: 'I MÅL!',
+  howTo: `Någon har byggt en bilbana på skrivbordet! Håll in för att gasa och släpp före kurvorna: för fort, och du flyger av. Och akta katten: stanna när tassen ligger på banan. Först i mål efter ${LAPS} varv vinner.`,
+  controlsText: 'Håll in för att gasa, släpp för att sakta ner',
   create: (ctx) => new SlotCars(ctx),
   bot,
   tuning: TUNING,

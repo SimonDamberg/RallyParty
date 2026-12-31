@@ -9,7 +9,7 @@
 //   onCountdown(k)        – optional: called at 3, 2, 1 (k = 1..3) and GO (k = 4)
 //   victory(winners)      – optional: what to film when they have won (see showtime.js)
 // Set ownStart: true to skip the standard 3-2-1-GO (the minigame runs its own start), and ownEnd: true
-// to skip the FINISH! at the end. Call ctx.feel(player, 'Word!', tone) for whatever happens to a driver.
+// to skip the KLART! at the end; endWord: says something else there. Call ctx.feel(player, 'Word!', tone) for whatever happens to a driver.
 // ...then add it to the list below. See README.md for details.
 import coinScramble from './coinScramble.js';
 import gridCollapse from './gridCollapse.js';

@@ -44,7 +44,7 @@ export default class FrostWorld extends ClayWorld {
     cloud: '#ffffff',
   };
 
-  ads = ['RALLYPARTY', 'FROST GP', 'GRAND PRIX', 'HOT COCOA', 'LIGHTS OUT', 'SNOW CHAINS', 'PIT STOP', 'FASTEST LAP'];
+  ads = ['RALLYPARTY', 'FROST GP', 'GRAND PRIX', 'VARM CHOKLAD', 'GASEN I BOTTEN', 'DUBBDÄCK', 'DEPÅSTOPP', 'SNABBASTE VARV'];
 
   groundColors() {
     return [this.T.grass, 'rgba(255,255,255,.75)', 'rgba(160,185,215,.22)'];
