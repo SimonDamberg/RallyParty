@@ -5,6 +5,7 @@ import { annaSvg } from './shared/annaSvg.js';
 import { carSvg } from './shared/carSvg.js';
 import { defaultCar } from './shared/constants.js';
 import { BRAND } from './shared/palette.js';
+import { tab } from './shared/store.js';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app');
@@ -49,13 +50,9 @@ async function startHost() {
     import('./host/world/worlds/index.js'),
     import('./host/resume.js'),
   ]);
-  let saved = null;
-  try {
-    saved = localStorage.getItem('rallyparty-map');
-  } catch {}
-  // An unfinished race picks up in the world it was raced in.
+  // An unfinished race picks up on the map it was raced on, a reloaded lobby on the one that was picked.
   const race = loadRace({ code: params.get('code'), demo: params.has('demo') });
-  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || saved), lettersReady(), Promise.race([grow, new Promise((done) => setTimeout(done, 2000))])]);
+  const [world] = await Promise.all([loadWorld(race?.world || params.get('world') || tab.get('rallyparty-map')), lettersReady(), Promise.race([grow, new Promise((done) => setTimeout(done, 2000))])]);
   const game = new HostGame(app, world);
   await game.open();
   if (params.has('lab')) {

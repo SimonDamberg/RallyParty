@@ -5,6 +5,7 @@ import { inkOn, palette } from '../shared/palette.js';
 import { annaSvg } from '../shared/annaSvg.js';
 import { raceReportFile, saveRaceReport } from '../shared/raceReport.js';
 import { listed } from '../shared/svenska.js';
+import { mapMenu, markMap, wireMapMenu } from './mapMenu.js';
 import { grown } from './scale.js';
 
 export function esc(s) {
@@ -534,7 +535,10 @@ export class Hud {
     const panel = this.showPanel(
       `
       <div class="lobby">
-        <h1 class="lobby-title">${wordmark}<small>GRAND PRIX</small></h1>
+        <div class="lobby-head">
+          <h1 class="lobby-title">${wordmark}<small>GRAND PRIX</small></h1>
+          ${worlds.length > 1 ? mapMenu(worlds) : ''}
+        </div>
         <div class="join-box">
           <canvas class="qr"></canvas>
           <div class="join-text">
@@ -545,17 +549,6 @@ export class Hud {
           </div>
         </div>
         ${netMode === 'local' ? '<p class="hint">Lokalt testläge: öppna länken i en annan flik i samma webbläsare.</p>' : ''}
-        ${
-          worlds.length > 1
-            ? `<div class="section-label">Värld</div>
-        <div class="world-picker">${worlds
-          .map(
-            (w) => `<button class="world-chip" data-world="${w.id}" title="${esc(w.blurb)}">
-              <i style="background:linear-gradient(135deg,${w.colors.map((c, i) => `${c} ${(i * 100) / w.colors.length}% ${((i + 1) * 100) / w.colors.length}%`).join(',')})"></i>${esc(w.name)}</button>`,
-          )
-          .join('')}</div>`
-            : ''
-        }
         <div class="section-label">Förare <span class="count"></span></div>
         <div class="lobby-players"></div>
         <div class="lobby-actions">
@@ -576,7 +569,8 @@ export class Hud {
       .catch(() => {});
     panel.querySelector('.start').onclick = onStart;
     panel.querySelector('.mode').onchange = (e) => onMode?.(e.target.value);
-    panel.querySelectorAll('.world-chip').forEach((b) => (b.onclick = () => onWorld?.(b.dataset.world)));
+    this.worlds = worlds;
+    wireMapMenu(panel, (id) => onWorld?.(id));
     panel.querySelector('.lobby-players').onclick = (e) => e.target.matches('.lp-off') && onTakeOff?.(e.target.dataset.id);
     this.updateLobby(players, { modes, mode }, world);
   }
@@ -607,11 +601,7 @@ export class Hud {
       sel.value = mode;
       panel.querySelector('.mode-note').textContent = modeNote(modes, mode, players.filter((p) => p.connected).length);
     }
-    panel.querySelectorAll('.world-chip').forEach((b) => {
-      b.classList.toggle('on', b.dataset.world === world);
-      b.classList.toggle('loading', b.dataset.world === loading);
-      b.disabled = !!loading;
-    });
+    markMap(panel, this.worlds, world, loading);
     if (loading) panel.querySelector('.start').disabled = true;
   }
 

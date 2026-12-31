@@ -10,10 +10,20 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
 - A 3D race-circuit board built with [three.js](https://threejs.org/): a 54-space circuit with
   hairpins, esses and infield loops, plus a **pit-lane shortcut** you can choose at the fork.
   Grandstands, start lights, tyre smoke and real-time shadows
-- **Seven worlds to race in**, picked in the lobby. Three are **clay maps**: everything, from the
-  track and the spaces to the cars, Anna and the dice, looks hand-made from modelling clay, and
-  each has its own circuit shape:
-  - **Meadow**, ”Ängen” (the default): a farm island floating in the sky, with a red barn, a silo, a
+- **Four maps to race on**, picked from the menu at the top left of the lobby, each with a circuit
+  shape of its own:
+  - **Uppsala NYE**, ”Nyår i Uppsala” (the one the game opens on), is a **model town**: New Year's Eve in
+    Uppsala, handmade on a table and seen through a close-up lens. The houses are printed card with
+    their white cut edges showing, the snow is felt, the trees are bottle brushes, the townsfolk are
+    peg dolls, and paper stars hang on threads in front of a painted sky. The cathedral, the castle on
+    its hill, Gunillaklockan, Fyrisån with its bridges and the Gamla Uppsala mounds are all there, with
+    a Christmas market and a skating rink on the square. A clock tower in the middle counts down to
+    midnight as the rounds go by and strikes twelve on the final round, when fireworks of brass wire
+    and painted beads pop up all over the sky (Anna wears a party hat). A dog-bone circuit: two loops
+    joined by a pinched waist
+  - The other three are **clay maps**: everything, from the track and the spaces to the cars, Anna and
+    the dice, looks hand-made from modelling clay
+  - **Meadow**, ”Ängen”: a farm island floating in the sky, with a red barn, a silo, a
     windmill, haybales, a duck pond, a sheep paddock, orchards, hot-air balloons and little
     islands drifting by. An H-shaped circuit with the pit lane down the west side
   - **Bay**, ”Bukten”: an island in the sea, with a lighthouse, a harbour row, beach huts, parasols and
@@ -22,34 +32,10 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
   - **Frost**, ”Frost”: a snowy valley ringed by mountains, with a frozen lake full of penguins, log
     cabins with smoking chimneys, igloos, snowmen, sleds and pine woods. The start is on the back
     straight, there's a zigzag of switchbacks, and the pit lane runs along the front
-- **Uppsala NYE**, ”Nyår i Uppsala”, is a **model town**: New Year's Eve in Uppsala, handmade on a table and seen
-  through a close-up lens. The houses are printed card with their white cut edges showing, the snow
-  is felt, the trees are bottle brushes, the townsfolk are peg dolls, and paper stars hang on
-  threads in front of a painted sky. The cathedral, the castle on its hill, Gunillaklockan, Fyrisån
-  with its bridges and the Gamla Uppsala mounds are all there, with a Christmas market and a
-  skating rink on the square. A clock tower in the middle counts down to midnight as the rounds go
-  by and strikes twelve on the final round, when fireworks of brass wire and painted beads pop up
-  all over the sky (Anna wears a party hat). A dog-bone circuit: two loops joined by a pinched waist
 - The **22 minigames and the podium** are played on sets from the same workshop, whichever map you
   race on: a harbour of folded paper waves for Turntable Tumble, a hill of stacked card for Hill
   Climb, a slot track on a desk, a breakfast tray in bed, a school desk with a target taped to it
   (see [Minigames](#minigames))
-- The other three are the original worlds, which share the classic circuit and keep the glossier
-  look with bloom:
-  - **Riviera**, ”Rivieran”: a harbour front with a marina of bobbing yachts, pastel houses climbing both
-    hills, a striped lighthouse on its islet, speedboats with wakes, a liner on the horizon,
-    palms, parasols and a sparkling sea
-  - **Alpine**, ”Alperna”: a glacier lake under snowy peaks, chalets and a church tower, a mountain railway
-    with a train running through tunnels, a cable car, jetties with rowing boats and a campsite
-  - **Uppsala**: Fyrisån with quays and bridges, the Gothic cathedral, the castle on its ridge,
-    an old town of textured facades, the Gamla Uppsala mounds, fields, farms and woods. All
-    generated in code (procedural textures, instanced buildings and trees)
-- Riviera and Alpine use CC0 3D models (Kenney, Quaternius) packed into one optimised file per
-  world, and were tuned with the **world lab**: a validation loop that scores each world from
-  the game's own cameras and hill-climbs its look (see [Worlds](#worlds))
-- Lawns, grass tufts, wildflowers, flower beds and bushes are a stylised low-poly set built in
-  code: faceted shapes, flat colours with soft root-to-tip shading, and a breeze that sways them,
-  so they look deliberate up close instead of noisy
 - Every player designs **their own vehicle** in the phone garage: a Formula car, a classic
   camper van, a classic estate, a bicycle or an e-scooter, each with its own paint, accent,
   livery, number and helmet choices. They are wooden toys: sawn and rounded bodies, wheels turned
@@ -85,7 +71,7 @@ screens say. Where the game puts a sentence together by itself (whose turn, how 
    | ”Däck” | Formula car only: soft, medium, hard, inter or wet (coloured sidewalls) |
    | ”Hjälm” | Formula car, bicycle and e-scooter |
    The tabs change with the vehicle. Changes show up live on the big screen.
-3. The big screen runs the race: pick the world and the game mode on the laptop and click
+3. The big screen runs the race: pick the map (top left) and the game mode on the laptop and click
    **”Starta loppet”** (or press <kbd>Enter</kbd>). Phones only build cars and play; nobody has to be
    the host. Five red lights come on… and it's lights out!
    | Mode | Rounds | About (4 drivers) |
@@ -197,7 +183,7 @@ when it needs room (the garage, minigames) and shrinks to a strip while you watc
 a tablet or a phone on its side, the controller is a column on the right.
 
 - The garage gets a **”Lopp”** tab: your name, number of bots, their level (”Lätt”, ”Lagom”, ”Svår”),
-  the world and the game mode (a quick race by default). The device remembers them. Press
+  the map (Uppsala NYE to begin with) and the game mode (a quick race by default). Press
   **”Starta loppet”** and the bots roll, pick their way at the fork, buy trophies, shop for and play
   team radio cards, answer Anna's quiz, vote on minigames, bet on the pit wall, react to what
   happens and play every minigame.
@@ -341,7 +327,7 @@ Phones on the same Wi-Fi can join the dev server via your laptop's LAN IP (Vite 
 | `&rush` | Minigame rush: skip the board and play `rounds` minigames back to back (pairs well with `&mg=`) |
 | `&speed=3` | Run the host's game clock faster |
 | `&code=TEST` | Fixed room code (host) |
-| `&world=bay` | Start in this world (`meadow`, `bay`, `frost`, `nye`, `riviera`, `alpine`, `uppsala`); otherwise the last one picked (Meadow the first time) |
+| `&world=bay` | Open on this map (`nye`, `meadow`, `bay`, `frost`); otherwise the game opens on Uppsala NYE |
 | `&look=poster` | Another look for the New Year's Eve map (with `&world=nye`, also with `?demo`): `film`, `poster`, `ginger` or `clay`. Without it the map is Model Town (`model`) |
 | `?looks` | Flip between those looks live, from the game's cameras: keys 1–5 pick a look, left and right the camera, F sets off fireworks, H hides the buttons. `?looks=poster` opens on one |
 | `&lab` | Load the world lab (`window.__lab`), used by `tools/worldlab` |
@@ -400,6 +386,7 @@ src/
     annaViewer.js         the ?anna viewer page
     sfx.js                tiny synthesized sound effects and the engine hum, how loud it all is, and what
                           happens when the same sound comes many times at once
+    mapMenu.js            the map menu at the top left of the lobby
     music.js              synthesised music: a step sequencer with four moods (the lobby one is
                           the main-menu theme, with a lead melody)
     bots.js               demo bot drivers: names, cars, skill levels, and every decision they make
@@ -520,12 +507,12 @@ tools/
 
 ## Worlds
 
-The host or the first player to join (from the phone garage) picks the world in the lobby.
-A new host starts in Meadow, then remembers the last choice. Switching rebuilds the board and the
-scenery. The clay maps and Uppsala NYE each have their own circuit shape, but every circuit has 54
-spaces, a fork into a 6-space pit lane and the same rules, so the game plays the same. The board
-lab scores all five layouts alike: about 91 for 2 drivers, 99 for 3 and 4, and 93 to 98 for 6,
-where two samples of the same layout differ about as much as the layouts do.
+The map is picked on the big screen, from the menu at the top left of the lobby (`src/host/mapMenu.js`;
+in the demo, in the garage). The game opens on Uppsala NYE, and remembers another choice for as long as
+the tab is open. Switching rebuilds the board and the scenery. Each map has its own circuit shape, but
+every circuit has 54 spaces, a fork into a 6-space pit lane and the same rules, so the game plays the
+same. The board lab scores all the layouts alike: about 91 for 2 drivers, 99 for 3 and 4, and 93 to 98
+for 6, where two samples of the same layout differ about as much as the layouts do.
 
 ### Clay maps
 
@@ -533,7 +520,7 @@ Built in code with no model files. The clay look is matte, slightly lumpy shapes
 thumbprint bump texture and a soft sheen at the edges, with no bloom and neutral tone mapping so
 the colours stay as painted. Static scenery is merged per material to keep draw calls low.
 Cars, Anna and the dice are restyled in clay while a clay map is picked, and put back when you
-switch to one of the other worlds.
+switch to Uppsala NYE.
 
 | Map | Setting | Circuit (`LAYOUTS` in `circuit.js`) |
 | --- | --- | --- |
@@ -571,31 +558,6 @@ The same town and circuit can be seen in four other looks, live at `?looks` or i
 `&look=`: Blue Hour (an animated film at dusk), Screen Print (a travel poster in ten inks),
 Gingerbread (baked and iced) and Clay.
 
-### Riviera, Alpine and Uppsala
-
-These three share the classic circuit.
-
-| World | Look | Models | Lab score |
-| --- | --- | --- | --- |
-| Riviera | harbour, marina, pastel hill villages, lighthouse, boats at sea | Kenney, Quaternius (CC0) | 95.8 |
-| Alpine | lake, snowy peaks, chalets, mountain railway, cable car | Kenney, Quaternius (CC0) | 97.5 |
-| Uppsala | river town, cathedral, castle, fields and woods | procedural | 92.5 |
-
-Lab scores are out of 100 (see below); Riviera and Alpine were hill-climbed, Uppsala is as
-hand-tuned before the lab existed.
-
-**Riviera**
-
-![Riviera: overview and lobby](docs/worlds/riviera.jpg)
-
-**Alpine**
-
-![Alpine: overview and lobby](docs/worlds/alpine.jpg)
-
-**Uppsala**
-
-![Uppsala: overview and lobby](docs/worlds/uppsala.jpg)
-
 ### World lab (validation loop + hill-climb)
 
 `tools/worldlab/hillclimb.mjs` drives the host page with `?lab` in a headless browser. It
@@ -611,15 +573,16 @@ lane, close-up), measures them and scores the world out of 100 on four goals:
 - **Performance**: draw calls and triangles per view
 
 It then hill-climbs the world's `look` (sun, sky, fog, haze, exposure, bloom, grade, camera
-framing) with a (1+1) evolution strategy and writes the best one back into the world's file.
+framing) with a (1+1) evolution strategy. With `--write` the best one goes back into the world's file,
+between the lines `// lab:look:start` and `// lab:look:end`.
 Contact sheets go to `tools/worldlab/out/<world>/views.png` for the visual review, which
 catches what numbers miss. Details: [`tools/worldlab/README.md`](tools/worldlab/README.md).
 
 ```bash
 npm run dev                                                   # in another terminal
-node tools/worldlab/hillclimb.mjs riviera --review            # score + contact sheet
-node tools/worldlab/hillclimb.mjs riviera --iters 40 --write  # hill-climb the look
-node tools/worldlab/hillclimb.mjs --compare uppsala,riviera,alpine
+node tools/worldlab/hillclimb.mjs meadow --review            # score + contact sheet
+node tools/worldlab/hillclimb.mjs meadow --iters 40          # hill-climb the look
+node tools/worldlab/hillclimb.mjs --compare meadow,bay,frost
 ```
 
 ### Model kits

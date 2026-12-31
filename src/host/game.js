@@ -7,6 +7,7 @@ import { showtime } from './showtime.js';
 import { BoardEffects } from './world/boardEffects.js';
 import { createCar, faceTowards } from './world/car.js';
 import { BOARD_CAR_SCALE, SPACE_STYLE } from './world/board.js';
+import { spreadTags } from './world/tags.js';
 import { createPodium } from './world/podium.js';
 import { createAnna } from './world/anna.js';
 import { unclay } from './world/clay/kit.js';
@@ -129,6 +130,7 @@ export class HostGame {
         if (this.camFollow) this.board.camTarget.copy(this.camFollow.position);
         this.board.update(dt, t);
       },
+      (dt) => spreadTags(this.players.flatMap((p) => p.mesh ?? []), this.board.camera, dt, this.camFollow),
       (dt, t) => this.fx.update(dt, t, this.board.camera),
       (dt, t) => this.dice.update(dt, t),
       (dt, t) => this.anna.userData.tick(dt, t),
@@ -912,14 +914,14 @@ export class HostGame {
       this.board.gridView(this.demo);
       this.board.snapCamera();
       disposeScene(old.scene);
-      device.set('rallyparty-map', id);
+      tab.set('rallyparty-map', id);
     } catch (e) {
       console.error('Could not load world', id, e);
       if (await outdated()) {
-        device.set('rallyparty-map', id);
-        return location.reload(); // (same room, and in the world that was picked)
+        tab.set('rallyparty-map', id);
+        return location.reload(); // (same room, and on the map that was picked)
       }
-      this.hud.toast('Det gick inte att ladda världen', 2500);
+      this.hud.toast('Det gick inte att ladda banan', 2500);
     } finally {
       this.loadingWorld = null;
       this.settings.world = this.board.world.info.id;
@@ -1253,7 +1255,7 @@ export class HostGame {
     dice.start(10);
     // over the driver's name tag, however tall the vehicle is
     const tag = p.mesh.userData.label;
-    const up = tag ? (tag.position.y + tag.scale.y / 2) * p.mesh.scale.y + 0.12 : 2.2;
+    const up = tag ? (tag.userData.home + tag.scale.y / 2) * p.mesh.scale.y + 0.12 : 2.2;
     const head = () => dice.mesh.position.copy(p.mesh.position).setY(p.mesh.position.y + up + 0.72 * dice.mesh.scale.x);
     const offDice = (this._offDice = engine.onUpdate(head));
     head();

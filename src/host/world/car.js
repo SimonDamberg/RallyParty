@@ -29,6 +29,7 @@ export function makeLabel(text, colorHex, scale = 1) {
   sprite.scale.set(2 * scale, 0.5 * scale, 1);
   sprite.renderOrder = 10;
   sprite.userData.tag = true;
+  sprite.userData.share = [w / 512, 100 / 128]; // how much of the picture the tag itself fills
   return sprite;
 }
 
@@ -54,6 +55,7 @@ function animateVehicle(root, body, kit, player, { label, labelScale }) {
   if (label) {
     const tag = makeLabel(player.name, player.car.primary, labelScale);
     tag.position.y = top + 0.55 + labelScale * 0.3;
+    Object.assign(tag.userData, { home: tag.position.y, lift: 0 }); // (see world/tags.js)
     root.add(tag);
     root.userData.label = tag;
   }

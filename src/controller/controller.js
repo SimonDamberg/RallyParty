@@ -609,10 +609,10 @@ export class Controller {
         <label class="wide">Ditt namn <input class="name-input" maxlength="12" autocomplete="nickname" enterkeyhint="done" value="${esc(this.me?.name || this.name)}"></label>
         <label>Botar ${select('bots', Array.from({ length: maxBots }, (_, i) => ({ id: i + 1, name: String(i + 1) })), bots)}</label>
         <label>Nivå ${select('level', levels, level)}</label>
-        ${worlds.length > 1 ? `<label>Värld ${select('world', worlds, v.world)}</label>` : ''}
+        ${worlds.length > 1 ? `<label>Bana ${select('world', worlds, v.world)}</label>` : ''}
         <label class="${worlds.length > 1 ? '' : 'wide'}">Lopp <select class="mode">${modeOptions(v)}</select></label>
       </div>
-      <p class="hint">${v.loading ? 'Laddar världen…' : modeHint(v)}</p>`;
+      <p class="hint">${v.loading ? 'Laddar banan…' : modeHint(v)}</p>`;
     const name = body.querySelector('.name-input');
     const rename = () => {
       const value = name.value.trim().slice(0, 12);

@@ -1,13 +1,23 @@
 // The worlds a race can be held in. Each is loaded on demand (code + models),
 // so only the chosen one is downloaded.
 
+const picture = (file) => new URL(`./pictures/${file}.jpg`, import.meta.url).href; // (from above: which way the track goes)
+
 export const WORLDS = [
-  // the clay maps, each with its own circuit
+  {
+    id: 'nye',
+    name: 'Nyår i Uppsala',
+    blurb: 'Fyrverkerier, skridskobana och nedräkning till tolvslaget',
+    colors: ['#17336b', '#f7efe0', '#a5122a'],
+    picture: picture('nye'),
+    load: () => import('../nye/model.js'),
+  },
   {
     id: 'meadow',
     name: 'Ängen',
     blurb: 'En bondgård i lera som svävar bland molnen',
     colors: ['#74c24c', '#c9473d', '#f4e7d3'],
+    picture: picture('meadow'),
     load: () => import('./meadow.js'),
   },
   {
@@ -15,6 +25,7 @@ export const WORLDS = [
     name: 'Bukten',
     blurb: 'En ö i lera med stränder, fyr och båtar',
     colors: ['#4fb3e3', '#efd29c', '#e0503f'],
+    picture: picture('bay'),
     load: () => import('./bay.js'),
   },
   {
@@ -22,40 +33,13 @@ export const WORLDS = [
     name: 'Frost',
     blurb: 'En snötäckt dal i lera med berg och en frusen sjö',
     colors: ['#f3f6fa', '#4b86c7', '#2f7a55'],
+    picture: picture('frost'),
     load: () => import('./frost.js'),
-  },
-  {
-    id: 'nye',
-    name: 'Nyår i Uppsala',
-    blurb: 'Nyårsafton i ett handbyggt litet Uppsala: fyrverkerier och nedräkning till tolvslaget',
-    colors: ['#17336b', '#f7efe0', '#a5122a'],
-    load: () => import('../nye/model.js'),
-  },
-  // the original worlds (classic circuit)
-  {
-    id: 'riviera',
-    name: 'Rivieran',
-    blurb: 'Hamn med lyxbåtar och en pastellfärgad by på kullen',
-    colors: ['#2f6fd0', '#f2c46d', '#43c7c6'],
-    load: () => import('./riviera.js'),
-  },
-  {
-    id: 'alpine',
-    name: 'Alperna',
-    blurb: 'Sjö, snöiga toppar, alphyddor och en bergsbana',
-    colors: ['#2a6be0', '#f6f9ff', '#3f8a3c'],
-    load: () => import('./alpine.js'),
-  },
-  {
-    id: 'uppsala',
-    name: 'Uppsala',
-    blurb: 'Domkyrkan, ån och björkskogen',
-    colors: ['#3f7fd1', '#d9a441', '#5f8f3a'],
-    load: () => import('./uppsala.js'),
   },
 ];
 
-export const DEFAULT_WORLD = 'meadow';
+/** The one the big screen opens on. */
+export const DEFAULT_WORLD = 'nye';
 
 export function worldInfo(id) {
   return WORLDS.find((w) => w.id === id) || WORLDS.find((w) => w.id === DEFAULT_WORLD);
